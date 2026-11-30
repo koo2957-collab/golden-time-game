@@ -23,11 +23,21 @@ var front_wall := "glass"
 var front_wall_alpha := 0.15
 ## 내부 화면에서 낮게 자른 앞벽의 문 진하기 (2026-11-27)
 var cut_door_alpha := 0.6
+## 문 그림 (view_params.json door_look, 2026-11-30): 종류별 그림 폭(m)·문짝 두께·문틀 폭·열린 각도
+var door_widths := {"wood": 0.9, "steel": 0.9, "fire": 1.0}
+var door_leaf_m := 0.05
+var door_frame_m := 0.06
+var door_open_deg := 80.0
+var door_fallen_cells := 1.0
+## 공용 공간(복도·계단실 등) 방 이름에 든 말 — 세대 현관문은 이쪽으로 열린다
+var common_room_words: Array[String] = ["복도", "계단"]
 var wall_cap_alpha := 0.75
 var inner_wall_m := 2.4
 var inner_wall_alpha_bottom := 0.95
 var inner_wall_alpha_top := 0.6
 var inner_wall_cap_alpha := 0.8
+var inner_wall_cap_light := 0.15
+var inner_wall_edge_alpha := 0.55
 var stack_mode := "stagger"
 var partner_alpha := 1.0
 var partner_dim := 0.72
@@ -79,6 +89,7 @@ var smoke_spill_alpha := 0.75
 var smoke_outline_opacity := 0.35
 var wall_fade_px := 80.0
 var wall_fade_alpha := 0.15
+var wall_fade_fire_rooms := false
 var ghost_line_alpha := 0.45
 var ghost_back_wall_alpha := 0.7
 var ghost_ledge_m := 1.1
@@ -145,11 +156,23 @@ func apply(data: Dictionary) -> void:
 	front_wall = str(_value(data, "front_wall", front_wall))
 	front_wall_alpha = float(_value(data, "front_wall_alpha", front_wall_alpha))
 	cut_door_alpha = float(_value(data, "cut_door_alpha", cut_door_alpha))
+	var dl: Dictionary = data.get("door_look", {})
+	for k: String in door_widths.keys():
+		door_widths[k] = float(_value(dl, "width_%s_m" % k, door_widths[k]))
+	door_leaf_m = float(_value(dl, "leaf_m", door_leaf_m))
+	door_frame_m = float(_value(dl, "frame_m", door_frame_m))
+	door_open_deg = float(_value(dl, "open_deg", door_open_deg))
+	door_fallen_cells = float(_value(dl, "fallen_cells", door_fallen_cells))
+	common_room_words.clear()
+	for w: Variant in _value(dl, "common_room_words", ["복도", "계단"]):
+		common_room_words.append(str(w))
 	wall_cap_alpha = float(_value(data, "wall_cap_alpha", wall_cap_alpha))
 	inner_wall_m = float(_value(data, "inner_wall_m", inner_wall_m))
 	inner_wall_alpha_bottom = float(_value(data, "inner_wall_alpha_bottom", inner_wall_alpha_bottom))
 	inner_wall_alpha_top = float(_value(data, "inner_wall_alpha_top", inner_wall_alpha_top))
 	inner_wall_cap_alpha = float(_value(data, "inner_wall_cap_alpha", inner_wall_cap_alpha))
+	inner_wall_cap_light = float(_value(data, "inner_wall_cap_light", inner_wall_cap_light))
+	inner_wall_edge_alpha = float(_value(data, "inner_wall_edge_alpha", inner_wall_edge_alpha))
 	stack_mode = str(_value(data, "stack_mode", stack_mode))
 	partner_alpha = float(_value(data, "partner_alpha", partner_alpha))
 	partner_dim = float(_value(data, "partner_dim", partner_dim))
@@ -199,6 +222,7 @@ func apply(data: Dictionary) -> void:
 	smoke_outline_opacity = float(_value(data, "smoke_outline_opacity", smoke_outline_opacity))
 	wall_fade_px = float(_value(data, "wall_fade_px", wall_fade_px))
 	wall_fade_alpha = float(_value(data, "wall_fade_alpha", wall_fade_alpha))
+	wall_fade_fire_rooms = bool(_value(data, "wall_fade_fire_rooms", wall_fade_fire_rooms))
 	ghost_line_alpha = float(_value(data, "ghost_line_alpha", ghost_line_alpha))
 	ghost_back_wall_alpha = float(_value(data, "ghost_back_wall_alpha", ghost_back_wall_alpha))
 	ghost_ledge_m = float(_value(data, "ghost_ledge_m", ghost_ledge_m))

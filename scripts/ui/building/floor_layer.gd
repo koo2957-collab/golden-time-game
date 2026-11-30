@@ -180,6 +180,8 @@ var _smoke_hulls: Array[PackedVector2Array] = []
 var _wall_uv := Vector2.ZERO
 ## 지금 그리는 문의 진하기 (내부 화면에서 잘린 앞벽의 문 = view_params cut_door_alpha, 나머지 1)
 var _door_fade := 1.0
+## 문 그림 배치 (2026-11-30): (level * 2 + 외부 보기) -> {"geo": {Opening: 모양}, "cut": {Vector2i: Vector4(서, 동, 북, 남 물림 칸)}}
+var _door_layouts: Dictionary = {}
 var _ghost_walls: Dictionary = {}  # level -> 벽 줄 목록 (_ghost_wall_runs)
 
 ## 층 고르기 (P4-5): 외부 보기에서 노랗게 테두리를 그릴 층 (-99 = 없음)
@@ -346,6 +348,7 @@ func setup(p_sim: SimWorld, p_selection: SelectionController, p_proj: IsoProject
 	for o in sim.fire.openings:
 		for c in o.cells:
 			_opening_of[Vector3i(c.x, c.y, o.level)] = o
+	_door_layouts.clear()
 	_first_level = b.levels()[0]
 	for lv in b.levels():
 		_build_ground_geometry(lv)
@@ -1704,9 +1707,24 @@ func _draw_cell_objects(x: int, y: int) -> void:
 					pass  # 인형집: 앞 바깥벽은 그리지 않는다 (문·창은 따로)
 				FloorStack.Wall.HALF:
 					# 실내 벽: 천장까지, 아래 진하게·위로 갈수록 옅게 + 흰 윗면 테두리, 두께는 바깥벽의 1/3 (2026-11-12 사용자 결정)
-					_inner_wall(x, y, 0.0, wh, _structure_color(skin.color("wall")))
+					# 문 옆 벽은 문 높이 아래만 그림에서 물린다 (문을 실제 폭으로 그리려고, 2026-11-30)
+					var cut := _wall_cut(x, y)
+					var wall_c := _structure_color(skin.color("wall"))
+					if cut != Vector4.ZERO and wh > DOOR_TOP_M:
+						_inner_wall(x, y, 0.0, DOOR_TOP_M, wall_c, cut)
+						_inner_wall(x, y, DOOR_TOP_M, wh, wall_c)
+					else:
+						_inner_wall(x, y, 0.0, wh, wall_c, cut)
 				_:
-					_block(x, y, 0.0, wh, _structure_color(skin.color("wall")), _cut_top(wh))
+					var cut := _wall_cut(x, y)
+					var wall_c := _structure_color(skin.color("wall"))
+					if cut == Vector4.ZERO:
+						_block(x, y, 0.0, wh, wall_c, _cut_top(wh))
+					else:
+						var low := minf(DOOR_TOP_M, wh)
+						_box(Vector2(x + cut.x, y + cut.z), Vector2(x + 1 - cut.y, y + 1 - cut.w), 0.0, low, wall_c, wall_c, _cut_top(wh) if wh <= DOOR_TOP_M else wall_c)
+						if wh > DOOR_TOP_M:
+							_block(x, y, DOOR_TOP_M, wh, wall_c, _cut_top(wh))
 		BuildingData.Cell.WINDOW:
 			_draw_window(x, y)
 		BuildingData.Cell.DOOR:
@@ -1758,66 +1776,208 @@ func _draw_cell_objects(x: int, y: int) -> void:
 		_draw_fires_at(x, y)
 
 
-## 문: 닫힘(종류별 문짝 — 철문·방화문·목재문) / 열림(문틀 + 안쪽으로 젖힌 문짝) / 잠김(자물쇠 표시) / 파괴·소실(문틀만, 문짝은 쓰러짐).
+## 문: 닫힘(종류별 문짝 — 철문·방화문·목재문) / 열림(문틀 + 젖힌 문짝) / 잠김(자물쇠 표시) / 파괴·소실(문틀만, 문짝은 쓰러짐).
 ## 작업 중이면 진행 막대. (2026-11-27 사용자 결정 — 시안 mock_doors: 글자 '잠김'·'파괴' 대신 그림으로)
+## 2026-11-30 사용자: 문이 너무 작고(도면 한 칸 0.5m) 상자처럼 두꺼웠다 — 그림만 실제 폭(view_params door_look)으로 넓히고
+## 벽 두께 문틀 + 얇은 문짝으로 그린다. 시뮬레이션 문 폭(fire_params min_door_width_m)은 그대로.
+## 문 전체는 개구부에서 가장 앞(x + y가 큰) 칸 차례에 한 번 그린다. 문 옆 벽은 _wall_cut 만큼 문 높이 아래가 물려 있다
 func _draw_door(x: int, y: int) -> void:
 	var o: Opening = _opening_of.get(Vector3i(x, y, level))
 	if o == null:
 		return
-	var top := proj.to_screen(Vector2(x + 0.5, y + 0.5), minf(DOOR_TOP_M, _wall_height(x, y)) + 0.3)
-	var first := Vector2i(x, y) == o.cells[0]
+	var wh := _wall_height(x, y)
 	var half := stack.wall_kind(level, x, y, _outside()) == FloorStack.Wall.HALF
 	# 내부 화면에서 낮게 자른 앞벽의 문: 외부 화면과 같은 모양이 되게 문틀·문짝은 원래 높이로, 뒤가 비치게 반투명 (2026-11-27 사용자 요청)
-	var cut := not _outside() and not half and _wall_height(x, y) < DOOR_TOP_M - 0.01
-	_door_fade = stack.params.cut_door_alpha if cut else 1.0
-	var door_h := DOOR_TOP_M if cut else minf(DOOR_TOP_M, _wall_height(x, y))
-	if cut:
-		top = proj.to_screen(Vector2(x + 0.5, y + 0.5), DOOR_TOP_M + 0.3)
-	var face := _opening_face(x, y)
-	# 문짝이 붙는 면까지의 깊이: 블록 문은 칸의 남·동 끝, 얇은 실내 벽은 벽 두께의 앞면
-	var d := (0.5 + clampf(stack.params.inner_wall_thick, 0.05, 1.0) * 0.5) if half else 1.0
-	var outer := o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE
-	var kind := sim.building.door_kind(o.cells, outer)
-	var leaf := _structure_color(skin.color("door_" + kind, PlanStyle.CELL_COLORS[BuildingData.Cell.DOOR]))
-	leaf.a *= _door_fade
+	var cut := not _outside() and not half and wh < DOOR_TOP_M - 0.01
+	var door_h := DOOR_TOP_M if cut else minf(DOOR_TOP_M, wh)
 	# 실내 문 위(인방~천장)는 벽으로 채운다 (열려 있어도)
-	if half and _wall_height(x, y) > DOOR_TOP_M:
-		_inner_wall(x, y, DOOR_TOP_M, _wall_height(x, y), _structure_color(skin.color("wall")))
-	if not o.is_open:
-		if half:
-			_wall_uv = Vector2(1000.0 + x + y + 1.0, 0.0)
-			_thin_wall(x, y, 0.0, door_h, leaf, Color(0, 0, 0, 0))
-			_wall_uv = Vector2.ZERO
-		else:
-			_block(x, y, 0.0, door_h, leaf)
-		if not thermal:
-			_door_leaf_detail(x, y, face, d, door_h, kind, o)
-	elif o.forced or o.broken:
-		if not thermal:
-			_door_frame(x, y, face, d, door_h, kind)
-			_door_fallen(x, y, face, door_h, leaf.darkened(0.35 if o.forced else 0.65))
-	elif not thermal:
-		_door_frame(x, y, face, d, door_h, kind)
-		# 바깥 문은 바깥으로 열린다 (현관 철문 — 2026-11-27 사용자 요청: 밖에서 열린 문이 보이게), 방문은 방 안쪽으로
-		if not outer:
-			_door_swung(x, y, face, door_h, leaf, kind, false)
-	if _outside() and _wall_height(x, y) > DOOR_TOP_M:
-		# 외부 보기: 문 위 벽 (외벽이 천장까지 서 있으므로, 문 블록 다음에 그려야 윗면에 덮이지 않는다)
-		_block(x, y, DOOR_TOP_M, _wall_height(x, y), _structure_color(PlanStyle.CELL_COLORS[BuildingData.Cell.WALL]))
-	# 바깥으로 젖힌 문짝은 문 위 벽 다음에 (벽 앞으로 나와 있으므로)
-	if o.is_open and not (o.forced or o.broken) and outer and not thermal:
-		_door_swung(x, y, face, door_h, leaf, kind, true)
-	# 잠긴 문: 문짝 가운데 높이에 자물쇠 (문 위 벽보다 나중에 — 가리지 않게)
-	if not o.is_open and o.locked and first and not thermal:
-		_draw_padlock(_op_pt(x, y, face, d, 0.5 if o.cells.size() == 1 else 0.95, minf(1.25, door_h * 0.6)))
+	if half and wh > DOOR_TOP_M:
+		_inner_wall(x, y, DOOR_TOP_M, wh, _structure_color(skin.color("wall")))
+	# 외부 보기: 문 위 벽 (외벽이 천장까지 서 있으므로)
+	if _outside() and wh > DOOR_TOP_M:
+		_block(x, y, DOOR_TOP_M, wh, _structure_color(PlanStyle.CELL_COLORS[BuildingData.Cell.WALL]))
+	var g: Dictionary = _door_layout().geo.get(o, {})
+	if g.is_empty() or g.last != Vector2i(x, y):
+		return
+	_door_fade = stack.params.cut_door_alpha if cut else 1.0
+	if half:
+		_wall_uv = Vector2(1000.0 + x + y + 1.0, 0.0)
+	_draw_door_shape(o, g, door_h)
+	# 잠긴 문: 문짝 가운데 높이에 자물쇠
+	if not o.is_open and o.locked and not thermal:
+		var front: float = g.leaf_front
+		_draw_padlock(proj.to_screen(_door_uv(g, Vector2((g.a0 + g.a1) * 0.5, front)), minf(1.25, door_h * 0.6)))
+	_wall_uv = Vector2.ZERO
 	_door_fade = 1.0
 	var task := sim.doors.task_of(o)
-	if task and first:
+	if task:
+		var top := proj.to_screen(o.center(), door_h + 0.3)
 		var r := Rect2(top.x - 22.0, top.y + 4.0, 44.0, 5.0)
 		draw_rect(r, PlanStyle.TANK_BG)
 		draw_rect(Rect2(r.position, Vector2(r.size.x * task.progress / task.required, r.size.y)), Color("ffb74d"))
 		if task.waiting_people:
 			draw_string(PlanStyle.font(), top + Vector2(-40, 22), "인원 부족", HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("ff8a80"))
+
+
+## 지금 층(과 보기)의 문 그림 배치. 처음 부를 때 계산해 둔다 (건물 모양은 바뀌지 않는다)
+func _door_layout() -> Dictionary:
+	var key := level * 2 + (1 if _outside() else 0)
+	if _door_layouts.has(key):
+		return _door_layouts[key]
+	var geo := {}
+	var cuts := {}
+	var seen := {}
+	for k: Vector3i in _opening_of:
+		if k.z != level:
+			continue
+		var o: Opening = _opening_of[k]
+		if o.kind != Opening.Kind.DOOR or seen.has(o):
+			continue
+		seen[o] = true
+		geo[o] = _door_geo(o, cuts)
+	var lay := {"geo": geo, "cut": cuts}
+	_door_layouts[key] = lay
+	return lay
+
+
+## 문 옆 벽 칸을 그림에서 물린 길이 Vector4(서, 동, 북, 남 — 칸). 문 높이 아래만 물린다
+func _wall_cut(x: int, y: int) -> Vector4:
+	return _door_layout().cut.get(Vector2i(x, y), Vector4.ZERO)
+
+
+## 문 하나의 그림 모양: 벽을 따라가는 축(along_x = 동서로 선 벽)의 그림 범위 a0~a1, 벽 두께 v0~v1, 여는 쪽 swing(+1 = 남·동 = 화면 앞),
+## 문짝 종류, 그릴 칸(last). 넓히는 만큼 옆 벽 칸의 물림을 cuts 에 더한다
+func _door_geo(o: Opening, cuts: Dictionary) -> Dictionary:
+	var b := sim.building
+	var ext := _outside()
+	var c0 := o.cells[0]
+	var along_x := _opening_face(c0.x, c0.y) == "S"
+	var lo := 1 << 30
+	var hi := -(1 << 30)
+	var last := c0
+	for c in o.cells:
+		var a := c.x if along_x else c.y
+		lo = mini(lo, a)
+		hi = maxi(hi, a + 1)
+		if c.x + c.y > last.x + last.y:
+			last = c
+	var perp := c0.y if along_x else c0.x
+	var wk := stack.wall_kind(level, c0.x, c0.y, ext)
+	# 얇은 실내 벽·없앤 앞벽(인형집)의 문은 실내 벽 두께, 나머지(뒷벽·외부 보기)는 칸 가득한 벽 두께
+	var thin := wk == FloorStack.Wall.HALF or wk == FloorStack.Wall.OPEN
+	var t := clampf(stack.params.inner_wall_thick, 0.05, 1.0) * 0.5
+	var v0 := perp + 0.5 - t if thin else float(perp)
+	var v1 := perp + 0.5 + t if thin else float(perp + 1)
+	var outer := o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE
+	var kind := b.door_kind(o.cells, outer)
+	var want := float(stack.params.door_widths.get(kind, 0.9)) / b.cell_size_m
+	var extra := maxf(0.0, want - float(hi - lo))
+	var wallish := [BuildingData.Cell.WALL, BuildingData.Cell.DOOR, BuildingData.Cell.WINDOW]
+	var at := func(a: int, p: int) -> Vector2i: return Vector2i(a, p) if along_x else Vector2i(p, a)
+	var is_cell := func(c: Vector2i, types: Array) -> bool: return b.in_bounds(c.x, c.y) and b.cell(level, c.x, c.y) in types
+	# 옆 벽 칸(벽 축 좌표 a)을 물릴 수 있는 길이: 벽이 아니거나 창·반투명 앞벽이면 0, 직각으로 벽이 붙은 칸은 그 벽 앞까지
+	var cap := func(a: int, far: int) -> float:
+		var c: Vector2i = at.call(a, perp)
+		if not is_cell.call(c, [BuildingData.Cell.WALL]):
+			return 0.0
+		var k := stack.wall_kind(level, c.x, c.y, ext)
+		if k == FloorStack.Wall.GLASS:
+			return 0.0
+		var not_drawn := k == FloorStack.Wall.OPEN or k == FloorStack.Wall.HIDDEN
+		var m := 0.9
+		var arm: bool = is_cell.call(at.call(a, perp - 1), wallish) or is_cell.call(at.call(a, perp + 1), wallish)
+		if arm and not not_drawn:
+			m = (0.5 - t - 0.02) if k == FloorStack.Wall.HALF else 0.0
+		# 그 너머도 문이면 양쪽 문이 나눠 쓴다
+		if is_cell.call(at.call(far, perp), [BuildingData.Cell.DOOR]):
+			m = minf(m, 0.45)
+		return m
+	var cap_lo: float = cap.call(lo - 1, lo - 2)
+	var cap_hi: float = cap.call(hi, hi + 1)
+	var left := minf(extra * 0.5, cap_lo)
+	var right := minf(extra - left, cap_hi)
+	left = minf(extra - right, cap_lo)
+	if left > 0.0:
+		var c: Vector2i = at.call(lo - 1, perp)
+		var v: Vector4 = cuts.get(c, Vector4.ZERO)
+		cuts[c] = v + (Vector4(0, left, 0, 0) if along_x else Vector4(0, 0, 0, left))
+	if right > 0.0:
+		var c: Vector2i = at.call(hi, perp)
+		var v: Vector4 = cuts.get(c, Vector4.ZERO)
+		cuts[c] = v + (Vector4(right, 0, 0, 0) if along_x else Vector4(0, 0, right, 0))
+	# 여는 쪽 (2026-11-30 사용자): 바깥 문은 바깥으로, 방화문은 피난 방향(계단실 쪽)으로,
+	# 세대 현관문(방화문·철문)은 복도 쪽으로, 방문은 화면 앞쪽으로 (벽 뒤에 숨지 않게)
+	var lo_cell: Vector2i = at.call(lo, perp - 1)
+	var hi_cell: Vector2i = at.call(lo, perp + 1)
+	var out_at := func(c: Vector2i) -> bool: return not b.in_bounds(c.x, c.y) or b.cell(level, c.x, c.y) in BuildingData.OUTDOOR
+	var swing := 1
+	if outer:
+		swing = 1 if out_at.call(hi_cell) else (-1 if out_at.call(lo_cell) else 1)
+	elif kind != "wood":
+		var s_lo := _stair_room_at(lo_cell)
+		var s_hi := _stair_room_at(hi_cell)
+		var c_lo := _common_room_at(lo_cell)
+		var c_hi := _common_room_at(hi_cell)
+		if s_hi != s_lo:
+			swing = 1 if s_hi else -1
+		elif c_hi != c_lo:
+			swing = 1 if c_hi else -1
+	var cm := b.cell_size_m
+	var lt := stack.params.door_leaf_m / cm
+	return {"along_x": along_x, "a0": lo - left, "a1": hi + right, "v0": v0, "v1": v1, "swing": swing, "kind": kind,
+		"outer": outer, "last": last, "double": (hi - lo) * cm >= 1.5,
+		"open_top": _wall_height(c0.x, c0.y) <= DOOR_TOP_M + 0.01 or wk == FloorStack.Wall.OPEN or wk == FloorStack.Wall.HIDDEN,
+		"leaf_front": v1 if swing > 0 else v0 + lt}
+
+
+## 그 칸이 든 방이 계단실인가 (방 사각형 안에 계단 칸이 있다)
+func _stair_room_at(c: Vector2i) -> bool:
+	var comp := sim.fire.compartment_at(level, c.x, c.y)
+	if comp == null:
+		return false
+	var r := comp.rect
+	for yy in range(r.position.y, r.end.y):
+		for xx in range(r.position.x, r.end.x):
+			if sim.building.in_bounds(xx, yy) and sim.building.cell(level, xx, yy) == BuildingData.Cell.STAIRS:
+				return true
+	return false
+
+
+## 그 칸이 든 방이 공용 공간(복도·계단실·홀 등 — view_params door_look common_room_words)인가
+func _common_room_at(c: Vector2i) -> bool:
+	var comp := sim.fire.compartment_at(level, c.x, c.y)
+	if comp == null:
+		return false
+	for w in stack.params.common_room_words:
+		if comp.name.contains(w):
+			return true
+	return false
+
+
+## 문 축 좌표 (u = 벽을 따라, v = 벽 두께 방향) → 칸 좌표
+func _door_uv(g: Dictionary, uv: Vector2) -> Vector2:
+	return uv if g.along_x else Vector2(uv.y, uv.x)
+
+
+## 바닥 사각형(칸 좌표 네 점, 볼록)을 세운 판: 보이는 옆면(남·동을 향한 면)과 윗면
+func _slab(pts: PackedVector2Array, h0: float, h1: float, color: Color, top := true) -> void:
+	if h1 <= h0:
+		return
+	var c := (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25
+	var lo := Vector2(0, -h0 * IsoProjection.PX_PER_M)
+	var hi := Vector2(0, -h1 * IsoProjection.PX_PER_M)
+	var s := PackedVector2Array()
+	for p in pts:
+		s.append(proj.to_screen(p))
+	for i in 4:
+		var j := (i + 1) % 4
+		var nrm := (pts[i] + pts[j]) * 0.5 - c
+		if nrm.x + nrm.y <= 0.0001:
+			continue
+		var shade := SOUTH_SHADE if absf(nrm.y) >= absf(nrm.x) else EAST_SHADE
+		_quad(s[i] + lo, s[j] + lo, s[j] + hi, s[i] + hi, Color(color.darkened(shade), color.a))
+	if top:
+		_quad(s[0] + hi, s[1] + hi, s[2] + hi, s[3] + hi, color)
 
 
 # --- 문·창 그림 도우미 (2026-11-27) ---
@@ -1847,53 +2007,121 @@ func _op_rect_line(x: int, y: int, face: String, d: float, u0: float, u1: float,
 	draw_polyline(pts, color, width, true)
 
 
-## 이 칸에서 안쪽(방 쪽) 방향: 면에 수직으로 -1(북·서) 또는 +1(남·동). 한쪽이 바깥이면 다른 쪽, 둘 다 안이면 뒤쪽(-1 — 문짝이 통로를 가리지 않게)
-func _inward(x: int, y: int, face: String) -> int:
-	var b := sim.building
-	var n := Vector2i(x, y - 1) if face == "S" else Vector2i(x - 1, y)
-	var s := Vector2i(x, y + 1) if face == "S" else Vector2i(x + 1, y)
-	var n_out := not b.in_bounds(n.x, n.y) or b.cell(level, n.x, n.y) in BuildingData.OUTDOOR
-	var s_out := not b.in_bounds(s.x, s.y) or b.cell(level, s.x, s.y) in BuildingData.OUTDOOR
-	return 1 if n_out and not s_out else -1
-
-
-## 닫힌 문짝의 꾸밈: 안쪽 테두리, 철문·방화문은 도어클로저·레버 손잡이, 목재문은 판넬 두 칸·둥근 놋쇠 손잡이, 방화문은 녹색 표지
-func _door_leaf_detail(x: int, y: int, face: String, d: float, h: float, kind: String, o: Opening) -> void:
-	if h < 1.2:
-		return  # 잘린 앞벽의 낮은 문: 꾸밈 없이 색만
-	var frame := Color(_structure_color(skin.color("door_frame")), 0.85 * _door_fade)
-	var u0 := 0.12
-	var u1 := 0.88
-	# 여러 칸 문은 가운데 칸끼리 맞닿게 (양여닫이)
-	var cells := o.cells
-	var k := cells.find(Vector2i(x, y))
-	if cells.size() > 1:
-		u0 = 0.12 if k == 0 else 0.02
-		u1 = 0.88 if k == cells.size() - 1 else 0.98
-	_op_rect_line(x, y, face, d, u0, u1, 0.05, h - 0.08, frame, 1.6)
-	var handle_u := u1 - 0.12 if k <= 0 or cells.size() == 1 else u0 + 0.12
-	if kind == "wood":
-		var inset := Color(frame, 0.55)
-		_op_rect_line(x, y, face, d, u0 + 0.1, u1 - 0.1, 1.08, h - 0.25, inset, 1.2)
-		_op_rect_line(x, y, face, d, u0 + 0.1, u1 - 0.1, 0.25, 0.92, inset, 1.2)
-		draw_circle(_op_pt(x, y, face, d, handle_u, 1.0), 2.4, Color("d4a72c"))
+## 문 모양 (2026-11-30): 벽 두께 문틀(양쪽 기둥 + 윗틀) + 얇은 문짝. 닫힘 = 여는 쪽 면에 맞춘 문짝,
+## 열림 = 경첩에서 open_deg 만큼 젖힌 문짝, 파괴 = 문틀만 + 바닥에 쓰러진 문짝. 넓은 문(1.5m 이상)은 양여닫이
+func _draw_door_shape(o: Opening, g: Dictionary, h: float) -> void:
+	var sp := stack.params
+	var cm := sim.building.cell_size_m
+	var fw := sp.door_frame_m / cm
+	var lt := sp.door_leaf_m / cm
+	var lh := h - sp.door_frame_m
+	var a0: float = g.a0
+	var a1: float = g.a1
+	var v0: float = g.v0
+	var v1: float = g.v1
+	var swing: int = g.swing
+	var kind: String = g.kind
+	var frame := _structure_color(skin.color("door_frame_wood" if kind == "wood" else "door_frame"))
+	frame.a *= _door_fade
+	var leaf := _structure_color(skin.color("door_" + kind, PlanStyle.CELL_COLORS[BuildingData.Cell.DOOR]))
+	leaf.a *= _door_fade
+	var rect := func(r0: float, r1: float, w0: float, w1: float) -> PackedVector2Array:
+		return PackedVector2Array([_door_uv(g, Vector2(r0, w0)), _door_uv(g, Vector2(r1, w0)), _door_uv(g, Vector2(r1, w1)), _door_uv(g, Vector2(r0, w1))])
+	# 문틀 기둥 (벽 두께 그대로). 위에 벽이 있으면 윗면은 그 벽 속이라 그리지 않는다 (벽 앞에 밝은 네모가 떴다)
+	var open_top: bool = g.open_top
+	_slab(rect.call(a0, a0 + fw, v0, v1), 0.0, h, frame, open_top)
+	_slab(rect.call(a1 - fw, a1, v0, v1), 0.0, h, frame, open_top)
+	# 문짝: 한 짝(경첩 = 서·북 끝) 또는 양여닫이 두 짝
+	var u0 := a0 + fw
+	var u1 := a1 - fw
+	var leaves: Array = [[u0, u1, 1]]
+	if bool(g.double):
+		var mid := (u0 + u1) * 0.5
+		leaves = [[u0, mid, 1], [mid, u1, -1]]
+	if o.is_open and (o.forced or o.broken):
+		# 쓰러진 문짝: 들어간 쪽 바닥에 눕는다 (바깥 문은 안쪽으로)
+		var dir := -swing if bool(g.outer) else swing
+		var side := v1 if dir > 0 else v0
+		var far := side + dir * (0.05 + sp.door_fallen_cells)
+		var near := side + dir * 0.05
+		var p: PackedVector2Array = rect.call(u0, u1, minf(near, far), maxf(near, far))
+		var c := leaf.darkened(0.35 if o.forced else 0.65)
+		_slab(p, 0.0, 0.06, c)
+		if not thermal:
+			var crack := Color(0.08, 0.06, 0.05, 0.7 * _door_fade)
+			var mid_p := (p[0] + p[2]) * 0.5
+			_wall_line(proj.to_screen(p[0].lerp(p[2], 0.2), 0.07), proj.to_screen(mid_p, 0.07), crack)
+			_wall_line(proj.to_screen(mid_p, 0.07), proj.to_screen(p[1].lerp(p[2], 0.6), 0.07), crack)
 	else:
-		# 도어클로저 (문 위 작은 막대)
-		_op_quad(x, y, face, d, u0 + 0.08, u0 + 0.36, h - 0.2, h - 0.12, frame)
-		var hp := _op_pt(x, y, face, d, handle_u, 1.0)
-		var hc := _structure_color(skin.color("door_handle"))
-		draw_line(hp, hp + (_op_pt(x, y, face, d, handle_u - 0.12, 1.0) - hp), hc, 2.2, true)
-		draw_circle(hp, 2.0, hc)
-		if kind == "fire" and (k <= 0):
-			var sign := _structure_color(skin.color("fire_sign"))
-			_op_quad(x, y, face, d, u0 + 0.12, u1 - 0.12, 1.42, 1.62, sign)
-			var a := _op_pt(x, y, face, d, u0 + 0.12, 1.47)
-			var b := _op_pt(x, y, face, d, u1 - 0.12, 1.47)
-			var w := (b - a).length()
-			if w > 34.0:
-				draw_set_transform(a, (b - a).angle(), Vector2.ONE)
-				draw_string(PlanStyle.font(), Vector2(0, 0), "방화문", HORIZONTAL_ALIGNMENT_CENTER, w, maxi(8, roundi(w / 5.0)), Color.WHITE)
-				draw_set_transform(Vector2.ZERO)
+		var th := deg_to_rad(sp.door_open_deg) if o.is_open else 0.0
+		var vh := v1 if swing > 0 else v0
+		for lf: Array in leaves:
+			var sgn: int = lf[2]
+			var hinge := Vector2(float(lf[0]) if sgn > 0 else float(lf[1]), vh)
+			var ln := float(lf[1]) - float(lf[0])
+			var d := Vector2(sgn * cos(th), swing * sin(th))
+			var k := Vector2(sgn * sin(th), -swing * cos(th))
+			var q := PackedVector2Array([_door_uv(g, hinge), _door_uv(g, hinge + d * ln), _door_uv(g, hinge + d * ln + k * lt), _door_uv(g, hinge + k * lt)])
+			_slab(q, 0.0, lh, leaf)
+			if thermal or lh < 1.2:
+				continue
+			# 보이는 큰 면 (남·동을 향한 쪽)에 꾸밈. s = 경첩(0) → 문짝 끝(1)
+			var kw := _door_uv(g, k) - _door_uv(g, Vector2.ZERO)
+			var off := lt if kw.x + kw.y > 0.0 else 0.0
+			var pt := func(s: float, hh: float) -> Vector2: return proj.to_screen(_door_uv(g, hinge + d * (ln * s) + k * off), hh)
+			_door_leaf_marks(pt, lh, kind, ln * cm)
+	# 윗틀 (문짝 위를 덮는다)
+	_slab(rect.call(a0, a1, v0, v1), lh, h, frame, open_top)
+
+
+## 문짝 꾸밈 (보이는 면). pt(s, 높이) = 문짝 면의 화면 점 (s: 경첩 0 → 끝 1), width_m = 문짝 폭.
+## 목재문: 판넬 두 칸 + 놋쇠 손잡이. 철문·방화문: 테두리 + 도어클로저(경첩 쪽 위) + 레버 손잡이. 방화문: 녹색 "방화문" 표지
+func _door_leaf_marks(pt: Callable, lh: float, kind: String, width_m: float) -> void:
+	var line := Color(_structure_color(skin.color("door_frame")), 0.75 * _door_fade)
+	var box := func(s0: float, s1: float, h0: float, h1: float, c: Color) -> void:
+		var a: Vector2 = pt.call(s0, h0)
+		var b: Vector2 = pt.call(s1, h0)
+		var cc: Vector2 = pt.call(s1, h1)
+		var dd: Vector2 = pt.call(s0, h1)
+		_wall_line(a, b, c)
+		_wall_line(b, cc, c)
+		_wall_line(cc, dd, c)
+		_wall_line(dd, a, c)
+	var handle: Vector2 = pt.call(0.86, 1.0)
+	if kind == "wood":
+		var inset := Color(line, 0.5 * _door_fade)
+		box.call(0.16, 0.84, 1.1, lh - 0.18, inset)
+		box.call(0.16, 0.84, 0.18, 0.9, inset)
+		draw_circle(handle, 2.6, Color(Color("d4a72c"), _door_fade))
+		return
+	box.call(0.05, 0.95, 0.04, lh - 0.04, line)
+	# 도어클로저 (경첩 쪽 위 막대)
+	var closer := Color(_structure_color(skin.color("door_frame")), 0.95 * _door_fade)
+	_quad(pt.call(0.06, lh - 0.16), pt.call(0.4, lh - 0.16), pt.call(0.4, lh - 0.07), pt.call(0.06, lh - 0.07), closer)
+	# 레버 손잡이
+	var hc := _structure_color(skin.color("door_handle"))
+	hc.a *= _door_fade
+	_wall_line(handle, pt.call(0.72, 1.0), hc)
+	_wall_line(handle + Vector2(0, 1), pt.call(0.72, 1.0) + Vector2(0, 1), hc)
+	draw_circle(handle, 2.2, hc)
+	if kind != "fire":
+		return
+	var sign_c := _structure_color(skin.color("fire_sign"))
+	sign_c.a *= _door_fade
+	_quad(pt.call(0.18, 1.42), pt.call(0.82, 1.42), pt.call(0.82, 1.62), pt.call(0.18, 1.62), sign_c)
+	var sa: Vector2 = pt.call(0.18, 1.47)
+	var sb: Vector2 = pt.call(0.82, 1.47)
+	var w := (sb - sa).length()
+	if w > 30.0 and width_m > 0.0:
+		# 표지 글자는 면 방향으로 눕혀 쓴다 (기울기가 반대면 뒤집어 읽히지 않게)
+		var ang := (sb - sa).angle()
+		var start := sa
+		if absf(ang) > PI * 0.5:
+			ang += PI
+			start = sb
+		draw_set_transform(start, ang, Vector2.ONE)
+		draw_string(PlanStyle.font(), Vector2(0, 0), "방화문", HORIZONTAL_ALIGNMENT_CENTER, w, maxi(8, roundi(w / 5.0)), Color(1, 1, 1, _door_fade))
+		draw_set_transform(Vector2.ZERO)
 
 
 ## 자물쇠 표시 (글자 '잠김' 대신): 주황 몸통 + 고리 + 열쇠 구멍
@@ -1906,77 +2134,6 @@ func _draw_padlock(at: Vector2) -> void:
 	draw_rect(body, c)
 	draw_circle(at + Vector2(0, -1.5), 1.6, Color(0.1, 0.08, 0.05))
 	draw_line(at + Vector2(0, -1.5), at + Vector2(0, 2.0), Color(0.1, 0.08, 0.05), 1.4)
-
-
-## 문틀: 양쪽 기둥 + 인방 (열린 문·부서진 문). 목재문은 밝은 나무 문틀
-func _door_frame(x: int, y: int, face: String, d: float, h: float, kind := "steel") -> void:
-	var frame := _structure_color(skin.color("door_frame_wood" if kind == "wood" else "door_frame"))
-	frame.a *= _door_fade
-	var o: Opening = _opening_of.get(Vector3i(x, y, level))
-	var cells := o.cells if o else ([] as Array[Vector2i])
-	var k := cells.find(Vector2i(x, y))
-	var left := k <= 0
-	var right := k == cells.size() - 1 or cells.size() <= 1
-	if left:
-		_op_quad(x, y, face, d, 0.0, 0.07, 0.0, h, frame)
-	if right:
-		_op_quad(x, y, face, d, 0.93, 1.0, 0.0, h, frame)
-	_op_quad(x, y, face, d, 0.0, 1.0, h - 0.08, h, frame)
-
-
-## 열린 문짝: 경첩(서·북 쪽 끝)에서 90° 젖힌 얇은 판 + 보이는 면에 테두리·판넬·손잡이 (문처럼 읽히게).
-## outward: 바깥 문은 밖으로, 방문은 방 안쪽으로
-func _door_swung(x: int, y: int, face: String, h: float, color: Color, kind := "wood", outward := false) -> void:
-	var dir := _inward(x, y, face) * (-1 if outward else 1)
-	var t1 := 0.5 + dir * 0.86
-	var lo := minf(0.5, t1)
-	var hi := maxf(0.5, t1)
-	var top := h * 0.97
-	# 보이는 면: 남쪽 벽의 문짝(남북으로 선다)은 동쪽 면, 동쪽 벽의 문짝(동서로 선다)은 남쪽 면
-	var pt := func(u: float, hh: float) -> Vector2:
-		return proj.to_screen(Vector2(x + 0.12, y + lerpf(lo, hi, u)), hh) if face == "S" else proj.to_screen(Vector2(x + lerpf(lo, hi, u), y + 0.12), hh)
-	if face == "S":
-		_box(Vector2(x + 0.04, y + lo), Vector2(x + 0.12, y + hi), 0.02, top, color, color)
-	else:
-		_box(Vector2(x + lo, y + 0.04), Vector2(x + hi, y + 0.12), 0.02, top, color, color)
-	if h < 1.2:
-		return
-	var line := Color(_structure_color(skin.color("door_frame")), 0.7 * _door_fade)
-	var rect := func(u0: float, u1: float, h0: float, h1: float, c: Color, w: float) -> void:
-		draw_polyline(PackedVector2Array([pt.call(u0, h0), pt.call(u1, h0), pt.call(u1, h1), pt.call(u0, h1), pt.call(u0, h0)]), c, w, true)
-	rect.call(0.1, 0.9, 0.06, top - 0.08, line, 1.4)
-	# 손잡이는 경첩 반대쪽(문짝 끝) — 끝이 어느 쪽인지는 젖힌 방향으로
-	var free_u := 0.82 if dir > 0 else 0.18
-	if kind == "wood":
-		var inset := Color(line, 0.45 * _door_fade)
-		rect.call(0.22, 0.78, 1.08, top - 0.25, inset, 1.1)
-		rect.call(0.22, 0.78, 0.25, 0.92, inset, 1.1)
-		draw_circle(pt.call(free_u, 1.0), 2.4, Color(Color("d4a72c"), _door_fade))
-	else:
-		var hc := _structure_color(skin.color("door_handle"))
-		hc.a *= _door_fade
-		draw_circle(pt.call(free_u, 1.0), 2.0, hc)
-
-
-## 쓰러진 문짝 (강제 개방·불에 타 뚫림): 안쪽 바닥에 누운 판 + 갈라진 선
-func _door_fallen(x: int, y: int, face: String, h: float, color: Color) -> void:
-	var dir := _inward(x, y, face)
-	var ln := minf(0.95, h * 0.45)
-	var a := 0.5 + dir * 0.08
-	var b := 0.5 + dir * (0.08 + ln)
-	var p0: Vector2
-	var p1: Vector2
-	if face == "S":
-		p0 = Vector2(x + 0.1, y + minf(a, b))
-		p1 = Vector2(x + 0.9, y + maxf(a, b))
-	else:
-		p0 = Vector2(x + minf(a, b), y + 0.1)
-		p1 = Vector2(x + maxf(a, b), y + 0.9)
-	_box(p0, p1, 0.0, 0.06, color, color, color.lightened(0.08))
-	var crack := Color(0.08, 0.06, 0.05, 0.7)
-	var c := (p0 + p1) * 0.5
-	draw_line(proj.to_screen(p0.lerp(p1, 0.25), 0.07), proj.to_screen(c, 0.07), crack, 1.2, true)
-	draw_line(proj.to_screen(c, 0.07), proj.to_screen(Vector2(p1.x, p0.y).lerp(p1, 0.4), 0.07), crack, 1.2, true)
 
 
 func _draw_window(x: int, y: int) -> void:
@@ -5157,7 +5314,7 @@ func _box(p0: Vector2, p1: Vector2, h0: float, h1: float, color: Color, side_col
 
 ## 얇은 벽 한 칸: 가로 막대(서↔동)와 세로 막대(북↔남)를 이어 그린다. 두께 = 칸 × inner_wall_thick.
 ## 이웃 칸으로 벽이 이어지는 쪽 끝면은 그리지 않아 이음새 줄무늬가 생기지 않는다. 그리는 순서: 북쪽 팔 → 가로 막대 → 남쪽 팔
-func _thin_wall(x: int, y: int, h0: float, h1: float, color: Color, top: Color, a0 := -1.0, a1 := -1.0) -> void:
+func _thin_wall(x: int, y: int, h0: float, h1: float, color: Color, top: Color, a0 := -1.0, a1 := -1.0, cut := Vector4.ZERO) -> void:
 	var b := sim.building
 	var wallish := [BuildingData.Cell.WALL, BuildingData.Cell.DOOR, BuildingData.Cell.WINDOW]
 	var has := func(dx: int, dy: int) -> bool: return b.in_bounds(x + dx, y + dy) and b.cell(level, x + dx, y + dy) in wallish
@@ -5168,23 +5325,114 @@ func _thin_wall(x: int, y: int, h0: float, h1: float, color: Color, top: Color, 
 	var e: bool = has.call(1, 0)
 	var n: bool = has.call(0, -1)
 	var sth: bool = has.call(0, 1)
-	if n:
-		_thin_box(Vector2(cx - t, y), Vector2(cx + t, cy - t), h0, h1, color, top, false, true, a0, a1)
-	var x0 := float(x) if w else cx - t
-	var x1 := float(x + 1) if e else cx + t
-	_thin_box(Vector2(x0, cy - t), Vector2(x1, cy + t), h0, h1, color, top, not sth or x1 - x0 > 2.0 * t + 0.001, not e, a0, a1)
-	if sth:
-		_thin_box(Vector2(cx - t, cy + t), Vector2(cx + t, y + 1), h0, h1, color, top, false, true, a0, a1)
+	# 칸 끝까지 이어 그리되 끝면(마구리)은 그릴 쪽 (2026-11-30 사용자): 옆 칸이 문(문 위 조각만 있다)이거나
+	# 그리지 않는 앞 바깥벽(인형집)이면 이어질 벽이 없어 끝면이 빠진 빈 판처럼 보였다. 보이는 끝은 동·남쪽뿐
+	var ends := func(dx: int, dy: int) -> bool:
+		if b.cell(level, x + dx, y + dy) == BuildingData.Cell.DOOR:
+			return true
+		var k := stack.wall_kind(level, x + dx, y + dy, _outside())
+		return k == FloorStack.Wall.OPEN or k == FloorStack.Wall.HIDDEN
+	# cut = 문 옆에서 그림으로 물린 길이 (서, 동, 북, 남 — 칸). 물린 쪽은 끝면을 그린다
+	var x0 := (x + cut.x) if w else cx - t
+	var x1 := (x + 1 - cut.y) if e else cx + t
+	var y0 := (y + cut.z) if n else cy - t
+	var y1 := (y + 1 - cut.w) if sth else cy + t
+	var horiz := w or e
+	var n_arm := y0 < cy - t - 0.001
+	var s_arm := y1 > cy + t + 0.001
+	var e_end: bool = not e or cut.y > 0.0 or ends.call(1, 0)
+	var s_end: bool = s_arm and (cut.w > 0.0 or ends.call(0, 1))
+	if n_arm:
+		_thin_box(Vector2(cx - t, y0), Vector2(cx + t, cy - t), h0, h1, color, top, false, true, a0, a1)
+	if horiz:
+		_thin_box(Vector2(x0, cy - t), Vector2(x1, cy + t), h0, h1, color, top, not s_arm or x1 - x0 > 2.0 * t + 0.001, e_end, a0, a1)
+	else:
+		# 남북 벽만: 가운데 토막 (문 옆에서 깊이 물리면 줄어든다)
+		var m0 := maxf(y0, cy - t)
+		var m1 := minf(y1, cy + t)
+		if m1 > m0 + 0.001:
+			_thin_box(Vector2(cx - t, m0), Vector2(cx + t, m1), h0, h1, color, top, not s_arm, true, a0, a1)
+	if s_arm:
+		_thin_box(Vector2(cx - t, cy + t), Vector2(cx + t, y1), h0, h1, color, top, s_end, true, a0, a1)
+	# 실내 벽(a0 >= 0)은 윗면 테두리·끝 모서리에 어두운 선 — 두께가 또렷하게 (2026-11-30). 이어지는 쪽에는 긋지 않는다
+	if a0 >= 0.0 and stack.params.inner_wall_edge_alpha > 0.0:
+		_thin_wall_edges(h1, t, cx, cy, Rect2(x0, y0, x1 - x0, y1 - y0), horiz, n_arm, s_arm,
+			not w or cut.x > 0.0, e_end, not n or cut.z > 0.0, not sth or s_end or cut.w > 0.0, color)
+
+
+## 실내 벽 윗면의 바깥 테두리와 끝 모서리 세로선 (2026-11-30). 벽이 이어지는 쪽·막대와 팔이 만나는 곳은 긋지 않는다 —
+## 칸마다 그으면 줄무늬가 생긴다. 끝 모서리 세로선은 보이는 끝면(동쪽 끝·남쪽 끝)의 남동 모서리에만.
+## r = 막대 서~동(x0~x1)·팔 북~남(y0~y1) 범위, *_end = 그쪽이 끝나 끝면이 있는가
+func _thin_wall_edges(h: float, t: float, cx: float, cy: float, r: Rect2, horiz: bool, n_arm: bool, s_arm: bool,
+		w_end: bool, e_end: bool, n_end: bool, s_end: bool, color: Color) -> void:
+	var col := Color(color.darkened(0.55), stack.params.inner_wall_edge_alpha)
+	var seg := func(a: Vector2, b: Vector2) -> void: _wall_line(proj.to_screen(a, h), proj.to_screen(b, h), col)
+	var post := func(p: Vector2) -> void: _wall_line(proj.to_screen(p, h), proj.to_screen(p, 0.0), col)
+	var x0 := r.position.x
+	var x1 := r.end.x
+	var y0 := r.position.y
+	var y1 := r.end.y
+	if horiz:
+		# 동서로 뻗은 막대: 북·남 긴 테두리 (남북 팔이 붙은 자리는 비움), 끝난 쪽만 끝 테두리
+		for side: Array in [[cy - t, n_arm], [cy + t, s_arm]]:
+			var yy: float = side[0]
+			if side[1]:
+				if cx - t > x0:
+					seg.call(Vector2(x0, yy), Vector2(cx - t, yy))
+				if x1 > cx + t:
+					seg.call(Vector2(cx + t, yy), Vector2(x1, yy))
+			else:
+				seg.call(Vector2(x0, yy), Vector2(x1, yy))
+		if w_end:
+			seg.call(Vector2(x0, cy - t), Vector2(x0, cy + t))
+		if e_end:
+			seg.call(Vector2(x1, cy - t), Vector2(x1, cy + t))
+			post.call(Vector2(x1, cy + t))
+		# 남북 팔의 서·동 긴 테두리
+		for arm: Array in [[n_arm, y0, cy - t], [s_arm, cy + t, y1]]:
+			if arm[0]:
+				seg.call(Vector2(cx - t, arm[1]), Vector2(cx - t, arm[2]))
+				seg.call(Vector2(cx + t, arm[1]), Vector2(cx + t, arm[2]))
+		if n_arm and n_end:
+			seg.call(Vector2(cx - t, y0), Vector2(cx + t, y0))
+		if s_arm and s_end:
+			seg.call(Vector2(cx - t, y1), Vector2(cx + t, y1))
+			post.call(Vector2(cx + t, y1))
+		return
+	# 남북으로 뻗은 벽 (또는 외톨이 기둥): 서·동 긴 테두리, 끝난 쪽만 끝 테두리
+	var m0 := minf(y0, cy - t) if n_arm else maxf(y0, cy - t)
+	var m1 := maxf(y1, cy + t) if s_arm else minf(y1, cy + t)
+	if m1 <= m0:
+		return
+	seg.call(Vector2(cx - t, m0), Vector2(cx - t, m1))
+	seg.call(Vector2(cx + t, m0), Vector2(cx + t, m1))
+	if n_end:
+		seg.call(Vector2(cx - t, m0), Vector2(cx + t, m0))
+	if s_end:
+		seg.call(Vector2(cx - t, m1), Vector2(cx + t, m1))
+		post.call(Vector2(cx + t, m1))
+
+
+## 벽 모서리 선 (1px 띠). draw_line은 벽 표시 UV가 없어 대원 둘레에서 면만 옅어지고 선만 남았다 (2026-11-30 사용자) —
+## 띠를 벽 UV로 그려 면과 함께 옅어지게 한다
+func _wall_line(a: Vector2, b: Vector2, col: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.0001:
+		return
+	var o := Vector2(-d.y, d.x).normalized() * 0.5
+	draw_primitive(PackedVector2Array([a - o, b - o, b + o, a + o]), PackedColorArray([col, col, col, col]), _wall_uvs())
 
 
 ## 실내 벽 (2026-11-12 사용자 결정 F04): 높이 h0~h1 구간을 바닥 0m 진하기 inner_wall_alpha_bottom → 천장 inner_wall_alpha_top 으로
 ## 높이에 따라 옅게 (문 위 조각도 같은 높이면 같은 진하기). 천장 높이에 닿으면 윗면을 흰 테두리로
-func _inner_wall(x: int, y: int, h0: float, h1: float, color: Color) -> void:
+func _inner_wall(x: int, y: int, h0: float, h1: float, color: Color, cut := Vector4.ZERO) -> void:
 	var sp := stack.params
 	var a_at := func(hm: float) -> float: return lerpf(sp.inner_wall_alpha_bottom, sp.inner_wall_alpha_top, clampf(hm / CEILING_M, 0.0, 1.0))
-	var cap := Color(1, 1, 1, sp.inner_wall_cap_alpha) if h1 >= CEILING_M - 0.01 else Color(_structure_color(skin.color("cut_face")), a_at.call(h1))
+	# 윗면: 바깥벽처럼 벽 색 단면 (2026-11-30 — 흰 띠는 빛 반사선처럼 보여 두께가 안 보였다)
+	var cap := Color(color.lightened(sp.inner_wall_cap_light), sp.inner_wall_cap_alpha) if h1 >= CEILING_M - 0.01 \
+		else Color(_structure_color(skin.color("cut_face")), a_at.call(h1))
 	_wall_uv = Vector2(1000.0 + x + y + 1.0, 0.0)
-	_thin_wall(x, y, h0, h1, color, cap, a_at.call(h0), a_at.call(h1))
+	_thin_wall(x, y, h0, h1, color, cap, a_at.call(h0), a_at.call(h1), cut)
 	_wall_uv = Vector2.ZERO
 
 

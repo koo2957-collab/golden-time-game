@@ -542,6 +542,8 @@ func _wall_fade_holes(node: FloorLayer) -> Array[Vector4]:
 	for v in sim.rescue.victims:
 		if v.discovered and v.level == _level and v.carried_by < 0:
 			add.call(v.pos, 0.4, r)
+	if not params.wall_fade_fire_rooms:
+		return out  # 불난 방 앞 실내 벽은 그대로 (2026-11-30 사용자 결정)
 	var rooms := {}
 	var grid := sim.fire.grid
 	for i in grid.burning:

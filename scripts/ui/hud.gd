@@ -37,7 +37,6 @@ const NOTICE_TYPES: Array[String] = [
 const DEBUG_EVENT_LINES := 8
 const DEBUG_COLUMNS: Array[String] = ["구획", "단계", "상부℃", "하부℃", "연기층m", "O2%", "가스%", "열방출kW", "시야m", "FO℃"]
 
-@onready var clock_label: Label = $ClockPanel/ClockLabel
 @onready var floor_tabs: VBoxContainer = $FloorTabs
 @onready var selection_label: Label = $SelectionPanel/SelectionLabel
 
@@ -72,7 +71,8 @@ var command_ui: CommandUi
 var debrief: DebriefUi
 var hint_ui: HintUi
 ## 화면 위 활동 단계 표시줄 (①~⑧, 지금 단계 강조)
-var phase_bar: RichTextLabel
+## 위 가운데 상단 바: 시간 · 전략 · 지금 단계 · 바람 · 배속 (2026-11-30 — 예전 시계 글·상황 줄·단계 줄·배속 단추를 하나로)
+var top_bar: TopBar
 ## 튜토리얼 시나리오에서만 만든다
 var tutorial_ui: TutorialUi
 ## 질문 카드 (화면 위쪽 가운데) — 전술상황판보다 뒤에 더해 위에 뜬다
@@ -90,16 +90,6 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	sim = p_sim
 	# 다시 하기로 중간부터 시작하면 그 전 사건은 알림으로 띄우지 않는다
 	_events_seen = sim.events.entries.size()
-	phase_bar = RichTextLabel.new()
-	phase_bar.bbcode_enabled = true
-	phase_bar.fit_content = true
-	phase_bar.scroll_active = false
-	phase_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	phase_bar.custom_minimum_size = Vector2(900, 0)
-	phase_bar.add_theme_font_size_override("normal_font_size", 15)
-	phase_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	phase_bar.position = Vector2(-450, 6)
-	add_child(phase_bar)
 	# 층 막대: 반투명 건물 입면 (R16)
 	floor_bar = FloorBarView.new()
 	floor_bar.setup(sim)
@@ -107,10 +97,7 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	floor_bar.floor_pressed.connect(on_floor_selected)
 	floor_tabs.add_child(floor_bar)
 	_build_split_controls()
-	$ClockPanel.gui_input.connect(_on_badge_input)
-	$ClockPanel.tooltip_text = "클릭: 지휘권 선언 · 전략 변경"
-	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_build_speed_box()
+	_build_top_bar()
 	_mode_label = Label.new()
 	_mode_label.position = Vector2(16, 12)
 	_mode_label.custom_minimum_size = Vector2(420, 0)
@@ -186,19 +173,9 @@ func set_debug_visible(on: bool) -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
-	# 시계는 신고 후 경과 (출동 4분 포함, 기획안 4-4) · 현장 시계 배속 (5-8)
-	var t := int(sim.since_call_s())
-	var text := "신고 후 %02d:%02d" % [floori(t / 60.0), t % 60]
-	text += "   현장 시계 ×%s" % (str(snappedf(sim.clock.speed, 0.1)) if fmod(sim.clock.speed, 1.0) != 0.0 else str(int(sim.clock.speed)))
-	if sim.realism != "":
-		text += "   %s" % sim.realism
-	if sim.clock.paused:
-		text += "   일시정지"
-	_refresh_speed_box()
-	clock_label.text = text + "\n" + _badge_line()
-	# 화면 모드·조작 안내는 왼쪽 위에 작게 (위 가운데 시계가 길어지지 않게)
+	# 시계(신고 후 경과, 기획안 4-4)·전략·단계·바람·배속(5-8)은 상단 바(TopBar)가 스스로 그린다 (2026-11-30)
+	# 화면 모드·조작 안내는 왼쪽 위에 작게
 	_mode_label.text = "[%s]" % mode_text if mode_text != "" else ""
-	_refresh_phase_bar()
 	if notice_feed:
 		# 알림 열은 오른쪽 상황판이 가리지 않는 지도 영역 가운데에 (왼쪽 옆 패널이 열려 있으면 그 오른쪽 영역 가운데).
 		# 열 폭은 고정, 알림은 열의 왼쪽 끝에 맞춘다 (2026-11-30)
@@ -497,47 +474,7 @@ func _refresh_debug() -> void:
 	_debug_events.text = "\n".join(lines)
 
 
-## 활동 단계 표시줄: 지난 단계는 흐리게, 지금 단계는 강조
-func _refresh_phase_bar() -> void:
-	if phase_bar == null:
-		return
-	var ph := sim.phases
-	var parts: PackedStringArray = []
-	for i in PhaseSystem.PHASE_NAMES.size():
-		var name := "%s %s" % ["①②③④⑤⑥⑦⑧"[i], PhaseSystem.PHASE_NAMES[i]]
-		if i == ph.phase:
-			parts.append("[color=#fde68a][b]%s[/b][/color]" % name)
-		elif ph.reached.has(i):
-			parts.append("[color=#64748b]%s[/color]" % name)
-		else:
-			parts.append("[color=#94a3b8]%s[/color]" % name)
-	phase_bar.text = "[center]%s[/center]" % " → ".join(parts)
-	# 위 가운데: 시계(상황 배지) 바로 아래
-	var badge: Control = $ClockPanel
-	phase_bar.position = Vector2((size.x - phase_bar.size.x) * 0.5, badge.position.y + badge.size.y + 2.0)
-
-
 # --- R6a: 상황 배지·층 막대·무전 자막·긴급탈출 ---
-
-## 상황 배지 둘째 줄: 전략 · 풍향 · 대응 단계 (기획안 9-2)
-func _badge_line() -> String:
-	var cmd := sim.command
-	var strategy := CommandSystem.STRATEGY_NAMES[cmd.strategy] if cmd.declared() else "전략 미선언"
-	var wind := "바람 없음"
-	if sim.exposure.wind_mps > 0.0:
-		var dirs := ["북", "북동", "동", "남동", "남", "남서", "서", "북서"]
-		wind = "%s풍 %.0fm/s" % [dirs[roundi(fposmod(sim.exposure.wind_from_deg, 360.0) / 45.0) % 8], sim.exposure.wind_mps]
-	var level := "선착대"
-	var sup := sim.events.of_type("support_requested")
-	if not sup.is_empty():
-		level = str(sup[-1].level)
-	return "%s · %s · %s" % [strategy, wind, level]
-
-
-func _on_badge_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		command_ui.open_command_dialog()
-
 
 var _floor_timer := 0.0
 
@@ -745,54 +682,21 @@ signal commander_pressed
 # --- 배속 단추 (2026-11-15 사용자 결정: 기본 1배 + 정지·1·2·4배 — 프로스트펑크 방식) ---
 
 ## 위 가운데 시계 오른쪽: [정지] [1×] [2×] [4×]
-var speed_box: HBoxContainer
-var pause_button: Button
-var speed_buttons: Array[Button] = []
 var _speed_steps: Array = [1, 2, 4]
 
 
-func _build_speed_box() -> void:
+## 상단 바 (시간 · 전략 · 지금 단계 · 바람 · 배속). 전략을 누르면 지휘권 선언·전략 변경 창 (예전 시계 판 클릭과 같다)
+func _build_top_bar() -> void:
 	var entry: Variant = sim._phase_params.params.get("speed_steps")
 	if entry is Dictionary and (entry as Dictionary).get("value") is Array:
 		_speed_steps = entry["value"]
-	speed_box = HBoxContainer.new()
-	speed_box.add_theme_constant_override("separation", 3)
-	add_child(speed_box)
-	pause_button = _speed_button("정지", "Space — 현장을 멈춘다 (멈춘 채로 고르고 지시할 수 있다)")
-	pause_button.pressed.connect(func() -> void: pause_pressed.emit())
-	var keys := ["F1", "F2", "F3"]
-	for i in _speed_steps.size():
-		var step := float(_speed_steps[i])
-		var b := _speed_button("%d×" % int(step), "%s — 현장 시계 %d배%s" % [keys[i] if i < keys.size() else "", int(step),
-			"" if step > 1.0 else " (보이는 빠르기 = 실제)"])
-		b.pressed.connect(func() -> void: speed_pressed.emit(step))
-		speed_buttons.append(b)
+	top_bar = TopBar.new()
+	add_child(top_bar)
+	top_bar.setup(sim, _speed_steps)
+	top_bar.strategy_pressed.connect(func() -> void: command_ui.open_command_dialog())
+	top_bar.pause_pressed.connect(func() -> void: pause_pressed.emit())
+	top_bar.speed_pressed.connect(func(step: float) -> void: speed_pressed.emit(step))
 
-
-func _speed_button(text: String, tip: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.tooltip_text = tip
-	b.toggle_mode = true
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(44, 30)
-	b.add_theme_font_size_override("font_size", 15)
-	# 지금 고른 배속(눌린 단추)은 노란 글자로
-	for key in ["font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(key, Color("fde68a"))
-	speed_box.add_child(b)
-	return b
-
-
-## 지금 상태(정지·배속)에 맞춰 단추를 눌린 모양으로. 악조건은 정지 단추가 꺼져 있다
-func _refresh_speed_box() -> void:
-	if speed_box == null:
-		return
-	pause_button.set_pressed_no_signal(sim.clock.paused)
-	pause_button.disabled = not sim.view_only and not sim.decision_pause
-	var base := 1.0 if sim.view_only else maxf(0.01, sim.field_scale)
-	for i in speed_buttons.size():
-		speed_buttons[i].set_pressed_no_signal(not sim.clock.paused and is_equal_approx(sim.clock.speed / base, float(_speed_steps[i])))
 
 const BAR_H := 80.0
 const BAR_BUTTON := Vector2(72, 64)
@@ -957,9 +861,9 @@ func set_radio_open(on: bool) -> void:
 
 ## 화면 위쪽에서 시계·단계 표시줄이 차지하는 높이 (px) — World가 내부 화면을 맞출 때 뺀다
 func top_reserved_px() -> float:
-	if phase_bar == null:
-		return 84.0
-	return phase_bar.position.y + phase_bar.size.y + 6.0
+	if top_bar == null:
+		return 56.0
+	return top_bar.position.y + top_bar.size.y + 8.0
 
 
 # --- 화면 전환 단추 (2026-11-14: 외부 화면 ↔ 내부 화면) ---
@@ -1196,13 +1100,10 @@ func _layout_console() -> void:
 		return
 	console.position = Vector2(8.0, size.y - BAR_H - 8.0)
 	console.size = Vector2(size.x - 16.0, BAR_H)
-	# 위 가운데: 시계(상황 배지). 단계 표시줄은 그 아래 (_refresh_phase_bar)
-	var badge: Control = $ClockPanel
-	badge.size = badge.get_combined_minimum_size()
-	badge.position = Vector2((size.x - badge.size.x) * 0.5, 6.0)
-	if speed_box:
-		speed_box.size = speed_box.get_combined_minimum_size()
-		speed_box.position = Vector2(badge.position.x + badge.size.x + 8.0, badge.position.y + 2.0)
+	# 위 가운데: 상단 바 (알림 열과 같은 지도 영역 가운데 — 오른쪽 무전 기록 자리를 뺀 곳)
+	if top_bar:
+		top_bar.size = top_bar.custom_minimum_size
+		top_bar.position = Vector2(roundf(command_ui.map_center_x() - top_bar.size.x * 0.5), top_bar.top)
 	# 오른쪽 자리: 고른 것의 정보 창, 그 아래 (무전 단추를 켰으면) 무전 기록. 튜토리얼 안내판이 떠 있으면 그 아래부터
 	var rx := size.x - SidePanelStyle.get_default().panel_w - 8.0
 	var ry := 16.0

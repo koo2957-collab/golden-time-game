@@ -1,0 +1,29 @@
+{
+  "_note": "위 가운데 상단 바 (2026-11-30 사용자 결정: 시계·상황 줄·단계 줄·배속 단추 세 줄이 따로 놀아 어색했다 → 단순한 한 줄 캡슐). 남긴 것: 시간 · 전략 · 지금 단계 · 바람 · 배속. 뺀 것: '현장 시계 ×n'(배속 단추와 같음) · 대응 단계(지원 창·상황판에 있음) · 난이도 · 8단계 이름 줄(마우스를 올리면). 프로스트펑크·시티즈 스카이라인의 위 가운데 캡슐",
+  "_source": "모두 게임 설정값 (화면 디자인)",
+  "height": {"value": 40, "note": "캡슐 높이(px)"},
+  "radius": {"value": 12, "note": "캡슐 모서리 반지름(px)"},
+  "top": {"value": 8, "note": "화면 위에서 떨어진 거리(px)"},
+  "pad": {"value": 16, "note": "캡슐 안쪽 좌우 여백(px)"},
+  "gap": {"value": 26, "note": "칸 사이 간격(px) — 가운데에 가는 구분선"},
+  "time_px": {"value": 21, "note": "시계 숫자 크기"},
+  "text_px": {"value": 14, "note": "전략·단계·바람 글 크기"},
+  "seg_w": {"value": 34, "note": "배속 단추 한 칸 폭(px)"},
+  "shadow_px": {"value": 10, "note": "캡슐 그림자 번짐(px)"},
+  "colors": {
+    "bg": "#0c111aE6",
+    "border": "#ffffff17",
+    "highlight": "#ffffff10",
+    "divider": "#ffffff1f",
+    "text": "#e2e8f0",
+    "dim": "#94a3b8",
+    "time": "#f8fafc",
+    "paused": "#fbbf24",
+    "accent": "#fde68a",
+    "accent_ink": "#0f172a",
+    "hover": "#ffffff14",
+    "track": "#ffffff0d",
+    "wind": "#7dd3fc",
+    "strategy": {"미선언": "#fbbf24", "공격": "#f87171", "방어": "#60a5fa", "병행": "#c084fc"}
+  }
+}

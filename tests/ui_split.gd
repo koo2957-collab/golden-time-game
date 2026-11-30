@@ -80,9 +80,9 @@ func _run() -> void:
 	# 화면 틀 (2026-11-14): 위 가운데 시계·단계, 아래 바(지휘관 초상 + 네 묶음 + 상황판 + 무전 단추),
 	# 오른쪽은 고른 것의 정보 창만 — 미니맵·오른쪽 명령 기둥은 없고 무전 기록은 평소에 접혀 있다
 	var shown: Rect2 = _on_screen(iso, iso.frame_rect())
-	var clock: Rect2 = hud.get_node("ClockPanel").get_global_rect()
+	var clock: Rect2 = hud.top_bar.get_global_rect()
 	_check("아래 바는 얇다 (90px 이하) · 미니맵 없음", [hud.console.size.y <= 90.0, hud.minimap == null], [true, true])
-	_check("시계는 위 가운데, 단계 표시줄은 그 아래", [absf(clock.get_center().x - vp.x * 0.5) < 4.0, hud.phase_bar.position.y >= clock.end.y], [true, true])
+	_check("상단 바는 지도 영역 위 가운데, 화면 위 자리는 그 아래까지", [absf(clock.get_center().x - hud.command_ui.map_center_x()) < 4.0, hud.top_reserved_px() >= clock.end.y], [true, true])
 	_check("아무것도 안 골랐으면 오른쪽 정보 창·무전 기록이 없다", [hud.side_panel.visible, hud.radio_log.visible], [false, false])
 	_check("지휘관 명령 네 묶음이 아래 바에 있고 세부 명령은 접혀 있다", [hud.board_groups.keys(), hud.board_groups["report"].is_visible_in_tree(), hud.board_buttons["declare"].is_visible_in_tree()], [["report", "support", "safety", "zone"], true, false])
 	_check("층 막대는 위아래 가운데", absf(hud.floor_bar.get_global_rect().get_center().y - (hud.LEFT_TOP + hud.console.position.y - 8.0) * 0.5) < 6.0, true)

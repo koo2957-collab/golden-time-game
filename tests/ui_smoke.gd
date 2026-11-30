@@ -448,8 +448,8 @@ func _run() -> void:
 	_check("기본은 1배속", [sim.field_scale, sim.clock.speed], [1.0, 1.0])
 	_key(KEY_F2)
 	await process_frame
-	_check("F2 → 2배속 (단추도 눌린 모양)", [sim.clock.speed, world.hud.speed_buttons[1].button_pressed], [2.0, true])
-	world.hud.speed_buttons[2].pressed.emit()
+	_check("F2 → 2배속 (단추도 눌린 모양)", [sim.clock.speed, world.hud.top_bar.speed_index()], [2.0, 1])
+	world.hud.top_bar.press_speed(2)
 	_check("4× 단추 → 4배속", sim.clock.speed, 4.0)
 	_key(KEY_F1)
 	_check("F1 → 1배속", sim.clock.speed, 1.0)
@@ -470,7 +470,7 @@ func _run() -> void:
 		await process_frame
 	_key(KEY_SPACE)
 	await process_frame
-	_check("Space → 일시정지 (정지 단추가 눌린 모양)", [sim.clock.paused, world.hud.pause_button.button_pressed], [true, true])
+	_check("Space → 일시정지 (정지 단추가 눌린 모양)", [sim.clock.paused, world.hud.top_bar.paused()], [true, true])
 
 	# 입체 화면
 	world.set_view_mode(world.ViewMode.ISO)
@@ -702,9 +702,10 @@ func _run() -> void:
 		_check("브리핑 정확도 100%", sim.transfer.accuracy, 1.0)
 	sim.command.interior.enabled = false
 	# 활동 단계 표시줄·남은 시간 (R1)
-	_check("단계 표시줄", world.hud.phase_bar.text.contains("완진 선언"), true)
+	var tb: TopBar = world.hud.top_bar
+	_check("상단 바: 지금 단계 + 마우스를 올리면 8단계 전체", [tb.phase_text() != "", tb._get_tooltip((tb._rects.phase as Rect2).get_center()).contains("완진 선언")], [true, true])
 	# 제한시간은 없앴다 (P11-1). 시계는 신고 후 시간 (P9-1)
-	_check("신고 후 시계 표시", world.hud.clock_label.text.contains("신고 후"), true)
+	_check("신고 후 시계 표시", [tb.time_text().length() == 5, tb._get_tooltip((tb._rects.time as Rect2).get_center()).contains("신고 후")], [true, true])
 	# 완진 선언 창 → 선언 (불이 남아 있어도 막지 않음) → 마무리 단계
 	cui.open_all_clear()
 	_check("완진 선언 창 (확인 목록)", cui.all_clear_checklist().contains("초진 보고"), true)

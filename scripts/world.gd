@@ -96,6 +96,11 @@ func _ready() -> void:
 	units_view.setup(sim, selection)
 	iso_view.setup(sim, selection, projections[ViewMode.ISO])
 	hud.setup(sim, set_view_level)
+	# 상단 바의 바람 화살표: 지도 방향을 지금 화면(입체·평면)의 방향으로
+	hud.top_bar.map_dir_fn = func(d: Vector2) -> Vector2:
+		var p := projection()
+		var o := Vector2(10, 10)
+		return p.to_screen(o + d) - p.to_screen(o)
 	hud.card_key_pressed.connect(_press_card)
 	hud.card.enabled_fn = _card_item_enabled
 	hud.card.reason_fn = _card_item_reason

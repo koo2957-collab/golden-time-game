@@ -240,14 +240,14 @@ func _draw_tank_gauge(at: Vector2, v: Vehicle) -> void:
 
 func _draw_sprays(alpha: float) -> void:
 	for h in sim.water.hoses:
-		if not h.flowing or h.flow_fraction <= 0.0 or not h.spraying:
+		if not h.flowing or h.flow_fraction <= 0.0 or not h.spraying or h.burst_off:
 			continue
 		var leader := sim.units.get_crew(h.crew_id).leader
 		if leader.level != level:
 			continue
 		var from := PlanStyle.to_px(display_pos(leader, alpha))
 		var to := PlanStyle.to_px(h.impact)
-		if h.pattern == HoseLine.Pattern.STRAIGHT:
+		if h.pattern == HoseLine.Pattern.STRAIGHT or h.pattern == HoseLine.Pattern.PENCIL:
 			draw_line(from, to, PlanStyle.WATER_COLOR, 2.5)
 			draw_circle(to, 5.0, PlanStyle.WATER_COLOR)
 		else:

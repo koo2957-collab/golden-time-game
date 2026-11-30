@@ -547,8 +547,9 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 		"fetch_equipment":
 			if sim:
 				sim.doors.order_fetch(c.crew_id, str(c.ctx.get("item_key", "")), _cell(c.ctx.get("door", [])), tick)
-		"nozzle_straight", "nozzle_fog", "nozzle_pencil", "nozzle_cover":
-			var pats := {"nozzle_straight": HoseLine.Pattern.STRAIGHT, "nozzle_fog": HoseLine.Pattern.FOG, "nozzle_pencil": HoseLine.Pattern.PENCIL, "nozzle_cover": HoseLine.Pattern.COVER}
+		"nozzle_straight", "nozzle_fog", "nozzle_3d", "nozzle_pencil", "nozzle_cover":
+			# 3D 주수 (2026-11-30): 관창수가 펄싱·펜슬링·페인팅을 스스로 고른다. 예전 카드의 nozzle_pencil(펜슬링·3D)도 3D 주수로
+			var pats := {"nozzle_straight": HoseLine.Pattern.STRAIGHT, "nozzle_fog": HoseLine.Pattern.FOG, "nozzle_3d": HoseLine.THREE_D, "nozzle_pencil": HoseLine.THREE_D, "nozzle_cover": HoseLine.Pattern.COVER}
 			tactical.set_nozzle(c.crew_id, int(pats[effect]))
 		"dropoff_wait", "dropoff_ambulance", "dropoff_entrance":
 			if sim:

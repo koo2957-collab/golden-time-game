@@ -311,6 +311,12 @@ static func describe_text(e: Dictionary) -> String:
 			text = "지시 없어 분무로 방수 시작 — %s" % e.crew
 		"nozzle_switch":
 			text = "가스층 냉각 → 화점 직사로 전환 — %s (%s)" % [e.crew, e.room]
+		"nozzle_3d":
+			text = "%s: %s" % [e.crew, e.text]
+		"pulse_check":
+			text = "%s: %s 문 상부 숏 펄싱 — %s" % [e.crew, e.room, e.reading]
+		"three_d_big_room":
+			text = "%s: %s 넓음(약 %d㎡) — 3D 주수 효과 낮음, 직사·대량 방수 검토" % [e.crew, e.room, e.area]
 		"victim_handover":
 			text = "구조자 인계 — %s → %s (%s)" % [e.who, e.where, e.by]
 		"rescue_no_point":

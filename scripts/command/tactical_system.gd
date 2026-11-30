@@ -76,7 +76,12 @@ var entries: EntryPoints
 ## 화점진압 조가 화점실 앞에서 주수 방법을 질문 카드로 묻는가 (지휘 규칙을 켠 판, P10-2)
 var nozzle_cards := false
 var _hot_layer_c := 300.0
-var _pencil_done_c := 150.0
+## 문 상부 숏 펄싱 (mission_params door_pulse_*)
+var _door_pulse_s := 3.0
+## 3D 주수가 맞지 않는 넓은 방 (교재: 70㎡ 이상)
+var _big_room_m2 := 70.0
+var _pulse_hot_c := 300.0
+var _pulse_warm_c := 100.0
 var _nozzle_wait_ticks := 300
 var _fire_radius := 5.0
 var _fire_seen: Dictionary = {}  # "조:방" -> true
@@ -136,8 +141,11 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_water: WaterSystem, p_doors: 
 	mission_data = data if data is Dictionary else {}
 	_fire_radius = float(mission_data.get("fire_found_radius_m", {}).get("value", 5.0))
 	_hot_layer_c = float(mission_data.get("nozzle_hot_layer_c", {}).get("value", 300.0))
-	_pencil_done_c = float(mission_data.get("nozzle_pencil_done_c", {}).get("value", 150.0))
 	_nozzle_wait_ticks = roundi(float(mission_data.get("nozzle_wait_s", {}).get("value", 30.0)) / SimClock.TICK_DT)
+	_door_pulse_s = float(mission_data.get("door_pulse_s", {}).get("value", 3.0))
+	_pulse_hot_c = float(mission_data.get("door_pulse_hot_c", {}).get("value", 300.0))
+	_pulse_warm_c = float(mission_data.get("door_pulse_warm_c", {}).get("value", 100.0))
+	_big_room_m2 = float(mission_data.get("three_d_max_area_m2", {}).get("value", 70.0))
 	_fire_lost_ticks = roundi(float(mission_data.get("fire_lost_s", {}).get("value", 900.0)) / SimClock.TICK_DT)
 	_fire_lost_vis_m = float(mission_data.get("fire_lost_visibility_m", {}).get("value", 1.0))
 	_exterior_done_ticks = roundi(float(mission_data.get("exterior_done_s", {}).get("value", 10.0)) / SimClock.TICK_DT)
@@ -410,6 +418,10 @@ func _step_doors(t: Task, c: Crew, tick: int) -> void:
 		t.phase = Phase.ACT
 		return
 	var o := t.doors[0]
+	# 화점실 앞 문: 열기 전에 관창수가 주수 방법을 묻는다 (3D 주수면 문 상부 숏 펄싱으로 온도부터 본다 — 2026-11-30)
+	# 잠긴 문은 파괴(지휘관 허가)가 먼저 — 열린 뒤 화점실 앞에서 묻는다
+	if not t.door_requested and not o.locked and t.action == "attack" and t.room >= 0 and (o.room_a == t.room or o.room_b == t.room) and not _nozzle_ready(t, c, tick):
+		return
 	if t.door_requested:
 		if doors_sys.task_of_crew(t.crew_id) == null and not o.is_open:
 			_halt(t, c, tick, "%s을(를) 열지 못함 — 지시 바람" % _door_name(o), false, "door_failed", _door_ctx(o))
@@ -440,19 +452,13 @@ func _step_doors(t: Task, c: Crew, tick: int) -> void:
 func _act(t: Task, c: Crew, tick: int) -> void:
 	match t.action:
 		"attack":
-			if nozzle_cards and t.nozzle < 0:
-				if not t.nozzle_asked:
-					# 화점실 앞: 관창수가 상황을 보고 주수 방법을 묻는다 (기획안 9-1 표 '주수 방법', 5-4)
-					t.nozzle_asked = true
-					t.nozzle_wait_until = tick + _nozzle_wait_ticks
-					events.add(tick, "nozzle_choice", nozzle_info(t, c))
-					return
-				if tick < t.nozzle_wait_until:
-					return
-				t.nozzle = HoseLine.Pattern.FOG
-				events.add(tick, "nozzle_default", {"crew": _crew_name(c)})
-			var pattern: HoseLine.Pattern = t.nozzle if t.nozzle >= 0 else HoseLine.Pattern.FOG
+			if not _nozzle_ready(t, c, tick):
+				return
+			var three_d := t.nozzle == HoseLine.THREE_D
+			var pattern: HoseLine.Pattern = HoseLine.Pattern.PULSE if three_d else (t.nozzle as HoseLine.Pattern if t.nozzle >= 0 else HoseLine.Pattern.FOG)
 			if water.start_spray(t.crew_id, t.target, pattern, tick):
+				if three_d:
+					water.set_three_d(t.crew_id, true)
 				t.phase = Phase.WORKING
 			else:
 				_halt(t, c, tick, "방수 위치를 잡을 수 없음 — 지시 바람")
@@ -469,11 +475,8 @@ func _step_working(t: Task, c: Crew, tick: int) -> void:
 			var h := water.hose_of_crew(t.crew_id)
 			if h == null or not h.flowing:
 				return
-			# 펜슬링으로 가스층을 식혔으면 화점(연소실체)에 직사로 바꾼다 (5-4: 끄는 것은 가연물에 닿는 주수)
-			if h.pattern == HoseLine.Pattern.PENCIL and t.room >= 0 and fire.comps[t.room].t_upper < _pencil_done_c:
-				if water.start_spray(t.crew_id, t.target, HoseLine.Pattern.STRAIGHT, tick):
-					events.add(tick, "nozzle_switch", {"crew": _crew_name(c), "room": fire.comps[t.room].display_name()})
-			if level.auto_stop and not _room_burning(t.room):
+			# 3D 주수는 불꽃이 꺼져도 벽·천장이 식을 때까지 페인팅을 이어 간다 (교재 206쪽 — 재발화·열분해 방지)
+			if level.auto_stop and not _room_burning(t.room) and not (h.three_d and water.walls_hot(t.room)):
 				water.stop_spray(t.crew_id, tick)
 				t.phase = Phase.DONE
 				var e := {"crew": _crew_name(c), "text": "%s 화염 진압, 방수 중지" % fire.comps[t.room].display_name()}
@@ -1003,13 +1006,69 @@ func nozzle_info(t: Task, c: Crew) -> Dictionary:
 		for o in fire.openings:
 			if (o.room_a == room.index or o.room_b == room.index) and (o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE) and (o.is_open or o.broken):
 				vent = true
-	var verdict := "straight" if flashed or not hot else "pencil"
+	# pencil = 천장 가스층이 뜨거움 → 3D 주수 (이름은 예전 그대로), big = 넓은 방(70㎡ 이상 — 3D 주수 부적합, 교재 206쪽)
+	var big := room != null and room.area >= _big_room_m2
+	var verdict := "straight" if flashed or not hot else ("big" if big else "pencil")
 	var state := "방 전체가 타고 있음" if flashed else ("천장 연기층이 뜨거움 (약 %d℃)" % temp if hot else "화염이 보임, 연기층은 견딜 만함")
+	# 닫힌 문 앞에서 묻는다: 안은 보이지 않는다 — 문 상부 숏 펄싱(3D 주수)으로 온도부터 본다 (교재 203쪽)
+	var closed := false
+	for d in t.doors:
+		if not d.is_open:
+			closed = true
+	if closed:
+		verdict = "closed"
+		state = "문이 닫혀 안은 보이지 않음"
+	if big:
+		state += ", 넓은 공간 (약 %d㎡)" % roundi(room.area)
 	return {"crew_id": c.id, "crew": _crew_name(c), "room": name, "state": state, "vent": "배기구 있음" if vent else "배기구 없음",
 		"nv": "%s_%s" % [verdict, "vent" if vent else "novent"]}
 
 
-## 주수 방법 카드 답 (CardSystem effect nozzle_straight·fog·pencil·cover)
+## 주수 방법이 정해졌는가: 카드가 켜져 있고 아직 안 정했으면 묻고(한 번) 기다린다, 답이 없으면 잠시 뒤 분무 (기획안 9-1 표 '주수 방법', 5-4)
+func _nozzle_ready(t: Task, c: Crew, tick: int) -> bool:
+	if not nozzle_cards or t.nozzle >= 0:
+		return true
+	if not t.nozzle_asked:
+		t.nozzle_asked = true
+		t.nozzle_wait_until = tick + _nozzle_wait_ticks
+		events.add(tick, "nozzle_choice", nozzle_info(t, c))
+		return false
+	if tick < t.nozzle_wait_until:
+		return false
+	t.nozzle = HoseLine.Pattern.FOG
+	events.add(tick, "nozzle_default", {"crew": _crew_name(c)})
+	return true
+
+
+## 문 열기 직전 숏 펄싱 (DoorSystem.before_open, 교재 203쪽 '건물내부에 진입하기 전 출입문 상부에 주수를 하여 물이 방수와 동시에
+## 증발하는지 확인한다'): 3D 주수 조가 물이 찬 수관을 들고 화점실 문을 열 때만. 문 너머 방 상부 온도로 증발 여부를 무전하고 더 걸리는 초를 돌려준다
+func door_pulse(crew_id: int, o: Opening, tick: int) -> float:
+	var t := task_of_crew(crew_id)
+	if t == null or t.action != "attack" or t.nozzle != HoseLine.THREE_D:
+		return 0.0
+	var h := water.hose_of_crew(crew_id)
+	if h == null or not h.charged:
+		return 0.0
+	var c := units.get_crew(crew_id)
+	var here := fire.compartment_at(c.leader.level, floori(c.leader.pos.x), floori(c.leader.pos.y))
+	var behind := o.room_b if here != null and o.room_a == here.index else o.room_a
+	if behind < 0:
+		return 0.0
+	var room: Compartment = fire.comps[behind]
+	events.add(tick, "pulse_check", {"crew": _crew_name(c), "crew_id": crew_id, "room": room.display_name(), "reading": pulse_reading(room.t_upper)})
+	return _door_pulse_s
+
+
+## 숏 펄싱으로 본 문 너머 온도 (교재: 증발하면 내부가 매우 뜨겁다, 흘러내리면 낮다). 문짝 표면 온도를 문 너머 상부 온도로 어림한다 — 게임 설정값
+func pulse_reading(t_upper: float) -> String:
+	if t_upper >= _pulse_hot_c:
+		return "물이 바로 증발 — 내부 매우 뜨거움, 진입 전 문 안쪽 천장부터 숏 펄싱"
+	if t_upper >= _pulse_warm_c:
+		return "일부 증발 — 내부 뜨거움, 낮은 자세로 펄싱하며 진입"
+	return "물이 흘러내림 — 내부 고온 아님"
+
+
+## 주수 방법 카드 답 (CardSystem effect nozzle_straight·fog·3d·cover)
 func set_nozzle(crew_id: int, pattern: int) -> void:
 	var t := task_of_crew(crew_id)
 	if t and t.action == "attack":

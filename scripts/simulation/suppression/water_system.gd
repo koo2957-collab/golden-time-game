@@ -105,6 +105,21 @@ var _straight_far_eff := 1.0
 var _blind_fuel := 1.0
 ## (level, x, y) -> 그 칸을 대원이 직접 보거나 열화상으로 보는가. SimWorld 가 Perception 으로 잇는다 (없으면 다 보인다)
 var can_see := Callable()
+## 3D 주수 (2026-11-30, 소방전술1 화재1 제11절 12): 펄싱 종류별 물 사용 비율·끊어 쏘는 [켬, 쉼] 초, 기법을 고르는 온도, 유지 시간, 70㎡ 한계
+var _pulse_flow: Array[float] = [0.2, 0.4, 0.7]
+var _burst := {}
+var _3d_short_c := 150.0
+var _3d_medium_c := 300.0
+var _3d_long_c := 500.0
+var _3d_paint_c := 100.0
+var _3d_dwell := {}
+var _3d_max_area := 70.0
+var _paint_rate := 0.08
+var _3d_radio_ticks := 300
+var _pulse_reach := 5.0
+var _t_amb := 20.0
+## 3D 주수 70㎡ 넘는 방을 알린 (조, 방)
+var _big_warned: Dictionary = {}
 
 
 func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfinder, p_fire: FireSim, config: FireConfig, p_events: SimEventLog) -> void:
@@ -164,7 +179,7 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_gas_eff[HoseLine.Pattern.STRAIGHT] = config.value("straight_gas_eff")
 	_gas_eff[HoseLine.Pattern.FOG] = config.value("fog_gas_eff")
 	# 펜슬링·3D·엄호 (R11)
-	for pair in [[HoseLine.Pattern.PENCIL, "pencil"], [HoseLine.Pattern.COVER, "cover"]]:
+	for pair in [[HoseLine.Pattern.PENCIL, "pencil"], [HoseLine.Pattern.COVER, "cover"], [HoseLine.Pattern.PULSE, "pulse"], [HoseLine.Pattern.PAINT, "paint"]]:
 		_range[pair[0]] = config.value(pair[1] + "_range_m") / _cell_m
 		_radius[pair[0]] = config.value(pair[1] + "_radius_m") / _cell_m
 		_fuel_eff[pair[0]] = config.value(pair[1] + "_fuel_eff")
@@ -178,6 +193,22 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_straight_full = opt.call("straight_full_m", 1000.0) / _cell_m
 	_straight_far_eff = opt.call("straight_far_eff", 1.0)
 	_blind_fuel = opt.call("blind_fuel_ratio", 1.0)
+	_attack[HoseLine.Pattern.PENCIL] = opt.call("pencil_attack_m", 1000.0) / _cell_m
+	# 3D 주수 (2026-11-30)
+	_pulse_flow = [opt.call("pulse_short_flow", 0.2), opt.call("pulse_medium_flow", 0.4), opt.call("pulse_long_flow", 0.7)]
+	for k: String in ["pulse_short", "pulse_medium", "pulse_long", "pencil"]:
+		_burst[k] = [opt.call(k + "_on_s", 1.0), opt.call(k + "_off_s", 1.0)]
+	_3d_short_c = opt.call("three_d_short_c", 150.0)
+	_3d_medium_c = opt.call("three_d_medium_c", 300.0)
+	_3d_long_c = opt.call("three_d_long_c", 500.0)
+	_3d_paint_c = opt.call("three_d_paint_wall_c", 100.0)
+	for k: String in ["pulse", "pencil", "paint"]:
+		_3d_dwell[k] = roundi(opt.call("three_d_" + k + "_dwell_s", 4.0) / SimClock.TICK_DT)
+	_3d_max_area = opt.call("three_d_max_area_m2", 70.0)
+	_paint_rate = opt.call("paint_wall_cool_per_s", 0.08)
+	_3d_radio_ticks = roundi(opt.call("three_d_radio_repeat_s", 30.0) / SimClock.TICK_DT)
+	_pulse_reach = opt.call("pulse_reach_m", 2.5) / _cell_m
+	_t_amb = config.value("ambient_temp_c")
 	# 물머리 속도 (칸/초) = 송수량 ÷ 호스 1m의 부피 (D3). 40mm면 1m에 약 1.26L, 1본 15m에 약 19L
 	var liters_per_m := PI * pow(config.value("hose_diameter_mm") / 2000.0, 2.0) * 1000.0
 	_charge_cells_per_s = config.value("hose_charge_lpm") / 60.0 / liters_per_m / _cell_m
@@ -744,6 +775,10 @@ func start_spray(crew_id: int, target: Vector3i, pattern: HoseLine.Pattern, tick
 		return false
 	var h := hose_of_crew(crew_id)
 	h.pattern = pattern
+	h.three_d = false
+	h.stage_key = ""
+	h.stage_until = 0
+	h.pulse = 0
 	h.target = target
 	h.aim = Vector2(target.x + 0.5, target.y + 0.5)
 	h.approaching = false
@@ -1009,6 +1044,114 @@ func range_eff(pattern: HoseLine.Pattern, d_cells: float) -> float:
 	return lerpf(1.0, _straight_far_eff, clampf((d_cells - _straight_full) / span, 0.0, 1.0))
 
 
+## 3D 주수를 켠다·끈다 (TacticalSystem — 주수 방법 카드 '3D 주수')
+func set_three_d(crew_id: int, on: bool) -> void:
+	var h := hose_of_crew(crew_id)
+	if h:
+		h.three_d = on
+		h.stage_until = 0
+
+
+## 3D 주수 기법 고르기 (소방전술1 화재1 제11절 12, 202~207쪽). 돌려주는 값 [주수 형태, 펄싱 종류 0 숏·1 미디움·2 롱]
+##   hot = 대원 머리 위(지금 방) 상부 온도, flame = 보이는 화점, prev = 직전 기법, burning = 목표 방에 불이 남음, wall_hot = 벽·천장이 뜨거움
+##   · 아주 뜨거우면 롱 펄싱 — 상부 화염 소화·가스층 희석, 더 깊이 진입 (2~5초)
+##   · 화점이 보이면 펜슬링 — 단, 방금 펜슬링했는데 가스층이 아직 뜨거우면 펄싱 (펜슬링 → 펄싱 → 펜슬링 반복)
+##   · 뜨거우면 미디움 펄싱(1~2초, 앞쪽 상층부·간헐 화염), 머리 위가 뜨거우면 숏 펄싱(1초 이내)
+##   · 화점이 안 보이면 숏 펄싱하며 찾는다 (SOP 202-1.5 사방 분무하며 발화부 확인)
+##   · 불꽃이 없고 벽·천장이 뜨거우면 페인팅 — 열분해·복사열을 줄인다
+func three_d_choice(hot: float, flame: bool, prev: String, burning: bool, _wall_hot: bool) -> Array:
+	if hot >= _3d_long_c:
+		return [HoseLine.Pattern.PULSE, 2]
+	if flame and not (prev == "pencil" and hot >= _3d_short_c):
+		return [HoseLine.Pattern.PENCIL, 0]
+	if hot >= _3d_medium_c:
+		return [HoseLine.Pattern.PULSE, 1]
+	if hot >= _3d_short_c or burning:
+		return [HoseLine.Pattern.PULSE, 0]
+	if flame:
+		return [HoseLine.Pattern.PENCIL, 0]
+	return [HoseLine.Pattern.PAINT, 0]
+
+
+## 3D 주수: 유지 시간이 지나면 다시 고른다. 바뀌면 무전 (관창수가 지금 무엇을 하는지)
+func _three_d_stage(h: HoseLine, leader: Firefighter, flame: bool, tick: int) -> void:
+	if tick < h.stage_until:
+		return
+	var here := fire.compartment_at(leader.level, floori(leader.pos.x), floori(leader.pos.y))
+	var room := fire.compartment_at(h.target.z, h.target.x, h.target.y)
+	var hot := here.t_upper if here else (room.t_upper if room else _t_amb)
+	var burning := room != null and _room_burning(room)
+	var wall_hot := room != null and fire.grid.wall_t[room.index] >= _3d_paint_c
+	var pick := three_d_choice(hot, flame, h.stage_key, burning, wall_hot)
+	h.pattern = pick[0]
+	h.pulse = pick[1]
+	var key := "pencil" if h.pattern == HoseLine.Pattern.PENCIL else ("paint" if h.pattern == HoseLine.Pattern.PAINT else "pulse")
+	h.stage_until = tick + int(_3d_dwell.get(key, 40))
+	var name := h.pattern_name()
+	var why := ""
+	match key:
+		"pencil":
+			why = "화점 확인 — 끊어 던지듯 화점에 직접"
+		"paint":
+			why = "벽·천장 냉각 (열분해·복사열 차단)"
+		_:
+			why = ["머리 위 가스층 냉각" if flame or hot >= _3d_short_c else "화점 탐색 — 낮은 자세로 상층부 끊어 주수", "앞쪽 연기층·간헐 화염 냉각", "상부 화염·가스층 냉각, 더 깊이 진입"][h.pulse]
+	var text := "%s: %s" % [name.replace("3D 주수 — ", ""), why]
+	# 같은 무전은 three_d_radio_repeat_s 안에 되풀이하지 않는다 (불씨가 남아 펜슬링 ↔ 페인팅을 오갈 때 무전이 쏟아졌다)
+	var said: Dictionary = h.get_meta("said_3d", {})
+	if text != str(h.get_meta("last_3d", "")) and tick - int(said.get(text, -1000000)) >= _3d_radio_ticks:
+		said[text] = tick
+		h.set_meta("said_3d", said)
+		events.add(tick, "nozzle_3d", {"crew": _crew_name(units.get_crew(h.crew_id)), "crew_id": h.crew_id, "text": text})
+	h.set_meta("last_3d", text)
+	h.stage_key = key
+	# 3D 주수는 70㎡ 이상 구획에 부적합 (교재 206쪽) — 한 번 알린다
+	if room and room.area > _3d_max_area and not _big_warned.has(Vector2i(h.crew_id, room.index)):
+		_big_warned[Vector2i(h.crew_id, room.index)] = true
+		events.add(tick, "three_d_big_room", {"crew": _crew_name(units.get_crew(h.crew_id)), "room": room.display_name(), "area": roundi(room.area)})
+
+
+func _room_burning(c: Compartment) -> bool:
+	for i in fire.grid.room_and_door_cells[c.index]:
+		if fire.grid.state[i] == FuelGrid.State.BURNING:
+			return true
+	return false
+
+
+## 펄싱·페인팅이 겨누는 곳: 목표(화점) 쪽으로 pulse_reach 앞 (상층부 연기층·앞쪽 벽면)
+func _upper_aim(h: HoseLine, leader: Firefighter) -> Vector2:
+	var goal := Vector2(h.target.x + 0.5, h.target.y + 0.5)
+	var d := goal - leader.pos
+	if d.length() < 0.01:
+		return goal
+	return leader.pos + d.normalized() * minf(d.length(), _pulse_reach)
+
+
+## 끊어 쏘는 주수(펄싱·펜슬링)의 쉬는 순간인가 — 화면 그림만 (물 계산은 평균 사용량 flow 로 한다)
+func _burst_off(h: HoseLine, tick: int) -> bool:
+	var key := ""
+	if h.pattern == HoseLine.Pattern.PULSE:
+		key = ["pulse_short", "pulse_medium", "pulse_long"][clampi(h.pulse, 0, 2)]
+	elif h.pattern == HoseLine.Pattern.PENCIL:
+		key = "pencil"
+	if key == "" or not _burst.has(key):
+		return false
+	var on: float = _burst[key][0]
+	var off: float = _burst[key][1]
+	return fposmod(tick * SimClock.TICK_DT + h.crew_id * 0.37, on + off) > on
+
+
+## 그 방 벽·천장이 아직 뜨거운가 (3D 주수는 불꽃이 꺼진 뒤에도 페인팅으로 식힌다 — TacticalSystem 이 방수를 끝낼지 볼 때)
+func walls_hot(room_index: int) -> bool:
+	return room_index >= 0 and fire.grid.wall_t[room_index] >= _3d_paint_c
+
+
+## 페인팅: 벽·천장 온도를 낮춘다 (열분해·복사열 감소 — 교재 205쪽). 벽 너머 방으로 가는 전도열도 준다 (FuelGrid.wall_t)
+func paint_walls(c: Compartment, dt: float, flow_fraction: float) -> void:
+	var w := fire.grid.wall_t
+	w[c.index] -= (w[c.index] - _t_amb) * minf(1.0, _paint_rate * dt * flow_fraction)
+
+
 ## 그 칸(의 불꽃)을 대원이 직접 보거나 열화상으로 보는가 (SOP 202-1.5) — 시야 계산이 없으면 늘 보인다
 func sees(level: int, x: int, y: int) -> bool:
 	return not can_see.is_valid() or bool(can_see.call(level, x, y))
@@ -1111,6 +1254,8 @@ func _update_flow_ratio(tick: int) -> void:
 ## 처음 밀릴 때 쏘는 조가 무전한다
 func _push_gases(h: HoseLine, leader: Firefighter, comp: Compartment, dt: float, tick: int) -> void:
 	if comp.t_upper < _push_min_t:
+		return
+	if h.pattern == HoseLine.Pattern.PAINT:
 		return
 	var k := _push_fog if h.pattern == HoseLine.Pattern.FOG else _push_straight
 	if k <= 0.0:
@@ -1459,6 +1604,13 @@ func _apply_sprays(dt: float, tick: int) -> void:
 			h.blocked = true
 			continue
 		var seen_flame := _sweep(h, leader, dt)
+		if h.three_d:
+			_three_d_stage(h, leader, seen_flame, tick)
+		# 펄싱은 앞쪽 상층부 연기층, 페인팅은 가까운 벽·천장을 겨눈다 (화점은 _sweep 이 찾은 그대로 — 전진 판단에 쓴다)
+		var shoot := h.aim
+		if h.pattern == HoseLine.Pattern.PULSE or h.pattern == HoseLine.Pattern.PAINT:
+			shoot = _upper_aim(h, leader)
+		h.burst_off = _burst_off(h, tick)
 		if seen_flame:
 			h.flame_tick = tick
 		# 화점이 안 보이거나(연기) 보여도 진입 거리 밖이면 더 다가간다 (2026-11-30 — 화점 부근으로 밀고 들어간다)
@@ -1467,22 +1619,29 @@ func _apply_sprays(dt: float, tick: int) -> void:
 			# 더 다가가려고 걷기 시작했으면 이번 틱에는 쏘지 않는다
 			if h.approaching:
 				continue
-		var trace := _trace(leader.level, leader.pos, h.aim, _range[h.pattern], nozzle_height(leader))
+		var trace := _trace(leader.level, leader.pos, shoot, _range[h.pattern], nozzle_height(leader))
 		h.impact = trace.impact
 		h.blocked = trace.blocked
 		h.spraying = true
 		var v := units.get_vehicle(h.vehicle_id)
 		var lpm := hose_lpm(h, v)
-		var liters := lpm / 60.0 * dt * h.flow_fraction * float(_flow.get(h.pattern, 1.0))
+		var flow_k: float = _pulse_flow[clampi(h.pulse, 0, 2)] if h.pattern == HoseLine.Pattern.PULSE else float(_flow.get(h.pattern, 1.0))
+		var liters := lpm / 60.0 * dt * h.flow_fraction * flow_k
 		var impact_cell := Vector2i(h.impact.floor())
 		var comp := fire.compartment_at(leader.level, impact_cell.x, impact_cell.y)
 		if comp:
-			comp.cooling_kw += liters / dt * _water_kj * _gas_eff[h.pattern]
+			var gas_eff: float = _gas_eff[h.pattern]
+			if (h.pattern == HoseLine.Pattern.PULSE or h.pattern == HoseLine.Pattern.PAINT) and comp.area > _3d_max_area:
+				gas_eff *= _3d_max_area / comp.area  # 3D 주수는 70㎡ 이상 구획에 부적합 (교재 206쪽)
+			comp.cooling_kw += liters / dt * _water_kj * gas_eff
+			if h.pattern == HoseLine.Pattern.PAINT:
+				paint_walls(comp, dt, h.flow_fraction)
 			comp.water_applied_l += liters
 			comp.applied_lpm += liters / dt * 60.0
 			_push_gases(h, leader, comp, dt, tick)
 			# 배기구 없는 방에 분무: 수증기가 고온층과 섞여 뜨거운 가스가 바닥까지 내려온다 (화재1 34쪽)
-			if h.pattern == HoseLine.Pattern.FOG and comp.t_upper > 200.0 and not _vented(comp):
+			var steamy := h.pattern == HoseLine.Pattern.FOG or (h.pattern == HoseLine.Pattern.PULSE and h.pulse >= 2)
+			if steamy and comp.t_upper > 200.0 and not _vented(comp):
 				comp.layer_depth += (comp.height * 0.9 - comp.layer_depth) * minf(1.0, _fog_mix * dt)
 				if not _steam_warned.has(comp.index):
 					_steam_warned[comp.index] = true

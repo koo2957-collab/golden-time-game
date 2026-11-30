@@ -51,12 +51,13 @@ func _wait_water(sim: SimWorld, crew_id: int) -> void:
 		sim.step_ticks(1)
 
 
-func test_pencil_uses_less_water() -> void:
+## 펄싱은 끊어 쏘므로 물을 적게 쓴다 (2026-11-30: 예전 '펜슬링·3D' = 가스 냉각은 교재대로 펄싱, 펜슬링은 화점 직접 진압)
+func test_pulse_uses_less_water() -> void:
 	var fog := _water_used(HoseLine.Pattern.FOG)
-	var pencil := _water_used(HoseLine.Pattern.PENCIL)
+	var pulse := _water_used(HoseLine.Pattern.PULSE)
 	assert_true(fog > 0.0, "분무 물 사용 (%.0fℓ)" % fog)
-	assert_true(pencil < fog * 0.5 and pencil > 0.0, "펜슬링은 물을 적게 쓴다 (%.0f < %.0f)" % [pencil, fog])
-	assert_eq(HoseLine.PATTERN_NAMES[HoseLine.Pattern.PENCIL], "펜슬링·3D", "이름")
+	assert_true(pulse < fog * 0.5 and pulse > 0.0, "숏 펄싱은 물을 적게 쓴다 (%.0f < %.0f)" % [pulse, fog])
+	assert_eq(HoseLine.PATTERN_NAMES[HoseLine.Pattern.PULSE], "펄싱", "이름")
 
 
 func test_cover_reduces_heat() -> void:

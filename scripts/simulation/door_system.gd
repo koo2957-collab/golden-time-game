@@ -20,6 +20,8 @@ class Task:
 	var progress := 0.0
 	var required := 0.0
 	var waiting_people := false
+	## 문 열기 전 확인(숏 펄싱)을 했는가
+	var checked := false
 
 	## 문을 여는 분대 (없으면 -1)
 	func worker() -> int:
@@ -38,6 +40,8 @@ var tasks: Array[Task] = []
 ## (Opening, tick) : 문이 열렸을 때 (백드래프트 판정) / 닫힌 문 앞 작업을 시작할 때 (징후)
 var on_door_opened := Callable()
 var on_door_approach := Callable()
+## (조 id, 문, tick) -> 문을 열기 전에 더 걸리는 초. 3D 주수 조가 문 상부에 숏 펄싱으로 문 너머 온도를 판단한다 (2026-11-30, 교재 203쪽)
+var before_open := Callable()
 var window_break_s := 5.0
 
 var _open_s: float
@@ -312,6 +316,10 @@ func step(dt: float, tick: int) -> void:
 		t.waiting_people = people < need
 		if t.waiting_people:
 			continue
+		if not t.checked:
+			t.checked = true
+			if t.open and t.opening.kind == Opening.Kind.DOOR and before_open.is_valid():
+				t.required += float(before_open.call(t.worker(), t.opening, tick))
 		t.progress += dt
 		if t.progress >= t.required:
 			_finish(t, tick)

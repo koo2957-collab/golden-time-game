@@ -2,9 +2,15 @@ class_name HoseLine
 extends RefCounted
 ## 수관 한 줄: 펌프차에서 관창을 든 조(조장 = 관창수)까지 깔린 호스와 관창 상태.
 
-enum Pattern { STRAIGHT, FOG, PENCIL, COVER }
+## 주수 형태 (2026-11-30 — 소방전술1 화재1 제11절 12. 3D 주수 기법): PENCIL = 펜슬링(직사 형태로 끊어 던지듯 화점에 직접 — 실제 진압),
+## PULSE = 펄싱(분무를 끊어 상층부 가스층 냉각 — 숏·미디움·롱), PAINT = 페인팅(벽·천장에 살짝 — 열분해·복사열 감소)
+enum Pattern { STRAIGHT, FOG, PENCIL, COVER, PULSE, PAINT }
 
-const PATTERN_NAMES := {Pattern.STRAIGHT: "직사", Pattern.FOG: "분무", Pattern.PENCIL: "펜슬링·3D", Pattern.COVER: "엄호"}
+const PATTERN_NAMES := {Pattern.STRAIGHT: "직사", Pattern.FOG: "분무", Pattern.PENCIL: "펜슬링", Pattern.COVER: "엄호", Pattern.PULSE: "펄싱", Pattern.PAINT: "페인팅"}
+## 펄싱 종류 (pulse): 숏 1초 이내 · 미디움 1~2초 · 롱 2~5초 끊어서 (교재 203~205쪽)
+const PULSE_NAMES: Array[String] = ["숏 펄싱", "미디움 펄싱", "롱 펄싱"]
+## 주수 방법 카드의 "3D 주수" (지휘 임무의 nozzle 값 — 관창수가 펄싱·펜슬링·페인팅을 스스로 고른다)
+const THREE_D := 99
 
 var id := 0
 var vehicle_id := 0
@@ -35,6 +41,16 @@ var next_advance_tick := 0
 var advance_from := Vector3i(-1, -1, -1)
 var advance_fails := 0
 var pattern := Pattern.STRAIGHT
+## 3D 주수 (2026-11-30): 관창수가 상황에 따라 펄싱·펜슬링·페인팅을 바꿔 쓴다 (WaterSystem._three_d_stage)
+var three_d := false
+## 펄싱 종류 0 숏 · 1 미디움 · 2 롱
+var pulse := 0
+## 지금 기법을 이 틱까지는 유지 (자주 바뀌지 않게)
+var stage_until := 0
+## 지금 3D 기법 이름 (보고용, 바뀔 때만 무전)
+var stage_key := ""
+## 끊어 쏘는 주수의 쉬는 순간 (화면만 — 물 계산은 평균 사용량)
+var burst_off := false
 var target := Vector3i.ZERO
 ## 이번 틱에 실제로 공급된 물의 비율 (0~1, 탱크가 비면 줄어듦)
 var flow_fraction := 0.0
@@ -80,7 +96,8 @@ func held() -> bool:
 
 
 func pattern_name() -> String:
-	return PATTERN_NAMES[pattern]
+	var n: String = PULSE_NAMES[clampi(pulse, 0, 2)] if pattern == Pattern.PULSE else PATTERN_NAMES[pattern]
+	return "3D 주수 — %s" % n if three_d else n
 
 
 func length_cells() -> float:

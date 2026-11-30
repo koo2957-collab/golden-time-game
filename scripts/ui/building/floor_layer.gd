@@ -4234,7 +4234,7 @@ func _draw_sprays(alpha: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	for h in sim.water.hoses:
 		# 실제로 물이 나간 틱만 그린다 (HoseLine.spraying, 2026-11-24 — 전에는 방수 위치로 걸어가는 동안에도 예전 자리로 물줄기가 남았다)
-		if not h.flowing or h.flow_fraction <= 0.0 or not h.spraying:
+		if not h.flowing or h.flow_fraction <= 0.0 or not h.spraying or h.burst_off:
 			continue
 		var leader := sim.units.get_crew(h.crew_id).leader
 		if leader.level != level:
@@ -4254,7 +4254,13 @@ func _draw_sprays(alpha: float) -> void:
 			var pose := _unit_pose(leader, crew, crew_art)
 			k_nozzle = int(pose[1])
 			from = feet + crew_art.nozzle_offset(str(pose[0]), k_nozzle, int(pose[2]), from - feet)
-		var to := proj.to_screen(_smooth_impact(h), IMPACT_M)
+		# 펄싱은 상층부 연기층(천장 쪽), 페인팅은 벽면 높이를 겨눈다 (3D 주수, 2026-11-30)
+		var hit_m := IMPACT_M
+		if h.pattern == HoseLine.Pattern.PULSE:
+			hit_m = CEILING_M - 0.3
+		elif h.pattern == HoseLine.Pattern.PAINT:
+			hit_m = CEILING_M * 0.7
+		var to := proj.to_screen(_smooth_impact(h), hit_m)
 		# 관창이 향한 쪽 (화면): 물줄기가 이 방향으로 나가서 맞는 곳으로 휜다 — 그림은 8방향이라 겨눈 곳과 최대 30°쯤 어긋난다
 		var k_dir := Vector2.RIGHT.rotated(k_nozzle * PI / 4.0)
 		var nozzle_dir := (proj.to_screen(lp + k_dir, 0.0) - proj.to_screen(lp, 0.0)).normalized()
@@ -4266,12 +4272,12 @@ func _draw_sprays(alpha: float) -> void:
 			arc_px = from.distance_to(to) * float(HoseDraw.style().get("exterior_arc_ratio", 0.12))
 			on_wall = true
 		# 물줄기 그림 (사용자 참고 그림, 2026-11-12): 직사는 가는 줄기와 튀는 물, 그 밖(분무 등)은 원뿔 물안개. 없으면 아래 도형
-		var straight := h.pattern == HoseLine.Pattern.STRAIGHT
+		var straight := h.pattern == HoseLine.Pattern.STRAIGHT or h.pattern == HoseLine.Pattern.PENCIL
 		var spread := 0.0 if straight else sim.water.radius_cells(h.pattern) * IsoProjection.HALF_W
 		if not thermal and FxArt.draw_water(self, from, to, straight, spread, Color(0.88, 0.95, 1.0, 0.95), h.crew_id, arc_px, on_wall,
 				nozzle_dir if not h.exterior else Vector2.ZERO):
 			continue
-		if h.pattern == HoseLine.Pattern.STRAIGHT:
+		if straight:
 			# 포물선을 그리며 날아가는 물방울
 			var arc := PackedVector2Array()
 			for k in 13:

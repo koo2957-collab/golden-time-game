@@ -1,6 +1,6 @@
 extends TestSuite
 ## 주수 방법 카드 (P10-2 결정 ②): 화점진압 조가 화점실 앞에서 묻고, 고른 주수로 방수한다.
-## 정답은 화점실 상태(방 전체 탐 → 직사, 가스층 뜨거움 → 펜슬링 먼저, 배기구 없이 분무 → 오답)
+## 정답은 화점실 상태(방 전체 탐 → 직사, 가스층 뜨거움·문 닫혀 안 보임 → 3D 주수, 배기구 없이 분무 → 오답). 화점실 문을 열기 전에 묻는다 (2026-11-30)
 
 const LIVING := Vector3i(13, 15, 1)
 
@@ -40,7 +40,7 @@ func test_card_before_spraying_and_chosen_pattern() -> void:
 	sim.issue(TacticalCommand.make("attack", [0], LIVING))
 	assert_true(_until(sim, func() -> bool: return _card(sim) != null, 200.0), "화점실 앞에서 주수 방법 카드")
 	var c := _card(sim)
-	assert_eq(c.options.size(), 4, "직사·분무·펜슬링·엄호")
+	assert_eq(c.options.size(), 4, "직사·분무·3D 주수·엄호")
 	assert_true(c.text.contains("주수 방법"), "문구: %s" % c.text)
 	sim.step_ticks(20)
 	assert_true(sim.water.hose_of_crew(0) == null or not sim.water.hose_of_crew(0).flowing, "답하기 전에는 쏘지 않는다")
@@ -73,7 +73,7 @@ func test_hot_layer_verdict_and_pencil_switch() -> void:
 	room.t_upper = 450.0
 	room.flashed = false
 	var info := sim.tactical.nozzle_info(t, sim.units.get_crew(0))
-	assert_true(str(info.nv).begins_with("pencil"), "가스층이 뜨거우면 펜슬링 먼저 (%s)" % info.nv)
+	assert_true(str(info.nv).begins_with("pencil"), "가스층이 뜨거우면 3D 주수 (%s)" % info.nv)
 	assert_true(str(info.state).contains("뜨거움"), "관창수가 본 상태: %s" % info.state)
 	room.flashed = true
 	assert_true(str(sim.tactical.nozzle_info(t, sim.units.get_crew(0)).nv).begins_with("straight"), "방 전체가 타면 직사")

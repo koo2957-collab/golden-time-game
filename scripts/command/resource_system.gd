@@ -28,6 +28,8 @@ var support_level := ""
 var support_tick := -1
 
 var _state: Dictionary = {}  # squad id -> State
+## 후착대가 현장에 도착해 조가 내린 틱 (squad id -> tick) — 팀 초상 줄의 도착 깜빡임·대기 시간 (2026-11-30)
+var arrived_at: Dictionary = {}
 var _roster: Dictionary = {}  # squad key -> 편성 데이터
 var _support: Dictionary = {}  # 지원 수준 -> {squads, delay_s}
 var _lanes: Array[Dictionary] = []  # {y, x_min}
@@ -162,6 +164,13 @@ func is_en_route(squad_id: int) -> bool:
 
 func is_staged(squad_id: int) -> bool:
 	return state_of(squad_id) == State.STAGED
+
+
+## 도착한 뒤 지난 현장 시간(초). 후착대가 아니면(선착대·아직 안 옴) -1
+func seconds_since_arrival(squad_id: int, tick: int) -> float:
+	if not arrived_at.has(squad_id):
+		return -1.0
+	return (tick - int(arrived_at[squad_id])) * SimClock.TICK_DT
 
 
 ## 현장에 도착한 출동대인지 (대기 중 포함)
@@ -723,6 +732,7 @@ func _dismount(squad: Squad, tick: int) -> void:
 	# 2착 안전센터는 대기1단계를 거치지 않는다 (SOP 103-2.1) — 도착 보고만 하고 바로 현장 활동 (투입 무전 없이 명령을 받는다)
 	var direct: bool = _second_due.has(squad.key)
 	_state[squad.id] = State.COMMITTED if direct else State.STAGED
+	arrived_at[squad.id] = tick
 	var kinds: PackedStringArray = []
 	for v in vehicles:
 		kinds.append(v.type)
@@ -757,6 +767,10 @@ func _driver_takes_hydrant(squad: Squad, tick: int) -> void:
 			return
 		events.add(tick, "driver_hydrant", {"vehicle": v.display_name(squad.name), "driver": v.driver_label()})
 		water.connect_hydrant(v.id, best, tick)
+		# 이어서 선착대에 급수 (중계 송수, 2026-11-30): 소화전 점령이 끝나면 선착 펌프차까지 수관을 깐다
+		var first := first_pump()
+		if first and first != v and first.is_pump() and v.relay_lpm > 0.0:
+			water.relay_after_hydrant[v.id] = first.id
 		return
 
 

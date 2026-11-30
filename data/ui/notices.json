@@ -5,6 +5,16 @@
   "max": {"value": 4, "source": "게임 설정값", "note": "한꺼번에 보이는 칩 수 (넘으면 오래된 것부터 뺀다)"},
   "statement_bubble_s": {"value": 6.0, "source": "게임 설정값", "note": "관계인 머리 위 진술 말풍선이 떠 있는 실제 시간(초)"},
   "map_ping_s": {"value": 2.4, "source": "게임 설정값", "note": "알림 자리 지도 표시(고리·짧은 글)가 떠 있는 실제 시간(초)"},
+  "log_only": {
+    "_source": "게임 설정값 — 2026-11-30 사용자 결정: 지휘관이 판단할 필요가 없는 일상 사건은 위쪽 칩에 띄우지 않고 사건 기록에만 (칩 4개 안에서 위험·구조대상자 알림이 밀려났다. EMERGENCY 의 기록 창처럼)",
+    "types": ["hydrant_connected", "hydrant_disconnected", "supply_connected", "relay_connected", "hose_laid", "hose_to_outlet",
+      "door_opened", "door_closed", "door_forced", "window_vented",
+      "squad_dispatched", "order_en_route", "division_set", "division_cleared", "squad_split", "squad_merged", "solo_sent", "solo_done", "solo_back", "work_helped",
+      "role_assigned", "role_reserved", "rit_more_assigned", "zone_set", "zone_install_go", "triage_post_set", "command_post", "command_post_set", "forward_set", "command_mode",
+      "report_updated", "overhaul_start", "par_done", "scba_swapped", "auto_slow", "crew_reoriented", "lifeline_laid",
+      "elevator_ride", "elevator_arrived", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_rescue_start", "monitor_start", "ppv_start", "ppv_exhaust_order"]
+  },
+  "arrival_flash_s": {"value": 6.0, "source": "게임 설정값", "note": "후착대가 도착하면 아래 팀 초상 줄의 새 초상에 고리가 깜빡이는 현장 시간(초) — 도착 알림 칩 대신 (2026-11-30)"},
   "categories": {
     "_source": "화면 설정 — 색은 아래 팀 초상·무전 카드와 겹치지 않게. 종류 순서대로 찾고, 어디에도 없으면 info",
     "danger": {"label": "위험", "color": "#f87171", "icon": "danger",
@@ -15,7 +25,7 @@
       "types": ["victim_found", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup", "victim_handover", "victim_refuge", "triage_tagged", "evac_priority"],
       "radio": ["구조대상자"]},
     "vehicle": {"label": "차량", "color": "#60a5fa", "icon": "truck",
-      "types": ["squad_dispatched", "staging_full", "order_en_route", "vehicle_locked", "vehicle_blocked", "command_unit_arrived", "tank_empty", "tanker_idle",
+      "types": ["squad_dispatched", "staging_full", "relay_too_far", "order_en_route", "vehicle_locked", "vehicle_blocked", "command_unit_arrived", "tank_empty", "tanker_idle",
         "hydrant_connected", "hydrant_disconnected", "supply_connected", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_out_of_reach", "aerial_no_target", "aerial_no_window", "aerial_busy", "aerial_rescue_start", "aerial_no_feed",
         "monitor_start", "monitor_no_target", "monitor_too_far", "monitor_crew_inside"]},
     "witness": {"label": "관계인", "color": "#4ade80", "icon": "speech",

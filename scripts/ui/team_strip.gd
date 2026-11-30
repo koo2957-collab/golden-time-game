@@ -13,18 +13,48 @@ const RING := 4.0
 const IDLE_COLOR := Color("7dd3fc")
 ## 무전 표시 색 (무전 카드의 분대 배지·지도 위 표시와 같은 색)
 const RADIO_COLOR := Color("fde047")
+## 대기1단계 대기 시간 글 색 (명령을 기다리는 후착대)
+const STAGED_COLOR := Color("fbbf24")
+const NOTICES_PATH := "res://data/ui/notices.json"
 
 var sim: SimWorld
 var selected: Array[int] = []
 ## 지금 떠 있는 무전을 보낸 조 (-1 = 없음)
 var speaking := -1
 var _refresh := 0.0
+## 후착대 도착 깜빡임 현장 시간(초) — data/ui/notices.json arrival_flash_s
+var arrival_flash_s := 6.0
 
 
 func setup(p_sim: SimWorld) -> void:
 	sim = p_sim
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	tooltip_text = " "
+	var f := FileAccess.open(NOTICES_PATH, FileAccess.READ)
+	if f:
+		var data: Variant = JSON.parse_string(f.get_as_text())
+		if data is Dictionary:
+			arrival_flash_s = float(((data as Dictionary).get("arrival_flash_s", {}) as Dictionary).get("value", arrival_flash_s))
+
+
+## 막 도착한 후착대인가 (도착 깜빡임 — 도착 알림 칩 대신, 2026-11-30)
+func just_arrived(crew_id: int) -> bool:
+	var c := sim.units.get_crew(crew_id)
+	var t := sim.command.resources.seconds_since_arrival(c.squad_id, sim.clock.tick)
+	return t >= 0.0 and t < arrival_flash_s
+
+
+## 대기1단계에서 투입 명령을 기다린 현장 시간(초). 대기 중이 아니면 -1
+func staged_seconds(crew_id: int) -> float:
+	var c := sim.units.get_crew(crew_id)
+	if not sim.command.resources.is_staged(c.squad_id):
+		return -1.0
+	return maxf(0.0, sim.command.resources.seconds_since_arrival(c.squad_id, sim.clock.tick))
+
+
+static func clock_text(secs: float) -> String:
+	var s := floori(secs)
+	return "%d:%02d" % [s / 60, s % 60]
 
 
 ## 줄에 보이는 조 (현장에 있는 조, 출동 순서)
@@ -42,7 +72,7 @@ func _process(delta: float) -> void:
 		return
 	var card := sim.cards.active()
 	var now_speaking := card.crew_id if card != null else -1
-	if now_speaking != speaking or speaking >= 0:
+	if now_speaking != speaking or speaking >= 0 or crews().any(just_arrived):
 		speaking = now_speaking
 		queue_redraw()
 	_refresh -= delta
@@ -82,8 +112,9 @@ func _get_tooltip(at_position: Vector2) -> String:
 	if i < 0:
 		return ""
 	var c := sim.units.get_crew(crews()[i])
-	return "%s · 공기 %d%%%s (%d번 키)" % [sim.units.crew_name(c), roundi(air(c.id) * 100.0),
-		" · 질문 대기" if asking(c.id) else (" · 임무 없음 (대기)" if idle(c.id) else ""), i + 1]
+	var wait := staged_seconds(c.id)
+	var state := " · 질문 대기" if asking(c.id) else (" · 대기1단계 %s (명령하면 투입)" % clock_text(wait) if wait >= 0.0 		else (" · 임무 없음 (대기)" if idle(c.id) else ""))
+	return "%s · 공기 %d%%%s (%d번 키)" % [sim.units.crew_name(c), roundi(air(c.id) * 100.0), state, i + 1]
 
 
 ## 조원 중 낮은 쪽 공기 비율
@@ -124,6 +155,10 @@ func _draw() -> void:
 		draw_arc(center, SIZE * 0.5 - RING * 0.5, -PI / 2.0, -PI / 2.0 + TAU * a, 32, ring_color, RING)
 		if c.id in selected:
 			draw_arc(center, SIZE * 0.5 + 1.0, 0.0, TAU, 32, Color.WHITE, 2.0)
+		if just_arrived(c.id):
+			# 막 도착한 후착대: 분대 색 고리가 퍼지며 깜빡인다 (스타크래프트·CoH 새 부대 표시처럼 — 도착 알림 칩 대신, 2026-11-30)
+			var blink := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 2.0)
+			draw_arc(center, SIZE * 0.5 + 2.0 + blink * 4.0, 0.0, TAU, 40, Color(color.lightened(0.4), 0.35 + 0.65 * blink), 3.0)
 		var label := short_label(sim, c)
 		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		draw_string(font, center + Vector2(-w / 2.0, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
@@ -142,6 +177,13 @@ func _draw() -> void:
 		elif asking(c.id):
 			draw_circle(r.position + Vector2(SIZE - 8, 8), 9.0, Color("fde047"))
 			draw_string(font, r.position + Vector2(SIZE - 12, 13), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.BLACK)
+		elif staged_seconds(c.id) >= 0.0:
+			# 대기1단계에서 투입 명령을 기다리는 후착대: 기다린 시간 (놀고 있는 대기 분대가 눈에 보이게, 2026-11-30)
+			var txt := clock_text(staged_seconds(c.id))
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			draw_string(font, Vector2(r.end.x - tw, r.end.y + 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, STAGED_COLOR)
+			draw_circle(r.position + Vector2(SIZE - 8, 8), 8.0, STAGED_COLOR)
+			draw_string(font, r.position + Vector2(SIZE - 13, 12), "대", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.BLACK)
 		elif idle(c.id):
 			# 할 일 없이 서 있는 분대 (노는 일꾼 알림처럼 — 다음 임무를 줄 분대를 한눈에, 2026-11-17)
 			draw_string(font, Vector2(r.end.x - 24, r.end.y + 14), "대기", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, IDLE_COLOR)

@@ -261,3 +261,36 @@ func test_late_driver_takes_hydrant() -> void:
 	var v := sim.units.vehicles_of_squad(squad.id)[0]
 	assert_eq(sim.events.of_type("driver_hydrant").size(), 1, "도착하면 운전원이 소화전 점령에 나선다")
 	assert_true(_until(sim, func() -> bool: return v.hydrant >= 0, 240.0), "지시 없이 소화전에 연결된다 (결과: %d)" % v.hydrant)
+
+
+## 후착 펌프차 운전원은 소화전을 점령한 뒤 선착 펌프차에 중계 송수한다 (SOP 200-3.1.2.2 "선착대에 급수", 2026-11-30).
+## 송수량은 펌프차 relay_lpm(게임 설정값 600L/분), 물탱크차 급수와 같은 '급수 연결' 작업
+func test_late_driver_relays_to_first_pump() -> void:
+	var sim := _org_sim(["pump2"] as Array[String])
+	var first := sim.command.resources.first_pump()
+	assert_true(first.hydrant < 0, "준비: 선착 펌프차는 소화전에 물려 있지 않다")
+	var squad := sim.units.squads[_until_staged(sim, ["pump2"] as Array[String])[0]]
+	var v := sim.units.vehicles_of_squad(squad.id)[0]
+	assert_eq(v.relay_lpm, 600.0, "펌프차 중계 송수량 (vehicles.json)")
+	assert_true(_until(sim, func() -> bool: return v.supply_to == first.id, 400.0),
+		"소화전 점령 뒤 지시 없이 선착 펌프차에 급수 (소화전 %d, 급수 %d, 작업 %s)" % [v.hydrant, v.supply_to, v.work])
+	assert_true(v.hydrant >= 0, "소화전은 그대로 물고 있다")
+	assert_eq(sim.events.of_type("relay_connected").size(), 1, "중계 송수 사건")
+	# 물이 넘어간다: 선착 탱크를 비우고 30초 — 분당 600L 면 약 300L (보내는 차 탱크가 찼으니 송수량만큼)
+	first.tank_l = 0.0
+	var sent_before := v.tank_l
+	sim.step_ticks(roundi(30.0 / SimClock.TICK_DT))
+	assert_true(first.tank_l > 250.0, "선착 펌프차 탱크가 찬다 (결과: %.0fL)" % first.tank_l)
+	assert_true(v.tank_l < sent_before + 30.0 / 60.0 * 180.0, "보내는 차는 소화전 물보다 많이 보낸다")
+
+
+## 선착 펌프차가 이미 소화전에 물려 있으면 중계하지 않는다
+func test_no_relay_when_first_pump_has_hydrant() -> void:
+	var sim := _org_sim(["pump2"] as Array[String])
+	var first := sim.command.resources.first_pump()
+	first.hydrant = 0
+	var squad := sim.units.squads[_until_staged(sim, ["pump2"] as Array[String])[0]]
+	var v := sim.units.vehicles_of_squad(squad.id)[0]
+	assert_true(_until(sim, func() -> bool: return v.hydrant >= 0, 240.0), "후착 운전원 소화전 점령")
+	sim.step_ticks(roundi(60.0 / SimClock.TICK_DT))
+	assert_eq([v.supply_to, sim.events.of_type("relay_connected").size()], [-1, 0], "선착대가 물을 받고 있으면 중계하지 않는다")

@@ -470,7 +470,7 @@ func water_lines() -> PackedStringArray:
 		var src := "소화전" if v.hydrant >= 0 else ("송수구" if sim.water.fdc_vehicle == v.id else "")
 		for t in sim.units.vehicles:
 			if t.supply_to == v.id:
-				src = "물탱크차 급수"
+				src = "중계 송수" if t.is_pump() and t.transfer_lpm <= 0.0 else "물탱크차 급수"
 		var left := "%d/%dL" % [roundi(v.tank_l), roundi(v.tank_capacity)]
 		var eta := ""
 		if src == "" and use > 0.0:

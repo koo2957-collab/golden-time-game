@@ -227,6 +227,10 @@ static func describe_text(e: Dictionary) -> String:
 			text = "추가 RIT 지정 — %s (투입 %d초 뒤)" % [e.crew, e.delay_s]
 		"driver_hydrant":
 			text = "후착 운전원이 소화전 점령에 나섬 — %s" % e.vehicle
+		"relay_connected":
+			text = "중계 송수 — %s → %s (분당 %dL)%s" % [e.vehicle, e.to, int(e.get("lpm", 0)), _driver(e)]
+		"relay_too_far":
+			text = "중계 송수 못 함: 선착 펌프차가 수관 적재 길이보다 멀다 — %s → %s%s" % [e.vehicle, e.to, _driver(e)]
 		"squad_committed":
 			text = "대기 해제, 현장 투입 — %s" % e.squad
 		"order_en_route":

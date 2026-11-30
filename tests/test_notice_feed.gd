@@ -55,3 +55,46 @@ func test_place_jump_and_expire() -> void:
 	feed.step(1.0)
 	assert_eq([feed.items().size(), feed.feed_text()], [0, ""], "8초 뒤 사라진다")
 	feed.free()
+
+
+## 일상 사건은 칩에 띄우지 않고 기록에만 (2026-11-30 사용자 결정) · 후착대 도착은 팀 초상 줄 깜빡임 + 대기 시간
+func test_routine_log_only_and_arrival_strip() -> void:
+	var r := _feed()
+	var sim: SimWorld = r[0]
+	var feed: NoticeFeed = r[1]
+	assert_eq([feed.shows("door_opened"), feed.shows("hydrant_connected"), feed.shows("relay_connected"), feed.shows("aerial_deploying")],
+		[false, false, false, false], "일상 사건은 칩에 띄우지 않는다")
+	assert_eq([feed.shows("air_alarm"), feed.shows("victim_found"), feed.shows("statement"), feed.shows("clue_found"), feed.shows("tank_empty")],
+		[true, true, true, true, true], "위험·구조대상자·관계인·단서·물 떨어짐은 칩으로")
+	feed.free()
+	# 후착대 도착: 팀 초상 줄
+	var res := sim.command.resources
+	res.clear_schedule()
+	res.schedule("pump2", 0)
+	var strip := TeamStrip.new()
+	strip.setup(sim)
+	var squad: Squad = null
+	for i in roundi(60.0 / SimClock.TICK_DT):
+		squad = sim.units.squad_by_key("pump2")
+		if squad and res.is_staged(squad.id):
+			break
+		sim.step_ticks(1)
+	assert_true(res.is_staged(squad.id), "준비: 후착대가 대기1단계에 선다")
+	var crew_id := -1
+	for c in sim.units.crews:
+		if c.squad_id == squad.id:
+			crew_id = c.id
+	# 조장이 차에서 내리면 줄에 들어온다 (문으로 한 명씩 — 몇 초)
+	for i in roundi(5.0 / SimClock.TICK_DT):
+		if crew_id in strip.crews():
+			break
+		sim.step_ticks(1)
+	assert_true(crew_id in strip.crews(), "후착대가 팀 초상 줄에 들어온다")
+	assert_true(strip.just_arrived(crew_id), "막 도착하면 깜빡인다")
+	sim.step_ticks(roundi((strip.arrival_flash_s + 40.0) / SimClock.TICK_DT))
+	assert_true(not strip.just_arrived(crew_id), "arrival_flash_s 뒤에는 깜빡이지 않는다")
+	assert_true(strip.staged_seconds(crew_id) >= strip.arrival_flash_s + 40.0, "대기1단계에서 기다린 시간 (결과: %.1f초)" % strip.staged_seconds(crew_id))
+	assert_eq(TeamStrip.clock_text(45.0), "0:45", "대기 시간 글")
+	res.commit(squad.id, sim.clock.tick)
+	assert_eq(strip.staged_seconds(crew_id), -1.0, "투입하면 대기 시간을 지운다")
+	strip.free()

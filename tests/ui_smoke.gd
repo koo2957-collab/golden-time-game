@@ -513,7 +513,9 @@ func _run() -> void:
 	_check("입체: 소화전 점령", tanker.hydrant, 0)
 	await process_frame
 	await process_frame
-	_check("알림 표시", world.hud.notice_text().contains("소화전 점령"), true)
+	# 소화전 점령은 일상 사건 — 위쪽 칩 대신 사건 기록에만 (2026-11-30 사용자 결정)
+	_check("소화전 점령은 칩에 띄우지 않는다", world.hud.notice_text().contains("소화전"), false)
+	_check("소화전 점령은 사건 기록에", sim.events.of_type("hydrant_connected").size() > 0, true)
 
 	# 진압대·구조대 같은 팀 카드. 임무는 층 우클릭 지시 창 — W 화재진압, Q 인명검색 (팀 초상 줄에 가리지 않게 가운데로)
 	world.camera.retarget(world.projection().bounds(sim.building), world.projection().to_screen(u.get_crew(1).leader.pos))

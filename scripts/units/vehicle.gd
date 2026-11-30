@@ -35,6 +35,8 @@ var nozzle_lpm := 0.0
 ## 65mm 관창(외부 방수) 방수량 (기획안 5-4)
 var nozzle_65_lpm := 0.0
 var transfer_lpm := 0.0
+## 중계 송수량 (펌프차 → 펌프차, L/분). 0 이면 중계하지 않는다 (2026-11-30)
+var relay_lpm := 0.0
 var hose_max_cells := 0.0
 
 ## 연결된 소화전 / 급수 중인 펌프차 (-1: 없음)

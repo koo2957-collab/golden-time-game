@@ -34,6 +34,8 @@ var indoor_tank_l := 0.0
 ## 옥내소화전 물을 쓰는 수관의 vehicle_id
 const INDOOR := -2
 var _indoor_empty_logged := false
+## 소화전을 점령하면 이어서 중계 송수할 펌프차 (차량 id -> 받을 펌프차 id) — 후착대 운전원 (SOP 200-3.1.2.2, 2026-11-30)
+var relay_after_hydrant: Dictionary = {}
 ## (level, cell) -> 들어가도 되는 칸인지. 방수 위치를 고를 때 열기가 심한 칸을 피한다.
 var safe_cell := Callable()
 
@@ -226,8 +228,29 @@ func order_vehicle_move(vehicle_id: int, target: Vector2i, tick: int) -> bool:
 	v.drive(reach)
 	v.pending_hydrant = -1
 	v.pending_supply = -1
+	# 지휘관이 차를 다른 곳으로 보내면 운전원의 자동 중계도 그만둔다 (지휘관 지시가 먼저)
+	relay_after_hydrant.erase(v.id)
 	_disconnect(v, tick)
 	return true
+
+
+## 중계 송수 (펌프차 → 펌프차, SOP 200-3.1.2.2 "선착대에 급수"·205 7.1.1 중계대형): 보내는 펌프차는 그 자리(소화전 옆)에 서서
+## 받는 펌프차까지 수관을 깐다 — 물탱크차 급수와 같은 '급수 연결' 작업·그림. 수관 적재 길이보다 멀면 하지 않는다
+func connect_relay(from_id: int, to_id: int, tick: int) -> bool:
+	var v := units.get_vehicle(from_id)
+	var p := units.get_vehicle(to_id)
+	if v == null or p == null or v == p or v.relay_lpm <= 0.0 or not p.is_pump() or p.away or v.away:
+		return false
+	if v.pos.distance_to(p.pos) > v.hose_max_cells:
+		events.add(tick, "relay_too_far", {"vehicle": _name(v), "to": _name(p), "driver": v.driver_label()})
+		return false
+	_start_work(v, "supply", to_id, v.pos.distance_to(p.pos) * _cell_m, tick)
+	return true
+
+
+## 이 펌프차가 다른 차에게서 물을 받고 있는가 (물탱크차 급수·중계 송수)
+func fed_by_vehicle(pump_id: int) -> bool:
+	return units.vehicles.any(func(t: Vehicle) -> bool: return t.supply_to == pump_id)
 
 
 ## 차체 축 방향으로 along(셀)만큼 갈 때, 실제로 갈 수 있는 거리
@@ -1274,7 +1297,8 @@ func _update_supply(dt: float, tick: int) -> void:
 		if t.supply_to < 0:
 			continue
 		var p := units.get_vehicle(t.supply_to)
-		var amount := minf(t.transfer_lpm * minutes, minf(t.tank_l, p.tank_capacity - p.tank_l))
+		var rate: float = t.transfer_lpm if t.transfer_lpm > 0.0 else t.relay_lpm
+		var amount := minf(rate * minutes, minf(t.tank_l, p.tank_capacity - p.tank_l))
 		t.tank_l -= amount
 		p.tank_l += amount
 	# 소화전 → 차량 (탱크를 채운다)
@@ -1563,14 +1587,23 @@ func _hydrant_distance(v: Vehicle, hydrant: int) -> float:
 func _connect_hydrant_now(v: Vehicle, hydrant: int, tick: int) -> void:
 	if hydrant in hydrants_out:
 		events.add(tick, "hydrant_out", {"vehicle": _name(v), "driver": v.driver_label()})
+		relay_after_hydrant.erase(v.id)
 		return
 	v.hydrant = hydrant
 	events.add(tick, "hydrant_connected", {"vehicle": _name(v), "driver": v.driver_label()})
+	# 후착대 운전원: 소화전을 점령했으면 이어서 선착 펌프차에 중계 송수 (받는 차가 소화전·다른 급수를 이미 받고 있으면 하지 않는다)
+	if relay_after_hydrant.has(v.id):
+		var to := units.get_vehicle(int(relay_after_hydrant[v.id]))
+		relay_after_hydrant.erase(v.id)
+		if to and to.hydrant < 0 and not fed_by_vehicle(to.id):
+			connect_relay(v.id, to.id, tick)
 
 
 func _connect_supply_now(t: Vehicle, p: Vehicle, tick: int) -> void:
 	t.supply_to = p.id
-	events.add(tick, "supply_connected", {"vehicle": _name(t), "to": _name(p), "driver": t.driver_label()})
+	var relay := t.is_pump() and t.transfer_lpm <= 0.0
+	events.add(tick, "relay_connected" if relay else "supply_connected", {"vehicle": _name(t), "to": _name(p), "driver": t.driver_label(),
+		"lpm": roundi(t.relay_lpm) if relay else roundi(t.transfer_lpm)})
 
 
 func _disconnect(v: Vehicle, tick: int) -> void:

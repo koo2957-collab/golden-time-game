@@ -24,6 +24,8 @@ var fade_s := 1.0
 var max_n := 4
 var bubble_s := 6.0
 var ping_s := 2.4
+## 칩에 띄우지 않고 사건 기록에만 남기는 일상 사건 (notices.json log_only, 2026-11-30)
+var log_only: Array = []
 var _cats: Dictionary = {}  # 종류 -> {label, color, icon, types, radio}
 var _order: Array[String] = []
 ## 떠 있는 알림 {text, cat, where, left, chip}
@@ -47,6 +49,7 @@ func _load() -> void:
 	max_n = int(_value(data, "max", max_n))
 	bubble_s = float(_value(data, "statement_bubble_s", bubble_s))
 	ping_s = float(_value(data, "map_ping_s", ping_s))
+	log_only = (data.get("log_only", {}) as Dictionary).get("types", [])
 	var cats: Dictionary = data.get("categories", {})
 	for k: String in cats:
 		if k.begins_with("_"):
@@ -62,6 +65,11 @@ static func _value(data: Dictionary, key: String, fallback: Variant) -> Variant:
 	if entry is Dictionary and (entry as Dictionary).has("value"):
 		return entry["value"]
 	return fallback
+
+
+## 이 사건을 칩으로 띄우는가 (일상 사건은 기록에만)
+func shows(type: String) -> bool:
+	return not type in log_only
 
 
 ## 사건 종류 → 알림 종류 (무전은 우선순위로)

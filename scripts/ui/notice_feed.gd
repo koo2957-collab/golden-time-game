@@ -27,7 +27,6 @@ var max_n := 4
 var bubble_s := 6.0
 var ping_s := 2.4
 ## 모양 (notices.json look)
-var column_w := 820.0
 var hover_bright := 1.3
 var outline_px := 5
 ## 칩에 띄우지 않고 사건 기록에만 남기는 일상 사건 (notices.json log_only, 2026-11-30)
@@ -57,11 +56,8 @@ func _load() -> void:
 	ping_s = float(_value(data, "map_ping_s", ping_s))
 	log_only = (data.get("log_only", {}) as Dictionary).get("types", [])
 	var look: Dictionary = data.get("look", {})
-	column_w = float(_value(look, "column_w", column_w))
 	hover_bright = float(_value(look, "hover_bright", hover_bright))
 	outline_px = int(_value(look, "outline_px", outline_px))
-	# 고정 폭 열: 알림마다 폭이 달라도 왼쪽 끝이 한 줄에 선다
-	custom_minimum_size.x = column_w
 	var cats: Dictionary = data.get("categories", {})
 	for k: String in cats:
 		if k.begins_with("_"):

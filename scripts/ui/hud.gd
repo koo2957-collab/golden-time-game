@@ -177,14 +177,12 @@ func _process(delta: float) -> void:
 	# 화면 모드·조작 안내는 왼쪽 위에 작게
 	_mode_label.text = "[%s]" % mode_text if mode_text != "" else ""
 	if notice_feed:
-		# 알림 열은 오른쪽 상황판이 가리지 않는 지도 영역 가운데에 (왼쪽 옆 패널이 열려 있으면 그 오른쪽 영역 가운데).
-		# 열 폭은 고정, 알림은 열의 왼쪽 끝에 맞춘다 (2026-11-30)
-		var cx := _notice_cx()
+		# 알림은 상단 바의 왼쪽 끝에 맞춰 왼쪽 맞춤으로 쌓는다 (2026-11-30 사용자 — 화면 가운데 상단 바와 같은 줄)
 		notice_feed.reset_size()
 		var below := 56.0 if _emergency_button and _emergency_button.visible else 4.0
 		if _urgent and _urgent.visible:
 			below += _urgent.size.y + 6.0
-		notice_feed.position = Vector2(roundf(cx - notice_feed.size.x * 0.5), top_reserved_px() + below)
+		notice_feed.position = Vector2(roundf(_notice_left(notice_feed.size.x)), top_reserved_px() + below)
 	_refresh_floor_bar(delta)
 	_layout_console()
 	_refresh_subtitles()
@@ -593,13 +591,17 @@ func urgent_text() -> String:
 	return _urgent_text.text if _urgent.visible else ""
 
 
-## 위쪽 알림 열의 가운데 x (알림 칩·긴급 무전 띠가 같은 열을 쓴다)
-func _notice_cx() -> float:
-	var left := command_ui.side_panel_right()
-	var cx := command_ui.map_center_x()
-	if left > 0.0:
-		cx = (left + command_ui.map_center_x() * 2.0) * 0.5
-	return cx
+## 위쪽 알림(칩·긴급 무전 띠)의 왼쪽 끝 x: 화면 정가운데 상단 바의 왼쪽 끝에 맞춘다 (2026-11-30 사용자 — 상단 바와 같은 줄).
+## w = 그 알림의 폭. 오른쪽 정보 창·무전 기록 자리에 닿으면 닿지 않을 만큼만 왼쪽으로, 왼쪽 옆 패널이 열려 있으면 그 오른쪽으로
+func _notice_left(w: float) -> float:
+	var x: float = top_bar.position.x if top_bar else size.x * 0.5 - w * 0.5
+	x = minf(x, _notice_right() - w)
+	return maxf(x, maxf(command_ui.side_panel_right(), 0.0) + 8.0)
+
+
+## 알림이 넘지 않을 오른쪽 끝 x (오른쪽 정보 창·무전 기록 자리 앞)
+func _notice_right() -> float:
+	return command_ui.map_center_x() * 2.0 - 8.0
 
 
 func _refresh_subtitles() -> void:
@@ -612,12 +614,20 @@ func _refresh_subtitles() -> void:
 		_urgent.modulate.a = clampf(_urgent_left, 0.0, 1.0)
 		if _urgent_left <= 0.0:
 			_urgent.visible = false
+		# 왼쪽 끝을 상단 바·알림의 왼쪽 끝에 맞춘다 (2026-11-30). 글이 길어 오른쪽 창에 닿으면 두 줄로 접는다
+		var left_x: float = top_bar.position.x if top_bar else 8.0
+		var avail := _notice_right() - left_x
+		var extra := _urgent.get_combined_minimum_size().x - _urgent_text.get_combined_minimum_size().x
+		var one_line := _urgent_text.get_theme_font("font").get_string_size(_urgent_text.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_urgent_text.get_theme_font_size("font_size")).x
+		if one_line + extra > avail:
+			_urgent_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_urgent_text.custom_minimum_size.x = maxf(200.0, avail - extra)
+		else:
+			_urgent_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+			_urgent_text.custom_minimum_size.x = 0.0
 		_urgent.reset_size()
-		# 왼쪽 끝을 알림 열의 왼쪽 끝에 맞춘다 (2026-11-30 — 가운데 정렬이면 아래 알림과 들쭉날쭉)
-		# 띠가 열보다 넓으면 오른쪽으로 늘어나고, 지도 영역 오른쪽을 넘을 때만 왼쪽으로 당긴다
-		var cx := _notice_cx()
-		var x := minf(cx - notice_feed.column_w * 0.5, cx * 2.0 - _urgent.size.x - 8.0)
-		_urgent.position = Vector2(roundf(maxf(8.0, x)), top_reserved_px() + 4.0)
+		_urgent.position = Vector2(roundf(_notice_left(_urgent.size.x)), top_reserved_px() + 4.0)
 
 
 var _emergency_button: Button
@@ -1100,10 +1110,10 @@ func _layout_console() -> void:
 		return
 	console.position = Vector2(8.0, size.y - BAR_H - 8.0)
 	console.size = Vector2(size.x - 16.0, BAR_H)
-	# 위 가운데: 상단 바 (알림 열과 같은 지도 영역 가운데 — 오른쪽 무전 기록 자리를 뺀 곳)
+	# 위 가운데: 상단 바는 화면 정가운데 (2026-11-30 사용자: 지도 영역 가운데는 왼쪽으로 쏠려 보였다. 폭이 작아 오른쪽 창과 겹치지 않는다)
 	if top_bar:
 		top_bar.size = top_bar.custom_minimum_size
-		top_bar.position = Vector2(roundf(command_ui.map_center_x() - top_bar.size.x * 0.5), top_bar.top)
+		top_bar.position = Vector2(roundf((size.x - top_bar.size.x) * 0.5), top_bar.top)
 	# 오른쪽 자리: 고른 것의 정보 창, 그 아래 (무전 단추를 켰으면) 무전 기록. 튜토리얼 안내판이 떠 있으면 그 아래부터
 	var rx := size.x - SidePanelStyle.get_default().panel_w - 8.0
 	var ry := 16.0

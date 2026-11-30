@@ -93,6 +93,8 @@ var _fire_lost_vis_m := 1.0
 var layout: UnitAssembly
 ## 관계인 진술로 구조대상자가 있다고 들은 방 {구획 id: 말한 사람} (SiteSurvey.reported_rooms를 같이 쓴다, SimWorld가 넣는다)
 var reported_rooms: Dictionary = {}
+## 벽 너머로 사람 소리를 들은 방 {구획 id: 들은 조} (RescueSystem.heard_rooms를 같이 쓴다, SimWorld가 넣는다 — 2026-12-01)
+var heard_rooms: Dictionary = {}
 ## 검색 순서 한 단계를 거리로 바꾼 값 (칸) — 층 안에서는 순위가 거리보다 늘 먼저다 (게임 설정값: 가장 큰 층보다 넓게)
 const SEARCH_RANK_GAP := 1000.0
 ## 직하층 확인으로 얻은 추정 구조 {위 세대 이름: {from: 아래 세대, variant: 아래 세대 변형, furnish, tick}} — 지휘관이 아는 정보
@@ -900,6 +902,9 @@ func _final(c: Crew, mission: String, lv: int) -> Dictionary:
 ## 1 화점실(타고 있거나 탄 자리가 있는 방) → 2 인근실(화점실과 문으로 이어진 방) → 3 그 층 나머지.
 ## 어느 층부터 보낼지(화점층·직상층…)는 지휘관이 지시 창에서 정한다
 func _search_rank(room: Compartment, fire_rooms: Dictionary) -> int:
+	# 사람 소리가 들린 방이 가장 먼저 (2026-12-01 — 벽 너머로는 위치를 모르니 그 방에 들어가 찾는다)
+	if heard_rooms.has(str(room.id)):
+		return -1
 	if reported_rooms.has(str(room.id)):
 		return 0
 	if fire_rooms.has(room.index):

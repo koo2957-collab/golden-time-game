@@ -123,6 +123,18 @@ static func dir8(v: Vector2) -> int:
 	return posmod(roundi(atan2(v.y, v.x) / (PI / 4.0)), 8)
 
 
+## 걷는 동작의 프레임을 걸은 거리로 (2026-11-30 사용자: 낮은 자세로 걷는 게 미끄러지듯 보였다 — 장이 시간으로만 넘어가
+## 걸음 속도가 바뀌어도 발이 그대로 움직였다). art.json anim_speed_mps = 그 동작 그림이 fps 로 돌 때 맞는 걷는 속도(m/s).
+## 그 속도로 걸으면 지금과 같은 빠르기, 느리게 걸으면 발도 느리게. 정해지지 않은 동작은 -1 (시간 기준 frame_at 을 쓴다)
+static func frame_by_distance(anim: String, frames: int, dist_m: float, phase := 0.0) -> int:
+	var speeds: Dictionary = config().get("anim_speed_mps", {})
+	if frames <= 1 or not speeds.has(anim):
+		return -1
+	var fps := float(config().get("fps", {}).get(anim, 6.0))
+	var mps := maxf(0.05, float(speeds[anim]))
+	return int(floor(dist_m * fps / mps + phase)) % frames
+
+
 ## 동작 프레임 (화면 시간 기준, 동작마다 fps)
 static func frame_at(anim: String, frames: int, phase := 0.0) -> int:
 	if frames <= 1:

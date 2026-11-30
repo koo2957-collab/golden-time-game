@@ -176,6 +176,7 @@
     ]
   },
   "reinforcements": "res://data/units/squad_reinforcements.json",
+  "first_due_delay": {"rescue1": 60, "source": "게임 설정값", "note": "튜토리얼: 1착 구조대(구조1)는 선착 1분 뒤 구조공작차로 도착 — 둘러보기를 마칠 즈음 (편성 기본 120초)"},
   "arrivals": [
     {
       "squad": "pump2", "second_due": true,

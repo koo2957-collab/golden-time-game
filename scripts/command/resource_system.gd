@@ -122,11 +122,127 @@ func apply_scenario(data: Dictionary) -> void:
 		var entry: Variant = data.support[level]
 		if entry is Dictionary:
 			_support[level] = entry
+	# 늦게 오는 선착대 (1착 구조대 — 2026-11-30): 시나리오가 편성의 arrive_s 를 바꿀 수 있다 {편성 id: 초}
+	var late: Dictionary = data.get("first_due_delay", {})
+	for s in units.squads:
+		if late.has(s.key):
+			s.arrive_s = float(late[s.key])
+	_place_auto_vehicles(data)
 	for a: Dictionary in data.get("arrivals", []):
 		_add_schedule(str(a.get("squad", "")), roundi(float(a.get("time_s", 0)) / SimClock.TICK_DT), "후착")
 		# 2착 안전센터 (SOP 103-2.1: 선착대 = 선착·2착 안전센터 + 1착 구조대 — 대기1단계에 들지 않는다)
 		if bool(a.get("second_due", false)):
 			_second_due[str(a.get("squad", ""))] = true
+
+
+## 편성 spawn 이 "auto" 인 차량(1착 구조대의 구조공작차 등)을 건물에 가장 가까운 빈 도로 자리에 세운다 (2026-11-30).
+## 다른 차량이 선 차로(y)에서 고르고, 다른 차량과 겹치지 않게 한다 — 시나리오마다 지도가 달라 고정 좌표를 쓰지 않는다.
+## reserve = 선착 배치 선택지 자리를 비워 둘까 (출동 중에 아직 고르기 전). 자리 우선순위:
+##   ① 모든 배치 선택지 자리·대기 장소를 피해서 ② 기본 배치 자리·대기 장소만 피해서 ③ 기본 배치 자리만 피해서 (대기 장소 맨 앞 — 후착대는 그 뒤로)
+func _place_auto_vehicles(data: Dictionary, reserve := true) -> void:
+	var auto: Array[Vehicle] = []
+	for v in units.vehicles:
+		if v.auto_spot:
+			auto.append(v)
+	if auto.is_empty():
+		return
+	var fp := building.footprint(building.levels()[0])
+	var cx := float(fp.get_center().x)
+	# 후보 차로: 다른 차량·선착 배치 선택지·대기 장소가 쓰는 차로 (모두 차가 다니는 길)
+	var rows: Array[float] = []
+	for v in units.vehicles:
+		if not v.auto_spot and v.pos.y > 1.0 and not v.pos.y in rows:
+			rows.append(v.pos.y)
+	var approach: Dictionary = data.get("approach", {})
+	for opt: Dictionary in approach.get("options", []):
+		for spec: Dictionary in opt.get("vehicles", []):
+			var py := int(spec.get("spawn", [0, 0])[1]) + 0.5
+			if not py in rows:
+				rows.append(py)
+	for lane in _lanes:
+		if not float(lane.y) + 0.5 in rows:
+			rows.append(float(lane.y) + 0.5)
+	var all_opts: Array[Rect2] = []
+	var default_opt: Array[Rect2] = []
+	if reserve:
+		var first := units.vehicles_of_squad(0)
+		var options: Array = approach.get("options", [])
+		for oi in options.size():
+			var specs: Array = options[oi].get("vehicles", [])
+			for i in specs.size():
+				var p: Array = specs[i].get("spawn", [0, 0])
+				var length := first[i].length_cells if i < first.size() else 16.0
+				var width := first[i].width_cells if i < first.size() else 5.0
+				var r := Rect2(int(p[0]) + 0.5 - length * 0.5, int(p[1]) + 0.5 - width * 0.5, length, width).grow(_gap)
+				all_opts.append(r)
+				if oi == int(approach.get("default", 0)):
+					default_opt.append(r)
+	var staging := staging_rects()
+	for v in auto:
+		# 선착 배치를 고르면 replace_late_vehicles 가 다시 세우므로, 배치 선택지 자리는 비울 수 있을 때만 비운다
+		var best := _auto_spot(v, rows, all_opts + staging, cx, auto)
+		if best.x < 0.0:
+			best = _auto_spot(v, rows, staging, cx, auto)
+		if best.x < 0.0:
+			best = _auto_spot(v, rows, default_opt, cx, auto)
+		if best.x >= 0.0:
+			v.pos = best
+			v.prev_pos = best
+			v.goal = best
+		v.auto_spot = false
+
+
+## 선착 배치를 고른 뒤: 아직 오지 않은 늦은 선착대(1착 구조대)의 자동 자리 차량을 그 배치에 맞춰 다시 세운다 (Placement)
+func replace_late_vehicles(data: Dictionary) -> void:
+	var any := false
+	for v in units.vehicles:
+		if v.auto_home and units.squads[v.squad_id].arrive_s > 0.0 and not _late_arrived(v):
+			v.auto_spot = true
+			v.pos = Vector2(-1000.0 - v.id * 100.0, -1000.0)
+			any = true
+	if any:
+		_place_auto_vehicles(data, false)
+
+
+## 그 늦은 차가 이미 현장에 들어왔는가
+func _late_arrived(v: Vehicle) -> bool:
+	for a in arriving:
+		if int(a.vehicle) == v.id and bool(a.started):
+			return true
+	return false
+
+
+## 차로(rows)에서 건물 가운데(cx)에 가장 가까운, 다른 차량·keep 자리와 겹치지 않는 자리. 없으면 (-1, -1)
+func _auto_spot(v: Vehicle, rows: Array[float], keep: Array[Rect2], cx: float, auto: Array[Vehicle]) -> Vector2:
+	var best := Vector2(-1, -1)
+	var best_d := INF
+	for y in rows:
+		for x in building.width:
+			var at := Vector2(x + 0.5, y)
+			var d := absf(at.x - cx)
+			if d >= best_d:
+				continue
+			var fpv := v.footprint(at)
+			if not pathfinder.vehicle_fits(fpv):
+				continue
+			var r := Rect2(fpv[0], Vector2.ZERO)
+			for q in fpv:
+				r = r.expand(q)
+			var clash := false
+			for k in keep:
+				clash = clash or r.intersects(k)
+			for o in units.vehicles:
+				if o == v or (o.auto_spot and auto.find(o) > auto.find(v)):
+					continue
+				var ofp := o.footprint()
+				var orr := Rect2(ofp[0], Vector2.ZERO)
+				for q in ofp:
+					orr = orr.expand(q)
+				clash = clash or r.intersects(orr.grow(_gap))
+			if not clash:
+				best = at
+				best_d = d
+	return best
 
 
 ## 도착 예정을 모두 지운다 (지휘 절차와 상관없는 테스트용)
@@ -276,8 +392,11 @@ func begin_arrival(tick: int, gap_s: float) -> void:
 		var target := v.pos
 		# 차가 향한 쪽 뒤로 지도 밖까지 물린 자리에서 출발한다
 		var start := _edge_start(target, v.heading, v.length_cells)
-		arriving.append({"vehicle": v.id, "target": target, "start": start, "start_tick": tick + i * _arrive_gap_ticks,
-			"started": false, "arrived": false})
+		# 늦게 오는 선착대(1착 구조대)는 arrive_s 뒤에 따로 들어온다 (2026-11-30)
+		var late: float = units.squads[v.squad_id].arrive_s
+		var start_tick := tick + roundi(late / SimClock.TICK_DT) if late > 0.0 else tick + i * _arrive_gap_ticks
+		arriving.append({"vehicle": v.id, "target": target, "start": start, "start_tick": start_tick,
+			"started": false, "arrived": false, "late": late > 0.0})
 		v.away = true
 		v.pos = start
 		v.prev_pos = start
@@ -291,8 +410,9 @@ func begin_arrival(tick: int, gap_s: float) -> void:
 	_board_commander()
 
 
-## 처음 차량이 들어오는 순서: 선착 펌프차 먼저, 그다음 편성 순서대로 (도시 화면의 출동 행렬도 이 순서)
-func arrival_order() -> Array[Vehicle]:
+## 처음 차량이 들어오는 순서: 선착 펌프차 먼저, 그다음 편성 순서대로 (도시 화면의 출동 행렬도 이 순서).
+## with_late 가 false 면 늦게 오는 선착대(1착 구조대 — 다른 곳에서 따로 출동)의 차량은 뺀다
+func arrival_order(with_late := true) -> Array[Vehicle]:
 	var order: Array[Vehicle] = []
 	for v in units.vehicles:
 		if v.is_pump() and v.squad_id == 0:
@@ -300,7 +420,13 @@ func arrival_order() -> Array[Vehicle]:
 	for v in units.vehicles:
 		if not v in order:
 			order.append(v)
-	return order
+	if with_late:
+		return order
+	var out: Array[Vehicle] = []
+	for v in order:
+		if units.squads[v.squad_id].arrive_s <= 0.0:
+			out.append(v)
+	return out
 
 
 ## 차가 target에 heading 방향으로 설 때 지도 밖에서 출발하는 자리 (화면이 출동 행렬을 이 자리에 이어 붙인다)
@@ -346,6 +472,9 @@ func _step_arrivals(tick: int) -> void:
 			a.arrived = true
 			events.add(tick, "vehicle_arrived", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label(),
 				"squad": units.squads[v.squad_id].name})
+			# 늦게 온 선착대 (1착 구조대): 도착 시각을 적어 아래 팀 줄이 깜빡인다 (후착대와 같은 표시)
+			if bool(a.get("late", false)):
+				arrived_at[v.squad_id] = tick
 			# 그 출동대의 첫 차가 서면 조가 내린다 — 각자 문으로 내려 모이는 자리까지 걸어간다
 			var with_commander := commander != null and commander.aboard and v == first_pump()
 			if units.vehicles_of_squad(v.squad_id)[0] == v or with_commander:
@@ -519,12 +648,14 @@ func _dismount_rest() -> void:
 	if not _riders.is_empty() and not arriving.is_empty() and not vehicles_arriving():
 		for id: int in _riders.keys():
 			var c := units.get_crew(id)
+			if _late_pending(c.squad_id):
+				continue  # 자기 차(늦게 오는 구조공작차)를 타고 온다
 			var spot: Vector2 = _riders[id]
 			for i in c.members().size():
 				c.members()[i].aboard = false
 				c.members()[i].pos = spot + Vector2(i, 0)
 				c.members()[i].prev_pos = c.members()[i].pos
-		_riders.clear()
+			_riders.erase(id)
 	# 차가 다 섰는데 선착대장이 아직 타고 있으면(내릴 차가 없었다) 지휘 자리에 내린다
 	if commander != null and commander.aboard and not arriving.is_empty() and not vehicles_arriving() \
 			and not alighting.any(func(a: Dictionary) -> bool: return int(a.ff) == COMMANDER_ID):
@@ -580,7 +711,16 @@ func arriving_now() -> bool:
 
 ## 처음 차량 가운데 아직 서지 않은 것이 있는가
 func vehicles_arriving() -> bool:
-	return arriving.any(func(a: Dictionary) -> bool: return not a.arrived)
+	# 늦게 오는 선착대 차량은 출발하기 전까지 세지 않는다 (그동안 다른 조·선착대장은 내리고 현장 활동이 시작된다)
+	return arriving.any(func(a: Dictionary) -> bool: return not a.arrived and not (bool(a.get("late", false)) and not a.started))
+
+
+## 그 출동대의 늦게 오는 차가 아직 서지 않았는가 (타고 오는 조를 먼저 내리지 않는다)
+func _late_pending(squad_id: int) -> bool:
+	for a in arriving:
+		if bool(a.get("late", false)) and not a.arrived and units.get_vehicle(int(a.vehicle)).squad_id == squad_id:
+			return true
+	return false
 
 
 func step(tick: int) -> void:

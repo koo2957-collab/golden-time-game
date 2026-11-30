@@ -53,6 +53,10 @@ var driver_name := ""
 var driver_rank := ""
 ## 환자 이송 등으로 현장을 떠나 있음 (화면·선택에서 빠진다)
 var away := false
+## 편성의 spawn 이 "auto": 시나리오를 읽을 때 건물에 가장 가까운 빈 도로 자리에 세운다 (ResourceSystem — 2026-11-30 구조공작차)
+var auto_spot := false
+## 자리를 자동으로 정하는 차량인가 (선착 배치를 고르면 아직 오지 않은 차의 자리를 다시 정한다)
+var auto_home := false
 
 
 func driver_label() -> String:

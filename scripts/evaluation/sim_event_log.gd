@@ -114,6 +114,8 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s 현관문에 도어체크가 걸려 있습니다 — 안에 사람이 있을 수 있습니다 (%s)" % [e.unit, e.crew]
 		"victim_found":
 			text = "요구조자 발견 (%s) — %s, %s, %s" % [e.how, e.who, e.room, e.state]
+		"victim_heard":
+			text = "%s: %s 쪽에서 사람 소리 — 위치 확인 안 됨, 검색 필요" % [e.crew, e.room]
 		"victim_state":
 			text = "요구조자 상태 악화 — %s: %s" % [e.who, e.state]
 		"victim_rescued":

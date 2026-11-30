@@ -198,7 +198,9 @@ func test_convoy_joins_arriving_vehicles() -> void:
 	var view := CityMassView.new()
 	view.setup(sim.building, IsoProjection.new(), 3, sim)
 	var list := view.convoy()
-	assert_eq(list.size(), sim.units.vehicles.size(), "처음 오는 차량이 모두 행렬에 (%d대)" % list.size())
+	# 늦게 오는 1착 구조대(구조공작차)는 따로 출동하므로 행렬에 없다 (2026-11-30)
+	assert_eq(list.size(), res.arrival_order(false).size(), "처음 함께 오는 차량이 모두 행렬에 (%d대)" % list.size())
+	assert_true(list.size() < sim.units.vehicles.size() or sim.units.squads.all(func(s: Squad) -> bool: return s.arrive_s <= 0.0), "늦게 오는 구조공작차는 빠진다")
 	assert_true(list[0].is_pump() and list[0].squad_id == 0, "선착 펌프차가 맨 앞")
 	var gap_s := float(sim._phase_params.value("arrival_gap_s"))
 	# 진행률 1: 차마다 자기가 들어올 자리에서 '도착 간격 × 속도'만큼 뒤, 자기 차로에 있다
@@ -237,14 +239,16 @@ func test_convoy_joins_arriving_vehicles() -> void:
 		last[list[i].id] = view.truck_cell(1.0, i, list[i])
 	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": gap_s}))
 	sim.step_ticks(1)
-	assert_eq(float(res.arriving[0].start.y), row, "현장 차량도 그 차로에서 출발한다")
-	assert_true((res.arriving[0].start as Vector2).is_equal_approx(last[list[0].id]), "맨 앞차: 도시의 차가 멈춘 자리 = 현장 차량이 출발하는 자리")
+	# 늦게 오는 차(1착 구조대)는 행렬 비교에서 뺀다
+	var together: Array = res.arriving.filter(func(a: Dictionary) -> bool: return not bool(a.get("late", false)))
+	assert_eq(float(together[0].start.y), row, "현장 차량도 그 차로에서 출발한다")
+	assert_true((together[0].start as Vector2).is_equal_approx(last[list[0].id]), "맨 앞차: 도시의 차가 멈춘 자리 = 현장 차량이 출발하는 자리")
 	var fol := view.followers()
 	assert_eq(fol.size(), list.size() - 1, "아직 들어오지 않은 뒤차")
 	for f in fol:
 		var v: Vehicle = f.vehicle
 		assert_true((f.pos as Vector2).distance_to(last[v.id]) < v.speed_cells * 0.35, "%s: 도착 직후 자리가 이어진다 (%.1f칸 차이)" % [v.short_name, (f.pos as Vector2).distance_to(last[v.id])])
-	var second: Dictionary = res.arriving[1]
+	var second: Dictionary = together[1]
 	sim.step_ticks(int(second.start_tick) - sim.clock.tick - 1)
 	fol = view.followers()
 	assert_true(not fol.is_empty() and (fol[0].pos as Vector2).distance_to(second.start) < list[1].speed_cells * 0.35 and float(fol[0].remain) < 2.0, "들어올 자리에 거의 닿았다")

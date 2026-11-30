@@ -19,6 +19,10 @@ static func apply(sim: SimWorld, index: int, tick: int) -> bool:
 	if index < 0 or index >= opts.size() or tick > MAX_TICK or not sim.command.placement.is_empty():
 		return false
 	var opt: Dictionary = opts[index]
+	# 아직 오지 않은 늦은 선착대(1착 구조대)의 차는 비켜 두고 고른 배치를 세운 뒤 그 배치에 맞춰 다시 자리를 정한다 (2026-11-30)
+	for lv in sim.units.vehicles:
+		if lv.auto_home and sim.units.squads[lv.squad_id].arrive_s > 0.0:
+			lv.pos = Vector2(-2000.0 - lv.id * 100.0, -2000.0)
 	var vehicles := sim.units.vehicles_of_squad(_squad(sim))
 	var specs: Array = opt.get("vehicles", [])
 	var n := mini(vehicles.size(), specs.size())
@@ -48,6 +52,7 @@ static func apply(sim: SimWorld, index: int, tick: int) -> bool:
 	for i in n:
 		vehicles[i].prev_pos = vehicles[i].pos
 		vehicles[i].goal = vehicles[i].pos
+	sim.command.resources.replace_late_vehicles(sim.scenario)
 	sim.command.placement = {"id": str(opt.get("id", "")), "name": str(opt.get("name", "")), "score": float(opt.get("score", 0.5)),
 		"feedback": str(opt.get("feedback", "")), "tick": tick, "moved": moved}
 	sim.events.add(tick, "placement", {"name": str(opt.get("name", "")), "crew": "선착대"})

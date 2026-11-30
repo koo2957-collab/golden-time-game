@@ -27,7 +27,7 @@
         "fgi_warning", "par_no_response", "crew_disoriented", "exit_air_low", "post_danger", "ppv_fire_push", "aerial_debris", "zone_warning", "span_warning", "withdraw", "evacuation_ordered", "rit_deployed", "rit_more_needed"],
       "radio": ["대원 안전"]},
     "victim": {"label": "구조대상자", "color": "#fb923c", "icon": "person",
-      "types": ["victim_found", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup", "victim_handover", "victim_refuge", "triage_tagged", "evac_priority"],
+      "types": ["victim_found", "victim_heard", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup", "victim_handover", "victim_refuge", "triage_tagged", "evac_priority"],
       "radio": ["구조대상자"]},
     "vehicle": {"label": "차량", "color": "#60a5fa", "icon": "truck",
       "types": ["squad_dispatched", "staging_full", "relay_too_far", "order_en_route", "vehicle_locked", "vehicle_blocked", "command_unit_arrived", "tank_empty", "tanker_idle",

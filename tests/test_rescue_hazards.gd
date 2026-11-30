@@ -64,15 +64,18 @@ func test_victims_hidden_until_crew_finds_them() -> void:
 	assert_true(child.discovered, "같은 방에 들어가면 발견")
 
 
+## 2026-12-01 사용자 결정: 벽 너머 소리로는 '그 방 쪽에 사람'만 안다 (위치·모습은 검색해야) — 같은 방이면 소리를 따라가 찾는다
 func test_voice_heard_through_wall() -> void:
 	var sim := _sim()
 	var child := sim.rescue.victims[CHILD]
+	child.hidden = false  # 숨은 아이는 대답하지 않는다 — 소리 규칙만 본다
 	var spot := Vector2(clampf(child.pos.x, 20.5, 30.5), 13.5)  # 방1 위쪽 복도, 벽 너머
 	_place(sim, 3, spot)
 	sim.step_ticks(4)
-	assert_true(child.discovered, "의식 있는 요구조자의 소리는 벽 너머로 들림 (거리 %.1f셀)" % spot.distance_to(child.pos))
-	var found := sim.events.of_type("victim_found")
-	assert_true(not found.is_empty() and found[0].how == "소리", "발견 방법: 소리")
+	var room := sim.fire.compartment_at(child.level, floori(child.pos.x), floori(child.pos.y))
+	assert_true(not child.discovered, "벽 너머 소리로는 위치를 모른다 (거리 %.1f셀)" % spot.distance_to(child.pos))
+	assert_true(sim.rescue.heard_rooms.has(room.id), "그 방 쪽에서 소리 (%s)" % room.display_name())
+	assert_eq(sim.events.of_type("victim_heard").size(), 1, "소리 무전")
 
 
 func test_exposure_and_flashover_kill() -> void:

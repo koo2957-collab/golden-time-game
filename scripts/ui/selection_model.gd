@@ -137,7 +137,7 @@ func _crew_chips(m: Dictionary, c: Crew) -> void:
 		m.chips.append({"icon": "door", "text": "문 옆 대기", "color": SidePanelStyle.DIM, "tip": "%s 이(가) 문을 여는 동안 대기" % (sim.units.crew_name(wc) if wc != null else "다른 분대")})
 	if sim.doors.fetch_progress(c.id, sim.clock.tick) < 0.0 and sim.doors.fetches.any(func(f: Dictionary) -> bool: return int(f.crew) == c.id):
 		m.chips.append({"icon": "tool", "text": "장비 가지러 감", "color": SidePanelStyle.DIM, "tip": "장비를 가지러 차량으로 가는 중"})
-	if lead.aboard and sim.command.resources.arriving_now():
+	if lead.aboard:
 		m.chips.append({"icon": "transport", "text": "차량 이동 중", "color": SidePanelStyle.DIM, "tip": "차량을 타고 오는 중"})
 	if c.has_item("fire_door_breaker"):
 		m.chips.append({"icon": "tool", "text": "방화문 파괴기", "color": SidePanelStyle.DIM, "tip": "휴대 장비: 방화문 파괴기"})

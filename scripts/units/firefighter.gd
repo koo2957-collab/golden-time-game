@@ -22,6 +22,10 @@ var speed_factor := 1.0
 ## 자세 (연기층이 내려오면 낮은 자세: 느려지고 시선이 낮아진다)
 var crouched := false
 var crouch_factor := 1.0
+## 임무에 따른 이동 속도 (건물 안 인명검색: 낮은 자세로 벽을 따라 — CrewConditionSystem, 2026-11-30). 낮은 자세와 겹치면 더 느린 쪽
+var task_factor := 1.0
+## 지금까지 걸은 거리 (칸, 같은 층 이동만) — 화면이 걷는 그림의 장을 걸은 거리에 맞춘다 (발이 미끄러지지 않게, 2026-11-30)
+var walked_cells := 0.0
 ## 요구조자·쓰러진 대원을 업고 있으면 느려진다
 var carry_factor := 1.0
 
@@ -75,7 +79,7 @@ func step(dt: float, speed_cells: float) -> void:
 	if incapacitated:
 		path.clear()
 		return
-	var budget := speed_cells * speed_factor * trait_speed * crouch_factor * carry_factor * dt
+	var budget := speed_cells * speed_factor * trait_speed * minf(crouch_factor, task_factor) * carry_factor * dt
 	while budget > 0.0 and not path.is_empty():
 		var wp := path[0]
 		if wp.z != level:
@@ -91,3 +95,5 @@ func step(dt: float, speed_cells: float) -> void:
 		else:
 			pos += (target - pos) / d * budget
 			budget = 0.0
+	if level == prev_level:
+		walked_cells += pos.distance_to(prev_pos)

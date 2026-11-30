@@ -50,6 +50,9 @@ var covered := Callable()
 ## 열기에 막히거나 밀려난 조가 하던 임무를 멈춘다 (crew, tick, 종류 "blocked"·"retreat") -> 멈춘 임무가 있었는가. SimWorld가 넣는다
 ## (2026-11-24 — 인명검색·구조가 1초마다 다시 길을 잡아 문턱에서 왔다 갔다 했고, 물러난 뒤에도 되돌아왔다)
 var on_heat_stop := Callable()
+## 그 조가 인명검색 중인가 (crew id) -> bool. SimWorld가 넣는다 — 건물 안 검색은 낮은 자세로 벽을 따라 천천히 (2026-11-30)
+var searching := Callable()
+var _search_speed := 1.0
 var _cover_factor := 0.5
 var _exits_now: Array = []
 var _swap_s: float
@@ -90,6 +93,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, stats
 	_eye_stand = stats.value("eye_height_standing_m")
 	_eye_crouch = stats.value("eye_height_crouched_m")
 	_crouch_speed = stats.value("crouch_speed_factor")
+	_search_speed = stats.value("search_speed_factor") if stats.params.has("search_speed_factor") else 1.0
 	_routine = stats.value("heat_routine_kw_m2")
 	_hazard = stats.value("heat_hazard_kw_m2")
 	_stress_s = stats.value("heat_stress_seconds_at_hazard")
@@ -313,6 +317,8 @@ func after_move(dt: float, tick: int) -> void:
 		var cell := Vector2i(ff.pos.floor())
 		var room := _room_for(ff.level, cell)
 		ff.crouch_factor = _crouch_speed if ff.crouched else 1.0
+		# 건물 안 인명검색: 낮은 자세로 벽을 따라 더듬으며 간다 (화면의 검색 그림과 같은 조건 — 바깥에서는 보통 걸음)
+		ff.task_factor = _search_speed if room != null and searching.is_valid() and bool(searching.call(ff.crew_id)) else 1.0
 		ff.heat_flux = heat_at(ff.level, cell, ff.crouched)
 		if covered.is_valid() and ff.heat_flux > 0.0 and bool(covered.call(ff.level, ff.pos)):
 			ff.heat_flux *= _cover_factor

@@ -984,7 +984,8 @@ func _victim_at_window(o: Opening) -> Victim:
 				break
 		if not near:
 			continue
-		if not p.enabled or v.discovered or p.is_visible(v.level, floori(v.pos.x), floori(v.pos.y)):
+		# 발견 규칙과 같게 (2026-11-30): 발견했거나, 의식 있는 사람이 창가에서 구조를 요청하며 밖에서 보일 때만 — 쓰러진 사람은 밖에서 안 보인다
+		if not p.enabled or v.discovered or (v.state == Victim.State.CONSCIOUS and p.is_visible(v.level, floori(v.pos.x), floori(v.pos.y))):
 			return v
 	return null
 
@@ -1806,6 +1807,9 @@ func _draw_room_labels() -> void:
 		draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 0.35), room.name, HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.ROOM_LABEL)
 		if _room_searched(room.id):
 			draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 1.6), "[검색 완료]", HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.SEARCHED)
+		elif sim.rescue.heard_rooms.has(room.id):
+			# 벽 너머로 사람 소리를 들은 방 — 위치는 모른다 (검색해야 찾는다, 2026-11-30)
+			draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[소리: 구조대상자 있음]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
 		elif sim.command.survey.reported_rooms.has(room.id):
 			draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[제보: 구조대상자 가능]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
 
@@ -2774,7 +2778,8 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		# 새 자리로 옮겨 서는 중: 서 있는 자세 대신 걷는 그림으로, 가는 쪽을 보고 (2026-11-27)
 		var gap := _settle_gap(ff)
 		if not moving and not anim in NO_SETTLE_ANIMS and gap.length() * sim.units.cell_size_m > float(HoseDraw.style().get("settle_pose_m", 0.2)):
-			anim = "crouch_walk" if ff.crouched or anim.begins_with("spray_l") else "walk"
+			# 낮은 방수(spray_l*) 뒤 자리 옮김도 건물 안에서만 낮은 자세 (밖에서는 서서 걷는다 — 2026-11-30)
+			anim = "crouch_walk" if ff.crouched or (anim.begins_with("spray_l") and _indoor_at(ff)) else "walk"
 			dir = _hyst_k(SETTLE_DIR_KEY - ff.id, gap, int(_facing.get(ff.id, 1)))
 			moving = true
 			fixed_frame = -1
@@ -2788,6 +2793,12 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 	var phase := (crew.leader.id if anim in PAIRED_ANIMS else ff.id) * 0.37
 	if moving or anim in ["idle", "idle_bag", "spray", "search", "force_a", "force_b", "radio", "radio_low", "door_feel", "window_break", "scba_swap", "gas_off"] or anim in PAIRED_ANIMS:
 		frame = SpriteArt.frame_at(anim, art.frames(anim), phase)
+		# 실제로 걷는 중이면 걸은 거리로 장을 넘긴다 — 발이 바닥과 맞게 (짝 동작은 앞사람 걸음에 맞춘다)
+		var walker := crew.leader if anim in PAIRED_ANIMS else ff
+		if moving and walker.level == walker.prev_level and walker.pos != walker.prev_pos:
+			var by_dist: int = SpriteArt.frame_by_distance(anim, art.frames(anim), walker.walked_cells * sim.units.cell_size_m, phase)
+			if by_dist >= 0:
+				frame = by_dist
 	if fixed_frame >= 0:
 		frame = fixed_frame
 	return [anim, dir if dir >= 0 else int(_facing.get(ff.id, 1)), frame]
@@ -3339,6 +3350,9 @@ func _search_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Dicti
 		var delta := lead.pos - lead.prev_pos
 		if lead.level != lead.prev_level or delta.length_squared() <= 0.000001:
 			continue
+		# 바닥을 더듬는 낮은 자세 검색은 건물 안에서만 — 밖에서 건물로 가는 동안은 서서 걷는다 (2026-11-30 사용자: 밖에서도 앉아 미끄러지듯 갔다)
+		if not _indoor_at(lead):
+			continue
 		var k := SpriteArt.dir8(delta)
 		var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
 		var lp := UnitsView.display_pos(lead, alpha)
@@ -3625,7 +3639,8 @@ func _spray_tidy(out: Dictionary, loose: Array[Firefighter], art: SpriteArt.Spri
 		var along := HoseDraw.point_at(trail, minf(end, d + 0.6)) - HoseDraw.point_at(trail, maxf(first, d - 0.6))
 		if along.length_squared() < 0.0001:
 			continue
-		out.anims[ff.id] = "crouch_walk"
+		# 호스 정리: 건물 안(연기층 아래)은 낮은 자세, 밖은 서서 (2026-11-30)
+		out.anims[ff.id] = "crouch_walk" if _indoor_at(ff) else "walk"
 		out.spots[ff.id] = HoseDraw.point_at(trail, d)
 		out.ks[ff.id] = SpriteArt.dir8(along if forward else -along)
 		out.walk[ff.id] = walking and not sim.clock.paused
@@ -6284,6 +6299,11 @@ func _draw_outdoor_people() -> void:
 ## 바깥 땅 칸인가
 func _outdoor_at(p: Vector2) -> bool:
 	return sim.building.cell(level, floori(p.x), floori(p.y)) in BuildingData.OUTDOOR
+
+
+## 그 대원이 건물 안(바깥 땅이 아닌 칸)에 있는가 — 낮은 자세 그림은 건물 안에서만 (2026-11-30)
+func _indoor_at(ff: Firefighter) -> bool:
+	return not sim.building.cell(ff.level, floori(ff.pos.x), floori(ff.pos.y)) in BuildingData.OUTDOOR
 
 
 ## 이 층(아래로 보이는 층)의 그 자리 사람이 바로 위층 건물(바닥~천장 덩어리)에 화면에서 가려지는가

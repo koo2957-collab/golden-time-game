@@ -270,7 +270,8 @@ func _process(delta: float) -> void:
 ## 출동 행렬의 차량 (들어오는 순서)
 func convoy() -> Array[Vehicle]:
 	var none: Array[Vehicle] = []
-	return _sim.command.resources.arrival_order() if _sim else none
+	# 늦게 오는 선착대(1착 구조대)는 다른 곳에서 따로 출동하므로 행렬에 넣지 않는다 (2026-11-30)
+	return _sim.command.resources.arrival_order(false) if _sim else none
 
 
 ## 그 차가 현장 지도에 들어오기 시작하는 자리 {start 차 중심(칸), heading, west 서쪽 끝에서 들어오는가}.
@@ -341,7 +342,8 @@ func followers() -> Array[Dictionary]:
 		return out
 	var now := _sim.clock.tick + _sim.clock.alpha()
 	for a in _sim.command.resources.arriving:
-		if bool(a.started):
+		# 늦게 오는 선착대(1착 구조대)는 출동 행렬 뒤차가 아니다 — 자기 시각에 지도 끝에서 들어온다
+		if bool(a.started) or bool(a.get("late", false)):
 			continue
 		var v := _sim.units.get_vehicle(int(a.vehicle))
 		if v == null or v.heading.x <= 0.7:

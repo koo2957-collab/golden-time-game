@@ -90,10 +90,11 @@ func _draw() -> void:
 			draw_circle(ep, 4.0, PlanStyle.EMBER)
 			draw_arc(ep, 7.0, 0.0, TAU, 16, PlanStyle.EMBER, 1.5)
 	for room in sim.building.rooms(level):
-		if sim.command.survey.reported_rooms.has(room.id):
+		var heard: bool = sim.rescue.heard_rooms.has(room.id)
+		if heard or sim.command.survey.reported_rooms.has(room.id):
 			var rr: Rect2i = room.rect
 			var rc := PlanStyle.to_px(Vector2(rr.position) + Vector2(rr.size) * 0.5)
-			draw_string(PlanStyle.font(), rc + Vector2(-90, 22), "[제보: 구조대상자 가능]", HORIZONTAL_ALIGNMENT_CENTER, 180, FONT_SIZE, PlanStyle.REPORTED_ROOM)
+			draw_string(PlanStyle.font(), rc + Vector2(-90, 22), "[소리: 구조대상자 있음]" if heard else "[제보: 구조대상자 가능]", HORIZONTAL_ALIGNMENT_CENTER, 180, FONT_SIZE, PlanStyle.REPORTED_ROOM)
 	for crew_id in selection.selected:
 		_draw_path(sim.units.get_crew(crew_id).leader, alpha)
 	if selection.commander_selected:

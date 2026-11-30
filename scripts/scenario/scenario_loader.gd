@@ -162,7 +162,8 @@ static func _check_squad(e: PackedStringArray, b: BuildingData, s: Dictionary, v
 	for v: Dictionary in s.get("vehicles", []):
 		if not vehicle_stats.has(str(v.get("type", ""))):
 			e.append("출동대 '%s'의 차종 '%s'가 차량 제원에 없습니다." % [name, v.get("type", "")])
-		if need_spawn:
+		# "auto" = 시나리오를 읽을 때 빈 도로 자리를 찾아 선다 (1착 구조대 구조공작차, 2026-11-30)
+		if need_spawn and not str(v.get("spawn", "")) == "auto":
 			var p: Array = v.get("spawn", [])
 			if p.size() < 2 or not b.in_bounds(int(p[0]), int(p[1])):
 				e.append("출동대 '%s'의 차량 위치가 도면 밖입니다." % name)

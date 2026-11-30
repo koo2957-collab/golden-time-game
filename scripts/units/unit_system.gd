@@ -40,6 +40,7 @@ func add_squad(squad_data: Dictionary, with_crews := true) -> Squad:
 	squad.name = str(squad_data.get("name", ""))
 	squad.type = str(squad_data.get("type", ""))
 	squad.color = Color.html(str(squad_data.get("color", "#FFFFFF")))
+	squad.arrive_s = float(squad_data.get("arrive_s", 0.0))
 	squads.append(squad)
 	if with_crews:
 		for crew_data: Dictionary in squad_data.get("crews", []):
@@ -136,7 +137,11 @@ static func _make_vehicle(id: int, squad_id: int, type: String, stats: Dictionar
 	v.type = type
 	v.short_name = str(stats.get("short", type))
 	v.color = Color.html(str(stats.get("color", "#888888")))
-	var spawn: Array = v_data.get("spawn", [0, 0])
+	var spawn_v: Variant = v_data.get("spawn", [0, 0])
+	var spawn: Array = spawn_v if spawn_v is Array else [0, 0]
+	# "auto": 자리는 시나리오를 읽은 뒤 ResourceSystem 이 정한다
+	v.auto_spot = not spawn_v is Array
+	v.auto_home = v.auto_spot
 	v.pos = Vector2(int(spawn[0]) + 0.5, int(spawn[1]) + 0.5)
 	v.prev_pos = v.pos
 	v.goal = v.pos

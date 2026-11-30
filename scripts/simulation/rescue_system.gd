@@ -92,6 +92,12 @@ var _carried_h: float
 var _lower_ratio: float
 var _voice_cells: float
 var _carry_factor: float
+## 요구조자 발견 (2026-11-30 사용자: 검색하다 가까이에서 발견해야 한다) — 육안 거리 · 숨은 사람을 더듬어 찾는 거리 (칸) · 숨는 아이 나이
+var _sight_cells := 1000.0
+var _touch_cells := 3.0
+var _child_hide_age := 12
+## 벽 너머로 소리를 들은 방 {구획 id: 들은 조 이름} — 위치는 모르고 '그 방 쪽'만 (상황판·화면 표시)
+var heard_rooms: Dictionary = {}
 
 
 func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_perception: Perception, params: ParamTable, p_events: SimEventLog) -> void:
@@ -113,6 +119,10 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_per
 	_carried_h = params.value("carried_breath_height_m")
 	_lower_ratio = params.value("lower_layer_exposure_ratio")
 	_voice_cells = params.value("voice_range_m") / _cell_m
+	if params.params.has("victim_sight_m"):
+		_sight_cells = params.value("victim_sight_m") / _cell_m
+		_touch_cells = params.value("victim_touch_m") / _cell_m
+		_child_hide_age = roundi(params.value("child_hide_age"))
 	_carry_factor = params.value("carry_speed_factor")
 	_entrance_ratio = params.value("entrance_smoke_ratio")
 	_entrance_weight = params.value("entrance_path_weight")
@@ -147,7 +157,23 @@ func add_victims(list: Array, rng: RandomNumberGenerator) -> void:
 				room = str(candidates[rng.randi() % candidates.size()])
 			var cell := _pick_spot(v.level, room, rng)
 			v.pos = Vector2(cell) + Vector2(0.5, 0.5)
+		# 숨은 사람 (2026-11-30): 시나리오가 정하면 그대로, 아니면 아이(child_hide_age 이하)가 숨는 가구(침대·장롱 등) 곁에 있으면 숨어 있다
+		var place := _hide_place(v.level, Vector2i(v.pos.floor()))
+		v.hidden = bool(data.get("hidden", v.age > 0 and v.age <= _child_hide_age and place != ""))
+		v.hide_place = str(data.get("hide_place", place if place != "" else "가구 뒤"))
 		victims.append(v)
+
+
+## 그 칸이 숨는 가구(집기의 hide 가중치 — 침대 기본) 안이나 바로 옆이면 그 가구 이름 ("침대 옆"), 아니면 ""
+func _hide_place(level: int, cell: Vector2i) -> String:
+	for item in fire.building.furniture(level):
+		var hide := float(item.get("hide", 1.0 if item.name == "침대" else 0.0))
+		if hide <= 0.0:
+			continue
+		var r: Rect2i = item.rect
+		if r.grow(1).has_point(cell):
+			return "%s %s" % [item.name, "밑" if r.has_point(cell) else "옆"]
+	return ""
 
 
 ## 방 안 인명검색 중점지역에 가중치를 두어 위치를 고른다 (SOP 202-4)
@@ -711,26 +737,49 @@ func _set_state(v: Victim, state: Victim.State, tick: int, reason: String) -> vo
 		events.add(tick, "victim_state", {"who": v.label(), "state": Victim.STATE_NAMES[state], "reason": reason})
 
 
+## 발견 (2026-11-30 사용자: 검색하다가 대원 앞 몇 m 시야가 확보될 때만 — 문 앞에서 방 전체를 훑어 찾거나 벽 너머로 위치까지 알면 안 된다):
+##   · 육안·열화상: 대원 눈(연기 시야)에 보이고 victim_sight_m 안 (바닥에 쓰러지거나 앉은 사람은 멀리서 보이지 않는다)
+##   · 숨은 사람(침대 밑·장롱 등 — 아이): 검색하며 victim_touch_m 안까지 와야 (더듬어) 찾는다
+##   · 창가 목격: 의식 있는 사람이 창가에서 구조를 요청하면 밖에서 보인다 (SOP 202-2.2)
+##   · 소리: 같은 방에서 voice_range_m 안이면 소리를 따라가 찾는다. 벽 너머면 '그 방 쪽에서 소리'만 (heard_rooms — 위치는 모른다)
 func _check_discovery(v: Victim, tick: int) -> void:
 	var how := ""
 	var cx := floori(v.pos.x)
 	var cy := floori(v.pos.y)
-	if perception.is_crew_visible(v.level, cx, cy):
+	var room := fire.compartment_at(v.level, cx, cy)
+	var near := INF
+	var near_same_room := INF
+	var near_ff: Firefighter = null
+	for ff in units.firefighters:
+		if ff.incapacitated or ff.aboard or ff.level != v.level:
+			continue
+		var d := ff.pos.distance_to(v.pos)
+		if d < near:
+			near = d
+			near_ff = ff
+		if room != null and fire.compartment_at(ff.level, floori(ff.pos.x), floori(ff.pos.y)) == room:
+			near_same_room = minf(near_same_room, d)
+	if v.hidden:
+		if near <= _touch_cells and (perception.is_crew_visible(v.level, cx, cy) or perception.is_thermal_visible(v.level, cx, cy)):
+			how = "검색 — %s" % v.hide_place
+	elif perception.is_crew_visible(v.level, cx, cy) and near <= _sight_cells:
 		how = "육안"
-	elif perception.is_thermal_visible(v.level, cx, cy):
+	elif perception.is_thermal_visible(v.level, cx, cy) and near <= _sight_cells:
 		how = "열화상"
 	elif v.state == Victim.State.CONSCIOUS and _at_window(v) and perception.is_visible(v.level, cx, cy):
 		how = "창가 목격"  # 창가에서 구조를 요청하는 사람은 밖에서 보인다 (SOP 202-2.2)
-	elif v.state == Victim.State.CONSCIOUS:
-		for ff in units.firefighters:
-			if not ff.incapacitated and ff.level == v.level and ff.pos.distance_to(v.pos) <= _voice_cells:
-				how = "소리"
-				break
+	# 숨은 사람(아이)은 겁을 먹고 대답하지 않는 경우가 많다 — 소리로 찾지 못하고 곁에서 더듬어야 찾는다
+	if how == "" and not v.hidden and v.state == Victim.State.CONSCIOUS and near <= _voice_cells:
+		if near_same_room <= _voice_cells:
+			how = "소리"
+		elif room != null and not heard_rooms.has(room.id):
+			# 벽 너머로 들린다: 그 방 쪽에 사람이 있다는 것만 (위치·모습은 찾아야 안다)
+			heard_rooms[room.id] = units.crew_name(units.get_crew(near_ff.crew_id))
+			events.add(tick, "victim_heard", {"crew": heard_rooms[room.id], "room": room.display_name()})
 	if how == "":
 		return
 	v.discovered = true
 	v.discovered_tick = tick
-	var room := fire.compartment_at(v.level, floori(v.pos.x), floori(v.pos.y))
 	events.add(tick, "victim_found", {
 		"who": v.label(), "how": how, "state": Victim.STATE_NAMES[v.state],
 		"room": room.display_name() if room else "",

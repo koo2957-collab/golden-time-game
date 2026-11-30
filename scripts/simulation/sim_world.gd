@@ -264,7 +264,11 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.survey = SiteSurvey.new(sim.fire, sim.units, sim.pathfinder, sim.command.resources, sim.command.commander, ParamTable.from_dict(survey_data), sim.events)
 	# 층 검색은 구조대상자가 있다고 들은 방부터 (같은 사전을 같이 쓴다)
 	sim.tactical.reported_rooms = sim.command.survey.reported_rooms
+	sim.tactical.heard_rooms = sim.rescue.heard_rooms
 	sim.water.safe_cell = sim.conditions.safe_to_enter
+	# 건물 안 인명검색은 느리게 (낮은 자세로 벽을 따라, 2026-11-30)
+	var rescue_sys := sim.rescue
+	sim.conditions.searching = func(crew_id: int) -> bool: return rescue_sys.task_of_crew(crew_id) is RescueSystem.SearchTask
 	# 3D 주수 조가 화점실 문을 열기 전 숏 펄싱으로 온도를 본다 (2026-11-30)
 	sim.doors.before_open = sim.tactical.door_pulse
 	# 관창 조는 대원 눈·열화상으로 보이는 불꽃만 겨눈다 (SOP 202-1.5, 2026-11-30)

@@ -45,6 +45,10 @@ var fell := false
 var self_evac := false
 ## 화재를 알아차리는 시간 (초, 음수면 기본값 evac_alert_s)
 var alert_s := -1.0
+## 숨어 있다 (침대 밑·장롱 속 등 — 아이는 숨는 경향, 2026-11-30 사용자: 검색해야 찾아야 한다). 가까이 가서 더듬어야(victim_touch_m) 찾는다
+var hidden := false
+## 숨은 곳 이름 (발견 무전에 쓴다: "침대 옆")
+var hide_place := ""
 
 
 func fed() -> float:

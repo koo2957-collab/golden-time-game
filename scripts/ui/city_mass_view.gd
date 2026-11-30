@@ -431,13 +431,31 @@ func _draw_plume() -> void:
 	var center := Vector2(fp.get_center())
 	var now := Time.get_ticks_msec() / 1000.0 * plan.num("plume_speed", 0.08)
 	var col := _color("plume", Color("2b2d31"))
+	# 가까이 보면(건물 외관) 옅게 — 둥근 판이 옥상·외벽을 덮었다 (2026-11-30 사용자)
+	var zs := _icons.get_global_transform_with_canvas().get_scale().x
+	var near := plan.num("plume_near_zoom", 0.6)
+	var fade := lerpf(1.0, plan.num("plume_near_alpha", 0.3), smoothstep(near * 0.5, near, zs))
 	if night > 0.3:
+		# 밑동 불빛: 딱딱한 원 대신 바깥으로 옅어지는 여러 겹
 		var glow := _color("plume_glow", Color("ff7a1a"))
-		_icons.draw_circle(proj.to_screen(center, base_h), r0 * 1.6, Color(glow, 0.35 * night))
-		_icons.draw_circle(proj.to_screen(center, base_h), r0 * 0.8, Color(glow, 0.5 * night))
+		var gc := proj.to_screen(center, base_h)
+		for g in 6:
+			var gr := r0 * (0.5 + 0.25 * g)
+			_icons.draw_circle(gc, gr, Color(glow, 0.1 * night * fade * (1.0 - g / 6.0)))
+	# 덩이를 위(오래된 것)부터 그려 아래 새 덩이가 앞에 오게
+	var order: Array = []
 	for i in puffs:
-		var u := fposmod(float(i) / puffs + now, 1.0)
-		# 덩이마다 조금씩 옆으로 비켜 뭉게뭉게 (한 줄로 겹친 동심원이 되지 않게)
+		order.append([fposmod(float(i) / puffs + now, 1.0), i])
+	order.sort_custom(func(m: Array, n: Array) -> bool: return float(m[0]) > float(n[0]))
+	var base_a := plan.num("plume_alpha", 0.8) * fade
+	for o: Array in order:
+		var u: float = o[0]
+		var i: int = o[1]
+		# 덩이마다 조금씩 옆으로 비켜 뭉게뭉게, 위로 갈수록 커지고 옅어진다 (2026-11-30: 단색 원 → 연기 그림)
 		var sway := Vector2(sin(i * 2.4) * r0 * 0.5 * (0.3 + u), cos(i * 1.7) * r0 * 0.25)
 		var at := proj.to_screen(center + lean * u * u, base_h + height * u) + sway
-		_icons.draw_circle(at, r0 * (0.8 + 2.4 * u), Color(col, col.a * (1.0 - pow(u, 1.5)) * 0.5))
+		var size := r0 * 2.0 * (0.8 + 2.4 * u)
+		var a := col.a * (1.0 - pow(u, 1.5)) * minf(1.0, u * 8.0) * base_a
+		# 연기 그림은 밝은 결이 있어 색을 조금 밝혀 곱한다 (검은 단색 판이 되지 않게)
+		if not FxArt.draw_billow(_icons, at, size, i * 7 + 3, Color(col.lightened(0.35), a)):
+			_icons.draw_circle(at, size * 0.5, Color(col, a * 0.5))

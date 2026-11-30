@@ -35,6 +35,9 @@
   "plume_radius_m": {"value": 5.0, "source": "화면 설정", "note": "연기 덩이 밑동 반지름"},
   "plume_puffs": {"value": 18, "source": "화면 설정", "note": "연기 덩이 수"},
   "plume_lean_cells": {"value": 30, "source": "화면 설정", "note": "꼭대기가 바람 부는 쪽으로 기우는 거리 (칸)"},
+  "plume_alpha": {"value": 0.8, "source": "화면 설정", "note": "연기 기둥 덩이 진하기 (2026-11-30 — 단색 원 대신 연기 그림 smoke_billow)"},
+  "plume_near_zoom": {"value": 0.6, "source": "화면 설정", "note": "이 배율보다 가까이 보면 연기 기둥을 옅게 (건물 외관·옥상을 가리지 않게, 2026-11-30 사용자: 둥근 원판이 겹쳐 보였다)"},
+  "plume_near_alpha": {"value": 0.3, "source": "화면 설정", "note": "가까이 볼 때 연기 기둥 진하기 배율"},
   "plume_speed": {"value": 0.08, "source": "화면 설정", "note": "연기가 올라가는 빠르기 (1초에 기둥 높이의 이 비율)"},
 
   "window_lit_ratio": {"value": 0.3, "source": "화면 설정", "note": "한밤에 불 켜진 창 비율 (새벽·저녁에는 밤 정도만큼 줄어든다)"},

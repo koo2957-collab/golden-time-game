@@ -4554,37 +4554,64 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 		_draw_smoke_sheet(r, CEILING_M, Color(col, op), c.index, _spread_dir(r, fires), reach, sp.smoke_sheet_feather_m / cell)
 	var spread := _spread_dir(r, fires)
 	var drift := spread * fposmod(t * sp.smoke_sheet_flow_mps / cell, 1.0)
-	# 덩어리 (깊이 순서: 뒤(북서) → 앞(남동))
-	var items: Array = []
+	# 덩어리 종류: 0 = 연기층 아랫면, 1 = 잘린 앞 가장자리, 2 = 천장 가운데 (2026-11-30 사용자: 벽면에만 뭉게뭉게 — 천장 가운데에도)
+	var under_items: Array = []
+	var edge_items: Array = []
+	var top_items: Array = []
 	var under := maxf(1.0, sp.smoke_billow_under_m / cell)
 	var y := float(r.position.y) + under * 0.5
 	while y < r.end.y - 0.2:
 		var x := float(r.position.x) + under * 0.5
 		while x < r.end.x - 0.2:
-			items.append([Vector2(x, y), false])
+			under_items.append([Vector2(x, y), 0])
 			x += under
 		y += under
 	var edge := maxf(1.0, sp.smoke_billow_edge_m / cell)
 	var e := float(r.position.x) + edge * 0.5
 	while e < r.end.x:
-		items.append([Vector2(e, r.end.y - 0.35), true])
+		edge_items.append([Vector2(e, r.end.y - 0.35), 1])
 		e += edge
 	e = float(r.position.y) + edge * 0.5
 	while e < r.end.y:
-		items.append([Vector2(r.end.x - 0.35, e), true])
+		edge_items.append([Vector2(r.end.x - 0.35, e), 1])
 		e += edge
+	var top := maxf(1.0, sp.smoke_billow_top_m / cell)
+	y = float(r.position.y) + top * 0.5
+	while y < r.end.y - 0.3:
+		var x := float(r.position.x) + top * 0.5
+		while x < r.end.x - 0.3:
+			top_items.append([Vector2(x, y), 2])
+			x += top
+		y += top
+	# 덩어리 수 상한 (사무실 PC): 앞 가장자리 → 아랫면 → 천장 가운데 순으로 남긴다
+	var items: Array = edge_items
+	var room := sp.smoke_max_puffs - items.size()
+	items = items + under_items.slice(0, maxi(0, room))
+	room = sp.smoke_max_puffs - items.size()
+	items = items + top_items.slice(0, maxi(0, room))
+	# 깊이 순서: 뒤(북서) → 앞(남동)
 	items.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as Vector2).x + (a[0] as Vector2).y < (b[0] as Vector2).x + (b[0] as Vector2).y)
-	var n := 0
+	var lo_r := Vector2(r.position) + Vector2(0.2, 0.2)
+	var hi_r := Vector2(r.end) - Vector2(0.2, 0.2)
 	for it: Array in items:
-		if n >= sp.smoke_max_puffs:
-			break
 		var p: Vector2 = it[0]
-		var front: bool = it[1]
+		var kind: int = it[1]
+		var front := kind == 1
 		if not _in_front(reach, p):
 			continue
-		var seed := c.index * 131 + int(p.x * 7.0) * 17 + int(p.y * 7.0) * 29
+		var seed := c.index * 131 + int(p.x * 7.0) * 17 + int(p.y * 7.0) * 29 + kind * 5
+		if kind == 2:
+			# 천장 가운데: 불난 곳에서 멀어지는 쪽으로 한 칸 간격만큼 흘러가며 끝에서 옅어져 다시 (끊김 없이), 천천히 부풀었다 줄었다
+			var ph := fposmod(t * sp.smoke_sheet_flow_mps / (top * cell) + _rand01(seed + 9), 1.0)
+			var jt := Vector2(_rand01(seed) - 0.5, _rand01(seed + 3) - 0.5) * top * 0.4
+			var at2 := (p + jt + spread * top * (ph - 0.5)).clamp(lo_r, hi_r)
+			var swell := 1.0 + sp.smoke_billow_top_swell * sin(t * 0.5 + seed * 0.61)
+			var size2 := sp.smoke_billow_top_m * 2.2 * swell * IsoProjection.PX_PER_M
+			var a2 := op * sp.smoke_billow_top_alpha * sin(ph * PI) * clampf(thick / 0.6, 0.3, 1.0)
+			FxArt.draw_billow(self, proj.to_screen(at2, CEILING_M), size2, seed, Color(col, a2))
+			continue
 		var jit := Vector2(_rand01(seed) - 0.5, _rand01(seed + 3) - 0.5) * (0.25 if front else under * 0.35)
-		var at := (p + jit + (drift if not front else Vector2.ZERO)).clamp(Vector2(r.position) + Vector2(0.2, 0.2), Vector2(r.end) - Vector2(0.2, 0.2))
+		var at := (p + jit + (drift if not front else Vector2.ZERO)).clamp(lo_r, hi_r)
 		var sway := sin(t * 0.6 + seed * 0.37)
 		var size: float
 		var mid: float
@@ -4600,7 +4627,6 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 			size = sp.smoke_billow_under_m * (2.0 + 0.5 * _rand01(seed + 7)) * IsoProjection.PX_PER_M
 			alpha = op * 0.22 * clampf(thick / 0.6, 0.3, 1.0)
 		FxArt.draw_billow(self, proj.to_screen(at, mid), size, seed, Color(col, alpha))
-		n += 1
 
 
 ## 연기 선두 원(출발점 x·y, 반지름 z — 셀) 안인가. z < 0 = 다 덮임

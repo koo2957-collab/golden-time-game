@@ -182,6 +182,8 @@ var _wall_uv := Vector2.ZERO
 var _door_fade := 1.0
 ## 문 그림 배치 (2026-11-30): (level * 2 + 외부 보기) -> {"geo": {Opening: 모양}, "cut": {Vector2i: Vector4(서, 동, 북, 남 물림 칸)}}
 var _door_layouts: Dictionary = {}
+## 외장재 그림 값 (FacadeSkin.for_building, 2026-11-30) — 외부 보기의 바깥벽·층 띠·옥상 색과 무늬
+var _facade: Dictionary = {}
 var _ghost_walls: Dictionary = {}  # level -> 벽 줄 목록 (_ghost_wall_runs)
 
 ## 층 고르기 (P4-5): 외부 보기에서 노랗게 테두리를 그릴 층 (-99 = 없음)
@@ -349,6 +351,7 @@ func setup(p_sim: SimWorld, p_selection: SelectionController, p_proj: IsoProject
 		for c in o.cells:
 			_opening_of[Vector3i(c.x, c.y, o.level)] = o
 	_door_layouts.clear()
+	_facade = FacadeSkin.for_building(sim.building)
 	_first_level = b.levels()[0]
 	for lv in b.levels():
 		_build_ground_geometry(lv)
@@ -553,15 +556,18 @@ func _face_quad(face: String, a: float, b: float, h0: float, h1: float, color: C
 
 func _draw_shell() -> void:
 	var fp := _shell_fp
-	var wall := THERMAL_STRUCTURE if thermal else SHELL_WALL
+	# 외벽 색 = 외장재 색 (2026-11-30 사용자 결정 — 붉은 벽돌·콘크리트·드라이비트·패널·커튼월)
+	var wall: Color = THERMAL_STRUCTURE if thermal else (_facade.get("wall", SHELL_WALL) as Color)
+	var band: Color = _facade.get("band", FLOOR_BAND)
 	var south := Color(wall.darkened(SOUTH_SHADE), SHELL_ALPHA)
 	var east := Color(wall.darkened(EAST_SHADE), SHELL_ALPHA)
 	var font := PlanStyle.font()
 	# 이웃 건물(구조물 2번째부터): 1층 높이 지붕만 덮는다 (층수 정보가 없으므로)
 	var structures := sim.building.structures
+	var neighbor := THERMAL_STRUCTURE if thermal else SHELL_WALL
 	for i in range(1, structures.size()):
 		var nr := _tile_rect(structures[i].rect, CEILING_M)
-		_quad(nr[0], nr[1], nr[2], nr[3], Color(wall.darkened(0.15), 1.0))
+		_quad(nr[0], nr[1], nr[2], nr[3], Color(neighbor.darkened(0.15), 1.0))
 		draw_polyline(PackedVector2Array([nr[0], nr[1], nr[2], nr[3], nr[0]]), SHELL_LINE, 1.0)
 	# 외벽 면·층 띠·창은 한 번에 묶어 그리고, 글자·창 상태 표시(불꽃·사람)는 그 위에 (R17 성능)
 	_batching = true
@@ -587,8 +593,11 @@ func _draw_shell() -> void:
 		else:
 			var lv := int(it.level)
 			# 층 띠 (바닥판 높이의 밝은 띠)
-			_face_quad("S", fp.position.x, fp.end.x, h0, h0 + fh * 0.12, Color(FLOOR_BAND.darkened(SOUTH_SHADE), SHELL_ALPHA))
-			_face_quad("E", fp.position.y, fp.end.y, h0, h0 + fh * 0.12, Color(FLOOR_BAND.darkened(EAST_SHADE), SHELL_ALPHA))
+			_face_quad("S", fp.position.x, fp.end.x, h0, h0 + fh * 0.12, Color(band.darkened(SOUTH_SHADE), SHELL_ALPHA))
+			_face_quad("E", fp.position.y, fp.end.y, h0, h0 + fh * 0.12, Color(band.darkened(EAST_SHADE), SHELL_ALPHA))
+			# 외장 무늬 (층 띠 위 ~ 다음 층, 창 밑에 깔린다)
+			_facade_marks(func(u: float, hh: float) -> Vector2: return _face_point("S", u, hh), fp.position.x, fp.end.x, h0 + fh * 0.12, h1, SOUTH_SHADE)
+			_facade_marks(func(u: float, hh: float) -> Vector2: return _face_point("E", u, hh), fp.position.y, fp.end.y, h0 + fh * 0.12, h1, EAST_SHADE)
 			for w: Dictionary in _ext_windows.get(lv, []):
 				_draw_facade_window(w, h0, fh)
 			if fh * IsoProjection.PX_PER_M >= 13.0:
@@ -678,7 +687,18 @@ func _draw_roof(wall: Color) -> void:
 	var fp := _shell_fp
 	var top0 := _shell_top - PARAPET_M
 	var roof := _tile_rect(fp, top0)
-	_quad(roof[0], roof[1], roof[2], roof[3], Color(ROOF_TOP if not thermal else wall, 1.0))
+	# 옥상 바닥: 한국 옥상의 녹색 우레탄 방수 (창고는 골진 패널 지붕) — 외장재 표 roof (2026-11-30)
+	_quad(roof[0], roof[1], roof[2], roof[3], Color(wall if thermal else (_facade.get("roof", ROOF_TOP) as Color), 1.0))
+	if not thermal and str(_facade.get("roof_pattern", "")) == "ribs":
+		var rib := float(_facade.get("rib_cells", 0.5)) * 2.0
+		var segs := PackedVector2Array()
+		var u := ceilf(fp.position.x / rib) * rib
+		while u < fp.end.x - 0.01:
+			segs.append(proj.to_screen(Vector2(u, fp.position.y), top0))
+			segs.append(proj.to_screen(Vector2(u, fp.end.y), top0))
+			u += rib
+		if not segs.is_empty() and rib * 35.0 * _view_scale() >= float(_facade.min_mark_px):
+			draw_multiline(segs, _facade.line, 1.0)
 	# 뒤쪽(북·서) 난간의 안쪽 면이 보인다
 	var nw := proj.to_screen(Vector2(fp.position.x, fp.position.y), top0)
 	var ne := proj.to_screen(Vector2(fp.end.x, fp.position.y), top0)
@@ -699,7 +719,136 @@ func _draw_roof(wall: Color) -> void:
 	_face_quad("S", fp.position.x, fp.end.x, top0, _shell_top, Color(wall.darkened(SOUTH_SHADE), 1.0))
 	_face_quad("E", fp.position.y, fp.end.y, top0, _shell_top, Color(wall.darkened(EAST_SHADE), 1.0))
 	var rim := _tile_rect(fp, _shell_top)
+	# 난간 위 두겁 (흰 띠)
+	if not thermal:
+		draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), _facade.get("roof_cap", Color.WHITE), 3.0, true)
 	draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), SHELL_LINE, 1.0)
+
+
+## 화면 배율 (카메라 확대 포함) — 멀리서 보면 무늬를 생략한다
+func _view_scale() -> float:
+	return get_global_transform_with_canvas().get_scale().x
+
+
+## 지금 그리는 바깥벽 색: 외부 보기는 외장재 색 (2026-11-30), 실내 보기는 벽 색
+func _wall_base() -> Color:
+	if _outside() and _facade.has("wall"):
+		return _structure_color(_facade.wall)
+	return _structure_color(skin.color("wall"))
+
+
+## 외장 무늬 (2026-11-30 사용자 결정): 면 위 점 pt(along 칸, 높이 m) 의 a~b × h0~h1 안에 재질 무늬 선.
+## 벽돌 = 가로 줄눈 + 줄마다 반 장 엇갈린 세로 줄눈, 콘크리트 = 세로 조인트, 드라이비트 = 가로 홈, 패널 = 세로 골(어둡고 밝은 줄),
+## 커튼월 = 멀리언 격자. 줄 위치는 절대 좌표라 칸·층이 나뉘어 그려져도 이어진다. 화면에서 줄 사이가 좁으면 생략.
+## 묶어 그리는 중(외관)에는 얇은 사각형으로 넣어 창보다 먼저 그려지게 한다 (묶음의 선은 맨 마지막에 그려진다)
+func _facade_marks(pt: Callable, a: float, b: float, h0: float, h1: float, shade: float) -> void:
+	if thermal or not _facade.has("pattern") or b <= a or h1 <= h0:
+		return
+	var f := _facade
+	var base: Color = f.line
+	var col := Color(base.darkened(shade * 0.5), base.a)
+	var zs := _view_scale()
+	var min_px: float = f.min_mark_px
+	var cell_px := 35.0 * zs
+	var m_px := IsoProjection.PX_PER_M * zs
+	# 패킹 배열은 함수에 값으로 넘어가므로 Array 에 모은다
+	var segs: Array[Vector2] = []
+	var light: Array[Vector2] = []
+	var add := func(arr: Array[Vector2], p: Vector2, q: Vector2) -> void:
+		arr.append(p)
+		arr.append(q)
+	match str(f.pattern):
+		"brick":
+			var course := float(f.get("course_m", 0.3))
+			if course * m_px < min_px:
+				return
+			var unit := float(f.get("unit_cells", 1.0))
+			var k := floori(h0 / course)
+			while k * course < h1 - 0.001:
+				var hh := k * course
+				if hh > h0 + 0.001:
+					add.call(segs, pt.call(a, hh), pt.call(b, hh))
+				if unit * cell_px >= min_px * 2.0:
+					var lo := maxf(hh, h0)
+					var hi := minf(hh + course, h1)
+					var off := 0.5 * unit if k % 2 != 0 else 0.0
+					var u := floorf((a - off) / unit) * unit + off
+					while u < b - 0.001:
+						if u > a + 0.001:
+							add.call(segs, pt.call(u, lo), pt.call(u, hi))
+						u += unit
+				k += 1
+		"panels":
+			var j := float(f.get("joint_cells", 6.0))
+			if j * cell_px < min_px:
+				return
+			var u := ceilf(a / j) * j
+			while u < b - 0.001:
+				if u > a + 0.001:
+					add.call(segs, pt.call(u, h0), pt.call(u, h1))
+				u += j
+		"grooves":
+			var gm := float(f.get("groove_m", 0.7))
+			if gm * m_px < min_px:
+				return
+			var hh := ceilf(h0 / gm) * gm
+			while hh < h1 - 0.001:
+				if hh > h0 + 0.001:
+					add.call(segs, pt.call(a, hh), pt.call(b, hh))
+				hh += gm
+		"ribs":
+			var r := float(f.get("rib_cells", 0.5))
+			if r * cell_px < min_px:
+				return
+			var u := ceilf(a / r) * r
+			while u < b - 0.001:
+				if u > a + 0.001:
+					add.call(segs, pt.call(u, h0), pt.call(u, h1))
+					if u + r * 0.2 < b:
+						add.call(light, pt.call(u + r * 0.2, h0), pt.call(u + r * 0.2, h1))
+				u += r
+		"mullions":
+			var mc := float(f.get("mullion_cells", 3.0))
+			if mc * cell_px < min_px:
+				return
+			var u := ceilf(a / mc) * mc
+			while u < b - 0.001:
+				if u > a + 0.001:
+					add.call(segs, pt.call(u, h0), pt.call(u, h1))
+				u += mc
+			add.call(segs, pt.call(a, (h0 + h1) * 0.5), pt.call(b, (h0 + h1) * 0.5))
+	var light_col := Color(1, 1, 1, 0.22)
+	if _batching:
+		for i in range(0, segs.size(), 2):
+			_mark_quad(segs[i], segs[i + 1], col)
+		for i in range(0, light.size(), 2):
+			_mark_quad(light[i], light[i + 1], light_col)
+		return
+	if not segs.is_empty():
+		draw_multiline(PackedVector2Array(segs), col, 1.0)
+	if not light.is_empty():
+		draw_multiline(PackedVector2Array(light), light_col, 1.0)
+
+
+## 무늬 선 하나를 얇은 사각형으로 (묶어 그릴 때 면과 같은 순서를 지키려고)
+func _mark_quad(a: Vector2, b: Vector2, col: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.01:
+		return
+	var o := Vector2(-d.y, d.x).normalized() * 0.5
+	_quad(a - o, b - o, b + o, a + o, col)
+
+
+## 외부 보기의 1층 바깥벽 칸: 바깥을 향한 남·동 면에 외장 무늬 (h0~h1)
+func _cell_facade(x: int, y: int, h0: float, h1: float) -> void:
+	if not _outside() or thermal:
+		return
+	var b := sim.building
+	var out := func(cx: int, cy: int) -> bool: return not b.in_bounds(cx, cy) or b.cell(level, cx, cy) in BuildingData.OUTDOOR
+	if out.call(x, y + 1):
+		_facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(u, y + 1), hh), x, x + 1, h0, h1, SOUTH_SHADE)
+	if out.call(x + 1, y):
+		_facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(x + 1, u), hh), y, y + 1, h0, h1, EAST_SHADE)
 
 
 func _stair_cells_in_shell(lv: int) -> Array[Vector2i]:
@@ -1717,14 +1866,16 @@ func _draw_cell_objects(x: int, y: int) -> void:
 						_inner_wall(x, y, 0.0, wh, wall_c, cut)
 				_:
 					var cut := _wall_cut(x, y)
-					var wall_c := _structure_color(skin.color("wall"))
+					var wall_c := _wall_base()
 					if cut == Vector4.ZERO:
 						_block(x, y, 0.0, wh, wall_c, _cut_top(wh))
+						_cell_facade(x, y, 0.0, wh)
 					else:
 						var low := minf(DOOR_TOP_M, wh)
 						_box(Vector2(x + cut.x, y + cut.z), Vector2(x + 1 - cut.y, y + 1 - cut.w), 0.0, low, wall_c, wall_c, _cut_top(wh) if wh <= DOOR_TOP_M else wall_c)
 						if wh > DOOR_TOP_M:
 							_block(x, y, DOOR_TOP_M, wh, wall_c, _cut_top(wh))
+							_cell_facade(x, y, DOOR_TOP_M, wh)
 		BuildingData.Cell.WINDOW:
 			_draw_window(x, y)
 		BuildingData.Cell.DOOR:
@@ -1795,7 +1946,8 @@ func _draw_door(x: int, y: int) -> void:
 		_inner_wall(x, y, DOOR_TOP_M, wh, _structure_color(skin.color("wall")))
 	# 외부 보기: 문 위 벽 (외벽이 천장까지 서 있으므로)
 	if _outside() and wh > DOOR_TOP_M:
-		_block(x, y, DOOR_TOP_M, wh, _structure_color(PlanStyle.CELL_COLORS[BuildingData.Cell.WALL]))
+		_block(x, y, DOOR_TOP_M, wh, _wall_base())
+		_cell_facade(x, y, DOOR_TOP_M, wh)
 	var g: Dictionary = _door_layout().geo.get(o, {})
 	if g.is_empty() or g.last != Vector2i(x, y):
 		return
@@ -2141,7 +2293,7 @@ func _draw_window(x: int, y: int) -> void:
 	# 인형집: 앞 바깥벽의 창은 바닥 높이 창틀 + 유리 선으로 낮게 (깨서 배연·진입구 개척 — 누를 수 있게)
 	if stack.wall_kind(level, x, y, _outside()) == FloorStack.Wall.OPEN:
 		h = stack.params.wall_cut_m
-	var wall := _structure_color(skin.color("wall"))
+	var wall := _wall_base()
 	var o: Opening = _opening_of.get(Vector3i(x, y, level))
 	var glass := GLASS_COLOR if not (o and o.broken) else Color(0, 0, 0, 0)
 	if o and not o.broken and o in _lit:
@@ -2158,6 +2310,7 @@ func _draw_window(x: int, y: int) -> void:
 			draw_line((g[0] + g[3]) * 0.5, (g[1] + g[2]) * 0.5, Color(glass, 0.9), 2.0)
 		return
 	_block(x, y, 0.0, WINDOW_SILL_M, wall)
+	_cell_facade(x, y, 0.0, WINDOW_SILL_M)
 	var g1 := minf(WINDOW_TOP_M, h)
 	# 깨진 창(밖에서 볼 때): 안이 검다 (시안 — 날카로운 유리 조각 + 검은 안)
 	if o and o.broken and _outside() and not thermal:
@@ -2171,6 +2324,7 @@ func _draw_window(x: int, y: int) -> void:
 		_wall_piece(x, y, WINDOW_TOP_M, h, wall, stack.params.front_wall_alpha, stack.params.front_wall_alpha, stack.params.wall_cap_alpha)
 	else:
 		_block(x, y, WINDOW_TOP_M, h, wall)
+		_cell_facade(x, y, WINDOW_TOP_M, h)
 
 
 ## 창 꾸밈 (2026-11-27 시안): 흰 창틀·가운데 문살·하늘 반사 / 깨짐 = 테두리에 남은 날카로운 유리 조각(+ 밖이면 바닥에 떨어진 조각) /

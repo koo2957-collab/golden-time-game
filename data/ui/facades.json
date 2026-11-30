@@ -1,0 +1,32 @@
+{
+  "_source": "화면 설정 — 2026-11-30 사용자 결정: 외관이 모두 같은 회색 상자라 재질을 알 수 없었다. 겉모습으로 외장재를 알아보게(드라이비트·샌드위치패널은 외벽 연소 확대 위험). 벽돌은 붉은 벽돌(사용자). 그림 파일 없이 색 + 무늬 선(멀리서 보면 무늬는 생략). 건물 JSON facade_style.material 이 있으면 그것, 없으면 structure 글자로 rules 를 위에서부터 찾는다",
+  "rules": [
+    {"match": "샌드위치패널", "material": "panel"},
+    {"match": "가연성 외장재", "material": "dryvit"},
+    {"match": "드라이비트", "material": "dryvit"},
+    {"match": "철골철근", "material": "curtain"},
+    {"match": "벽돌", "material": "brick"},
+    {"match": "조적", "material": "brick"},
+    {"match": "철근콘크리트", "material": "concrete"}
+  ],
+  "default": "concrete",
+  "min_mark_px": {"value": 4.0, "note": "무늬 선 사이가 화면에서 이보다 좁으면(멀리서 보면) 그 무늬를 그리지 않는다"},
+  "roof_cap": {"value": "#e4e0d6", "note": "옥상 난간 위 두겁(흰 띠)"},
+  "materials": {
+    "brick": {"label": "붉은 벽돌", "wall": "#9a4532", "band": "#cfc8bb", "roof": "#4d8a5b",
+      "pattern": "brick", "line": "#5e2519", "line_alpha": 0.5, "course_m": 0.3, "unit_cells": 1.0,
+      "note": "줄눈 = 가로 줄 course_m 마다 + 줄마다 반 장 엇갈린 세로 줄 (실제 벽돌 6.5cm 줄은 화면에서 너무 촘촘해 몇 켜를 한 줄로)"},
+    "concrete": {"label": "도장 콘크리트", "wall": "#b9b5ab", "band": "#dedbd3", "roof": "#4d8a5b",
+      "pattern": "panels", "line": "#8a867c", "line_alpha": 0.4, "joint_cells": 6.0,
+      "note": "세로 줄눈(조인트) joint_cells 칸마다"},
+    "dryvit": {"label": "드라이비트 (가연성 외단열)", "wall": "#d9cdb1", "band": "#efe7d6", "roof": "#4d8a5b",
+      "pattern": "grooves", "line": "#a3967a", "line_alpha": 0.45, "groove_m": 0.7,
+      "note": "크림색 미장 마감 + 가로 홈 groove_m 마다 (스티로폼 외단열 위 얇은 마감)"},
+    "panel": {"label": "샌드위치패널", "wall": "#c8cdd2", "band": "#c8cdd2", "roof": "#b4bbc2",
+      "pattern": "ribs", "roof_pattern": "ribs", "line": "#7f878f", "line_alpha": 0.6, "rib_cells": 0.5,
+      "note": "세로 골(어두운 줄 + 밝은 줄) rib_cells 칸마다. 지붕도 골진 패널"},
+    "curtain": {"label": "유리 커튼월", "wall": "#4b7a87", "band": "#36575f", "roof": "#7b878c",
+      "pattern": "mullions", "line": "#22343a", "line_alpha": 0.8, "mullion_cells": 3.0,
+      "note": "청록 유리 + 세로 멀리언 mullion_cells 칸마다, 가로는 층마다와 층 가운데"}
+  }
+}

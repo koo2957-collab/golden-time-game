@@ -200,11 +200,9 @@ func _process(delta: float) -> void:
 	_mode_label.text = "[%s]" % mode_text if mode_text != "" else ""
 	_refresh_phase_bar()
 	if notice_feed:
-		# 알림은 오른쪽 상황판이 가리지 않는 지도 영역 가운데에 (왼쪽 옆 패널이 열려 있으면 그 오른쪽 영역 가운데)
-		var left := command_ui.side_panel_right()
-		var cx := command_ui.map_center_x()
-		if left > 0.0:
-			cx = (left + command_ui.map_center_x() * 2.0) * 0.5
+		# 알림 열은 오른쪽 상황판이 가리지 않는 지도 영역 가운데에 (왼쪽 옆 패널이 열려 있으면 그 오른쪽 영역 가운데).
+		# 열 폭은 고정, 알림은 열의 왼쪽 끝에 맞춘다 (2026-11-30)
+		var cx := _notice_cx()
 		notice_feed.reset_size()
 		var below := 56.0 if _emergency_button and _emergency_button.visible else 4.0
 		if _urgent and _urgent.visible:
@@ -658,6 +656,15 @@ func urgent_text() -> String:
 	return _urgent_text.text if _urgent.visible else ""
 
 
+## 위쪽 알림 열의 가운데 x (알림 칩·긴급 무전 띠가 같은 열을 쓴다)
+func _notice_cx() -> float:
+	var left := command_ui.side_panel_right()
+	var cx := command_ui.map_center_x()
+	if left > 0.0:
+		cx = (left + command_ui.map_center_x() * 2.0) * 0.5
+	return cx
+
+
 func _refresh_subtitles() -> void:
 	radio_subtitles.refresh()
 	var bottom := console.position.y if console else size.y - 120.0
@@ -669,8 +676,11 @@ func _refresh_subtitles() -> void:
 		if _urgent_left <= 0.0:
 			_urgent.visible = false
 		_urgent.reset_size()
-		var cx := command_ui.map_center_x()
-		_urgent.position = Vector2(roundf(cx - _urgent.size.x * 0.5), top_reserved_px() + 4.0)
+		# 왼쪽 끝을 알림 열의 왼쪽 끝에 맞춘다 (2026-11-30 — 가운데 정렬이면 아래 알림과 들쭉날쭉)
+		# 띠가 열보다 넓으면 오른쪽으로 늘어나고, 지도 영역 오른쪽을 넘을 때만 왼쪽으로 당긴다
+		var cx := _notice_cx()
+		var x := minf(cx - notice_feed.column_w * 0.5, cx * 2.0 - _urgent.size.x - 8.0)
+		_urgent.position = Vector2(roundf(maxf(8.0, x)), top_reserved_px() + 4.0)
 
 
 var _emergency_button: Button

@@ -81,4 +81,5 @@ func _run() -> void:
 	for i in 30:
 		await process_frame
 	await _snap(out, "relay_hose")
+	print("알림 열: ", world.hud.notice_feed.position, " ", world.hud.notice_feed.size, " 긴급: ", world.hud._urgent.position, " ", world.hud._urgent.size, " 보임 ", world.hud._urgent.visible)
 	quit()

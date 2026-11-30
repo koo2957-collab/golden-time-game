@@ -4,6 +4,8 @@ extends VBoxContainer
 ## CoH·프로스트펑크의 아이콘 알림처럼 종류마다 아이콘·색 띠(위험 빨강·구조대상자 주황·차량 파랑·관계인 초록·단서 노랑·현장 회색).
 ## 그 자리를 알 수 있는 알림은 칩을 누르면 화면이 그 자리로 가고(jump), 뜰 때 지도의 그 자리에도 표시한다(placed — 관계인 진술은 말풍선).
 ## 종류·색·시간은 data/ui/notices.json. 칩은 마우스를 막지 않는 빈 자리에서만 클릭을 받는다
+## 모양 (2026-11-30 사용자 결정 — 가운데 정렬·상자 테두리라 들쭉날쭉하고 지저분했다): 위 가운데 고정 폭 열에 왼쪽 맞춤,
+## 상자·띠 없이 종류 색 아이콘 + 시각 + 외곽선·그림자 글자만 (스타크래프트 2 메시지·레인보우 식스 자막)
 
 ## 칩을 누름: 그 자리로 화면 이동 (World)
 signal jump(pos: Vector2, lv: int)
@@ -24,6 +26,10 @@ var fade_s := 1.0
 var max_n := 4
 var bubble_s := 6.0
 var ping_s := 2.4
+## 모양 (notices.json look)
+var column_w := 820.0
+var hover_bright := 1.3
+var outline_px := 5
 ## 칩에 띄우지 않고 사건 기록에만 남기는 일상 사건 (notices.json log_only, 2026-11-30)
 var log_only: Array = []
 var _cats: Dictionary = {}  # 종류 -> {label, color, icon, types, radio}
@@ -50,6 +56,12 @@ func _load() -> void:
 	bubble_s = float(_value(data, "statement_bubble_s", bubble_s))
 	ping_s = float(_value(data, "map_ping_s", ping_s))
 	log_only = (data.get("log_only", {}) as Dictionary).get("types", [])
+	var look: Dictionary = data.get("look", {})
+	column_w = float(_value(look, "column_w", column_w))
+	hover_bright = float(_value(look, "hover_bright", hover_bright))
+	outline_px = int(_value(look, "outline_px", outline_px))
+	# 고정 폭 열: 알림마다 폭이 달라도 왼쪽 끝이 한 줄에 선다
+	custom_minimum_size.x = column_w
 	var cats: Dictionary = data.get("categories", {})
 	for k: String in cats:
 		if k.begins_with("_"):
@@ -204,19 +216,14 @@ func _chip(text: String, cat: String, where: Dictionary, time_text: String) -> C
 	var c: Dictionary = _cats.get(cat, {"color": Color("94a3b8"), "icon": "info", "label": ""})
 	var col: Color = c.color
 	var panel := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(SidePanelStyle.BG, 0.9)
-	st.border_color = Color(col, 0.55)
-	st.set_border_width_all(1)
-	st.border_width_left = 5
-	st.border_color = col
-	st.set_corner_radius_all(6)
-	st.content_margin_left = 10
-	st.content_margin_right = 14
-	st.content_margin_top = 5
-	st.content_margin_bottom = 5
+	# 상자·띠 없음 (글자는 외곽선·그림자로 읽힌다)
+	var st := StyleBoxEmpty.new()
+	st.content_margin_left = 4
+	st.content_margin_right = 8
+	st.content_margin_top = 2
+	st.content_margin_bottom = 2
 	panel.add_theme_stylebox_override("panel", st)
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,6 +252,11 @@ func _chip(text: String, cat: String, where: Dictionary, time_text: String) -> C
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		panel.tooltip_text = "누르면 그 자리로"
+		# 마우스를 올리면 밝게 (투명도는 사라지는 시간이 맡으므로 색만)
+		panel.mouse_entered.connect(func() -> void:
+			panel.modulate = Color(hover_bright, hover_bright, hover_bright, panel.modulate.a))
+		panel.mouse_exited.connect(func() -> void:
+			panel.modulate = Color(1, 1, 1, panel.modulate.a))
 		var at: Vector2 = where.pos
 		var lv := int(where.lv)
 		panel.gui_input.connect(func(ev: InputEvent) -> void:
@@ -261,6 +273,12 @@ func _label(text: String, px: int, color: Color) -> Label:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", color)
+	# 상자·띠가 없으므로 밝은 불·건물 위에서도 읽히게 외곽선 + 그림자
+	l.add_theme_constant_override("outline_size", outline_px)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 2)
 	return l
 
 

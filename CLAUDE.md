@@ -41,8 +41,8 @@
 5. 결정은 docs/decisions.md 에 "날짜 · 항목 · 고른 방식 · 이유"로 남기고, 기획안과 달라진 점은 사용자가 기획안에 옮길 수 있게 마지막에 요약한다.
 
 ## 작업 방식
-1. 먼저 관련 코드를 찾아 현재 상태를 보고하고, 계획을 보여 준 뒤 승인을 받아 구현한다.
-2. 작업 단위마다 tests/ 에 headless 테스트를 추가하고 `godot --headless -s tests/run_all.gd` 로 통과시킨다.
+1. 먼저 관련 코드를 찾아 현재 상태를 보고하고, 계획을 보여 준 뒤 승인을 받아 구현한다. 비슷한 수정은 3~5개씩 묶어 한 번에 승인·확인받는다.
+2. 작업 단위마다 tests/ 에 headless 테스트를 추가하고 관련 테스트로 통과시킨다 (방법은 아래 "빠르게 일하기").
 3. 통과하면 git 커밋한다. 커밋 메시지는 "P번호: 내용".
 4. 끝나면 docs/progress.md 에 프롬프트 번호, 바뀐 파일, 남은 문제를 적는다.
 
@@ -61,6 +61,10 @@ autoload/ scripts/sim/ scripts/units/ scripts/cards/ scripts/ui/ scenes/ data/ m
 
 ## 이 저장소의 실제 경로·테스트 (2026-11-10 덧붙임 — 위 규칙의 경로와 다름)
 - 위 폴더 구조·`scripts/sim/`·`tests/run_all.gd`는 기획안 기준 이름이다. 이 저장소는 `scripts/simulation/`(시뮬레이션), `scripts/command/`(지휘·카드·무전), `scripts/evaluation/`, `scripts/autoload/`(EventBus·GameManager), 수치는 `data/` 아래 영역별 JSON을 쓴다. 옮기지 않는다 (docs/decisions.md).
-- 테스트: `godot --headless --path . -s res://tests/run_tests.gd` (전체 30분). **전체 테스트는 뒤에서: `powershell -ExecutionPolicy Bypass -File tools/test_bg.ps1`** — 지금 커밋 사본(저장소 옆 _test_worktree)에서 4묶음 동시, 결과 ../_test_logs/summary.txt. 작업은 하나씩: 관련 테스트만 → 사용자 확인 → 다음 (2026-11-11 사용자 결정), 파일 하나만은 `-- test_fire.gd`, 화면 점검은 `godot --path . -s res://tests/ui_smoke.gd`. 작업 중에는 관련 테스트만, 전체는 커밋 뒤 test_bg로.
+- 테스트: `godot --headless --path . -s res://tests/run_tests.gd` (한 줄로 70분 분량). 파일 하나만은 `-- test_fire.gd`, 화면 점검은 `godot --path . -s res://tests/ui_smoke.gd`.
+- **빠르게 일하기 (2026-11-30 사용자 결정 — 고칠 것이 많아 작업 속도 우선):**
+  1. **묶어서 승인**: 비슷한 수정 3~5개를 한 계획으로 한 번에 승인받고, 끝까지 고친 뒤 한 번에 사용자 확인을 받는다. 수정마다 멈추지 않는다.
+  2. **작업 중에는 빠른 테스트**: `powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Only cards,phases` — 지금 폴더 그대로, 지난 전체 테스트에서 60초 이상 걸린 느린 파일은 자동으로 뺀다. 그 계산(화재·방수·구조 등)을 직접 고쳤을 때만 `-WithSlow`. `-Only` 없이 돌리면 느린 파일 뺀 전체.
+  3. **전체 테스트는 하루 1번**: 그날 작업 끝·푸시 전에 `powershell -ExecutionPolicy Bypass -File tools/test_bg.ps1` 을 뒤에서 (커밋 사본 _test_worktree, 4묶음 동시 약 18분, 결과 ../_test_logs/summary.txt). 커밋마다 돌리지 않고 기다리지 않는다.
 - Godot: `C:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe` (PC마다 다름). 새로 클론하면 `--import` 먼저.
 - 점검 보고서 docs/audit.md, 교재 대조 docs/fire_textbook_check.md, 단계별 안내 docs/test_guides/.

@@ -12,7 +12,9 @@
 
 | 할 일 | 명령 |
 |---|---|
-| 단위 테스트 전체 (약 26분) | `GODOT --headless --path . -s res://tests/run_tests.gd` |
+| **빠른 테스트 (작업 중, 2026-11-30~)** — 느린 파일 자동 제외, 4묶음 동시 | `powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Only cards,phases` (`-Only` 없으면 느린 파일 뺀 전체 · 느린 파일도 넣으려면 `-WithSlow`) |
+| **전체 테스트 (하루 1번, 푸시 전)** — 커밋 사본에서 뒤에서, 약 18분 | `powershell -ExecutionPolicy Bypass -File tools/test_bg.ps1` |
+| 단위 테스트 전체를 한 줄로 (약 70분 — 쓰지 않음) | `GODOT --headless --path . -s res://tests/run_tests.gd` |
 | 관련 테스트만 (여러 개는 쉼표) | `GODOT --headless --path . -s res://tests/run_tests.gd -- test_cards,test_missions` |
 | 한 파일만 정확히 | `GODOT --headless --path . -s res://tests/run_tests.gd -- test_building.gd` |
 | 조작 점검 (창이 잠깐 열림, 약 3분) | `GODOT --path . -s res://tests/ui_smoke.gd` |
@@ -27,9 +29,12 @@
 
 | 언제 | 무엇을 |
 |---|---|
-| 기능 하나를 만들거나 고칠 때마다 | 아래 대응표에서 **고친 곳의 테스트 + 그 기능의 새 테스트** |
+| 기능 하나를 만들거나 고칠 때마다 | 아래 대응표에서 **고친 곳의 테스트 + 그 기능의 새 테스트**를 `test_quick.ps1 -Only …`로 (느린 파일은 자동으로 빠짐) |
+| 화재·방수·구조 계산 자체를 고쳤을 때 | 위에 `-WithSlow`를 붙여 느린 파일도 |
 | 시뮬레이션 핵심(아래 "핵심" 줄)을 고쳤을 때 | 위에 더해 **핵심 묶음** |
-| 큰 단계(R 번호)가 끝날 때, GitHub에 올리기 전 | **전체 테스트 1회** (백그라운드로) |
+| 그날 작업 끝, GitHub에 올리기 전 | **전체 테스트 1회** (`test_bg.ps1`, 백그라운드로 — 기다리지 않음) |
+
+느린 파일 기준: 지난 전체 테스트(`../_test_logs/times.json`)에서 60초 이상 걸린 파일. 전체 테스트를 돌릴 때마다 시간이 새로 적히므로 목록은 저절로 바뀐다 (`-SlowSec 90`처럼 기준을 바꿀 수 있다).
 
 핵심 묶음 (약 40초): `test_replay.gd,test_units.gd,test_evaluation.gd,test_scoring.gd,test_building.gd,test_sim_clock.gd`
 (다시 하기 결정론·대원 이동·평가가 깨지지 않았는지 본다. 화재 수치는 느려서 전체 테스트 때 본다 — 화재 계산 자체를 고쳤을 때만 `test_fire.gd`를 더한다)

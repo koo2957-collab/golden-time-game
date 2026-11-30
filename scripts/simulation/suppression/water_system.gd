@@ -97,6 +97,14 @@ var _charge_cells_per_s := 0.0
 var _radius := {}
 var _fuel_eff := {}
 var _gas_eff := {}
+## 화점진압 진입 거리 (칸, Pattern -> 칸 — 없는 주수 형태는 물만 닿으면 된다) · 직사 거리 효과 (2026-11-30 사용자: 문 앞에서 바로 쏴 꺼졌다)
+var _attack := {}
+var _straight_full := 12.0
+var _straight_far_eff := 1.0
+## 화점을 못 볼 때 가연물에 닿는 물 비율 (SOP 202-1.5, 206-2.2)
+var _blind_fuel := 1.0
+## (level, x, y) -> 그 칸을 대원이 직접 보거나 열화상으로 보는가. SimWorld 가 Perception 으로 잇는다 (없으면 다 보인다)
+var can_see := Callable()
 
 
 func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfinder, p_fire: FireSim, config: FireConfig, p_events: SimEventLog) -> void:
@@ -163,6 +171,13 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 		_gas_eff[pair[0]] = config.value(pair[1] + "_gas_eff")
 		_flow[pair[0]] = config.value(pair[1] + "_flow_factor")
 	_cover_cells = config.value("cover_protect_m") / _cell_m
+	# 화점 접근 (2026-11-30): 직사·분무는 화점 가까이 진입, 직사는 멀수록 효과가 준다, 화점을 못 보면 가스층만 식힌다
+	var opt := func(key: String, fallback: float) -> float: return config.value(key) if config.params.has(key) else fallback
+	_attack[HoseLine.Pattern.STRAIGHT] = opt.call("straight_attack_m", 1000.0) / _cell_m
+	_attack[HoseLine.Pattern.FOG] = opt.call("fog_attack_m", 1000.0) / _cell_m
+	_straight_full = opt.call("straight_full_m", 1000.0) / _cell_m
+	_straight_far_eff = opt.call("straight_far_eff", 1.0)
+	_blind_fuel = opt.call("blind_fuel_ratio", 1.0)
 	# 물머리 속도 (칸/초) = 송수량 ÷ 호스 1m의 부피 (D3). 40mm면 1m에 약 1.26L, 1본 15m에 약 19L
 	var liters_per_m := PI * pow(config.value("hose_diameter_mm") / 2000.0, 2.0) * 1000.0
 	_charge_cells_per_s = config.value("hose_charge_lpm") / 60.0 / liters_per_m / _cell_m
@@ -766,10 +781,14 @@ func _approach(h: HoseLine, c: Crew, tick: int) -> bool:
 		units.order_move([c.id] as Array[int], Vector3i(out.x, out.y, c.leader.level), pathfinder)
 		h.approaching = true
 		return true
-	if _can_spray_to(c.leader.pos, c.leader.level, goal, h.target.z, h.pattern):
+	# 물이 닿아도 화점진압 진입 거리 밖이면 더 들어간다 (2026-11-30 — 문을 열자마자 그 자리에서 쏘지 않게)
+	var here_ok := _can_spray_to(c.leader.pos, c.leader.level, goal, h.target.z, h.pattern)
+	if here_ok and c.leader.pos.distance_to(goal) <= attack_cells(h.pattern):
 		return true
 	var spot := _approach_cell(c, goal, h.target.z, h.pattern)
 	if spot == Pathfinder.NO_CELL:
+		if here_ok:
+			return true  # 더 다가갈 곳은 없지만 지금 자리에서 닿는다 (열기가 식으면 _advance 가 다시 전진)
 		events.add(tick, "spray_unreachable", {"crew": _crew_name(c)})
 		return false
 	units.order_move([c.id] as Array[int], Vector3i(spot.x, spot.y, h.target.z), pathfinder)
@@ -935,11 +954,14 @@ func _can_spray_to(pos: Vector2, level: int, target: Vector2, target_level: int,
 	return not _trace(level, pos, target, _range[pattern], _nozzle_h).blocked
 
 
-## target에 물줄기가 닿고 열기가 견딜 만한 위치 중 조장에게서 가장 가까운 셀. 없으면 NO_CELL.
+## target에 물줄기가 닿고 열기가 견딜 만한 위치. 화점진압 진입 거리(attack_cells) 안의 자리 가운데 조장에게서 가장 가까운 셀,
+## 그런 자리가 열기·길 때문에 없으면 물이 닿는 자리 가운데 target 에 가장 가까운 셀 (갈 수 있는 데까지 밀고 들어간다 — 2026-11-30). 없으면 NO_CELL.
 func _approach_cell(c: Crew, target: Vector2, level: int, pattern: HoseLine.Pattern) -> Vector2i:
 	var r := ceili(_range[pattern] * APPROACH_RANGE_RATIO)
 	var center := Vector2i(target.floor())
-	var candidates: Array[Vector2i] = []
+	var near: Array[Vector2i] = []
+	var far: Array[Vector2i] = []
+	var attack := attack_cells(pattern)
 	for y in range(center.y - r, center.y + r + 1):
 		for x in range(center.x - r, center.x + r + 1):
 			var p := Vector2(x + 0.5, y + 0.5)
@@ -947,14 +969,49 @@ func _approach_cell(c: Crew, target: Vector2, level: int, pattern: HoseLine.Patt
 				continue
 			if safe_cell.is_valid() and not safe_cell.call(level, Vector2i(x, y)):
 				continue
-			candidates.append(Vector2i(x, y))
+			if p.distance_to(target) <= attack:
+				near.append(Vector2i(x, y))
+			else:
+				far.append(Vector2i(x, y))
 	var from := c.leader.pos
-	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+	near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return from.distance_squared_to(Vector2(a) + Vector2(0.5, 0.5)) < from.distance_squared_to(Vector2(b) + Vector2(0.5, 0.5)))
-	for cell in candidates:
-		if not pathfinder.find_path(c.leader.cell3(), Vector3i(cell.x, cell.y, level)).is_empty():
+	far.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return target.distance_squared_to(Vector2(a) + Vector2(0.5, 0.5)) < target.distance_squared_to(Vector2(b) + Vector2(0.5, 0.5)))
+	var start := c.leader.cell3()
+	for cell in near:
+		if not pathfinder.find_path(start, Vector3i(cell.x, cell.y, level)).is_empty():
 			return cell
+	# 진입 거리 안은 못 간다: 지금 자리보다 화점에 가까운 곳만 (가까운 것부터 몇 곳만 길을 본다 — 성능)
+	var here := from.distance_to(target)
+	var tries := 0
+	for cell in far:
+		if (Vector2(cell) + Vector2(0.5, 0.5)).distance_to(target) >= here - 0.25:
+			break
+		if not pathfinder.find_path(start, Vector3i(cell.x, cell.y, level)).is_empty():
+			return cell
+		tries += 1
+		if tries >= 12:
+			break
 	return Pathfinder.NO_CELL
+
+
+## 화점진압 진입 거리 (칸): 그 주수 형태로 화점에서 이만큼 안까지 들어가 쏜다. 정해지지 않은 형태(엄호 등)는 물만 닿으면 된다
+func attack_cells(pattern: HoseLine.Pattern) -> float:
+	return float(_attack.get(pattern, INF))
+
+
+## 직사 거리 효과 (0~1): straight_full_m 까지 1, 사거리 끝에서 straight_far_eff
+func range_eff(pattern: HoseLine.Pattern, d_cells: float) -> float:
+	if pattern != HoseLine.Pattern.STRAIGHT or d_cells <= _straight_full:
+		return 1.0
+	var span := maxf(0.01, float(_range[HoseLine.Pattern.STRAIGHT]) - _straight_full)
+	return lerpf(1.0, _straight_far_eff, clampf((d_cells - _straight_full) / span, 0.0, 1.0))
+
+
+## 그 칸(의 불꽃)을 대원이 직접 보거나 열화상으로 보는가 (SOP 202-1.5) — 시야 계산이 없으면 늘 보인다
+func sees(level: int, x: int, y: int) -> bool:
+	return not can_see.is_valid() or bool(can_see.call(level, x, y))
 
 
 ## 지금 위치에서 보이는 화점이 없는데 목표 방에 불이 남아 있으면,
@@ -1401,9 +1458,11 @@ func _apply_sprays(dt: float, tick: int) -> void:
 		if leader.level != h.target.z:
 			h.blocked = true
 			continue
-		if _sweep(h, leader, dt):
+		var seen_flame := _sweep(h, leader, dt)
+		if seen_flame:
 			h.flame_tick = tick
-		else:
+		# 화점이 안 보이거나(연기) 보여도 진입 거리 밖이면 더 다가간다 (2026-11-30 — 화점 부근으로 밀고 들어간다)
+		if not seen_flame or leader.pos.distance_to(h.aim) > attack_cells(h.pattern) + 0.5:
 			_advance(h, units.get_crew(h.crew_id), tick)
 			# 더 다가가려고 걷기 시작했으면 이번 틱에는 쏘지 않는다
 			if h.approaching:
@@ -1438,6 +1497,9 @@ func _apply_sprays(dt: float, tick: int) -> void:
 		# 타는 셀에 물이 먼저 가도록 열방출률로 가중.
 		# 퍼지는 물은 벽·닫힌 문·안 깨진 창을 넘지 않는다 (2026-11-24 — 전에는 맞은 곳 둘레의 칸을 가림 없이 적셔
 		# 분무·엄호 주수가 벽 뒤를 적셨고, 벽·문·창 칸을 겨누면 그 뒤 불에 물이 닿았다)
+		# 가연물 냉각 효율: 화점을 못 보고 쏘면(연기 속 천장·벽 주수) 가연물에 닿는 물이 적다 (SOP 202-1.5, 206-2.2),
+		# 직사는 멀수록 흩어진다 (2026-11-30)
+		var fuel_eff: float = _fuel_eff[h.pattern] * range_eff(h.pattern, leader.pos.distance_to(h.impact)) * (1.0 if seen_flame else _blind_fuel)
 		var cells := _reachable_cells(leader.level, trace.origin, impact_cell, grid.cells_in_radius(leader.level, h.impact, _radius[h.pattern]))
 		var weights := PackedFloat32Array()
 		var total_w := 0.0
@@ -1450,7 +1512,7 @@ func _apply_sprays(dt: float, tick: int) -> void:
 			var i := cells[k]
 			var share := liters * weights[k] / total_w
 			var was_burning := grid.state[i] == FuelGrid.State.BURNING
-			grid.apply_water(i, share, _fuel_eff[h.pattern], fire.comps)
+			grid.apply_water(i, share, fuel_eff, fire.comps)
 			if was_burning:
 				wasted -= share
 				h.flame_tick = tick
@@ -1476,6 +1538,9 @@ func _sweep(h: HoseLine, leader: Firefighter, dt: float) -> bool:
 			var p := Vector2(c.x + 0.5, c.y + 0.5)
 			if leader.pos.distance_to(p) > _range[h.pattern]:
 				continue
+			# 연기 속에서 보이지 않는 불꽃은 겨누지 못한다 (SOP 202-1.5 — 열화상카메라 또는 가까이 가서 찾는다, 2026-11-30)
+			if not sees(c.z, c.x, c.y):
+				continue
 			var d := h.aim.distance_squared_to(p)
 			if d < best_d and not _trace(leader.level, leader.pos, p, _range[h.pattern], nozzle_height(leader)).blocked:
 				best_d = d
@@ -1493,7 +1558,7 @@ func _sweep(h: HoseLine, leader: Firefighter, dt: float) -> bool:
 				continue
 			var p := Vector2(c.x + 0.5, c.y + 0.5)
 			var d := leader.pos.distance_to(p)
-			if d > _range[h.pattern] or d >= reach or d >= best_d:
+			if d > _range[h.pattern] or d >= reach or d >= best_d or not sees(c.z, c.x, c.y):
 				continue
 			if not _trace(leader.level, leader.pos, p, _range[h.pattern], nozzle_height(leader)).blocked:
 				best_d = d

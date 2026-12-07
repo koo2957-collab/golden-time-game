@@ -39,6 +39,11 @@ var thermal_now: PackedByteArray
 var seen_tick: PackedInt32Array
 var seen_burning: PackedByteArray
 var seen_burnt: PackedByteArray
+## 똑똑히 보이는 칸 (2026-12-07 사용자: 문을 열고 들어가 시야 안에 든 곳만 화염이 보여야 한다):
+## 맑은 시선(흐림 1 이하)이 유리창을 지나지 않고 닿았거나 손이 닿는 칸. 아니면서 보이는 칸(유리 너머·짙은 연기 속 불빛)은
+## 화면에서 불꽃 모양 없이 빛만 그린다 · 마지막으로 본 때 똑똑히 봤는가
+var clear_now: PackedByteArray
+var seen_clear: PackedByteArray
 ## 구획별
 var room_visible_now: PackedByteArray
 ## 이번 갱신에 그 구획 안을 '유리 너머가 아니라' 직접 본 사람: 조 id, 지휘관이면 COMMANDER_SEER, 아무도 없으면 -1 (2026-11-25).
@@ -46,6 +51,8 @@ var room_visible_now: PackedByteArray
 var room_clear_by: PackedInt32Array
 const COMMANDER_SEER := -2
 var room_seen: PackedByteArray
+## 그 구획 안을 한 번이라도 똑똑히 봤는가 (유리 너머로만 본 방은 0 — 화면이 같은 연기 덮개로 가린다)
+var room_clear_seen: PackedByteArray
 var room_seen_depth: PackedFloat32Array
 var room_seen_visibility: PackedFloat32Array
 ## 마지막으로 봤을 때 연기 선두가 간 거리 (m, 다 덮였으면 큰 값)
@@ -88,6 +95,9 @@ var _window_clear: Dictionary = {}
 var _vis_list := PackedInt32Array()
 var _thermal_list := PackedInt32Array()
 var _crew_list := PackedInt32Array()
+var _clear_list := PackedInt32Array()
+## 창으로 똑똑히 본 칸 (창 관찰을 건너뛰는 갱신 때 다시 쓴다)
+var _window_clear_cells := PackedInt32Array()
 ## 현장지휘관 (밖에서 창을 들여다보는 사람). SimWorld가 넣는다
 var commander: Firefighter
 
@@ -119,6 +129,8 @@ func _init(p_fire: FireSim, p_units: UnitSystem, stats: ParamTable) -> void:
 	seen_tick.fill(-1)
 	seen_burning.resize(total)
 	seen_burnt.resize(total)
+	clear_now.resize(total)
+	seen_clear.resize(total)
 	_type.resize(total)
 	_room.resize(total)
 	_opening.resize(total)
@@ -144,6 +156,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, stats: ParamTable) -> void:
 	room_clear_by.resize(n)
 	room_clear_by.fill(-1)
 	room_seen.resize(n)
+	room_clear_seen.resize(n)
 	room_seen_depth.resize(n)
 	room_seen_visibility.resize(n)
 	room_seen_reach.resize(n)
@@ -156,6 +169,18 @@ func is_visible(level: int, x: int, y: int) -> bool:
 	if not enabled or building.cell(level, x, y) in BuildingData.OUTDOOR:
 		return true
 	return visible_now[fire.grid.index(level, x, y)] == 1
+
+
+## 똑똑히 보이는 칸인지 (유리 너머·짙은 연기 속 불빛이 아니라). 정보 안개가 꺼져 있거나 건물 밖이면 true
+func is_clear(level: int, x: int, y: int) -> bool:
+	if not enabled or building.cell(level, x, y) in BuildingData.OUTDOOR:
+		return true
+	return clear_now[fire.grid.index(level, x, y)] == 1
+
+
+## 그 구획을 똑똑히 본 적이 있는가 (정보 안개가 꺼져 있으면 true)
+func room_known(c: Compartment) -> bool:
+	return not enabled or room_clear_seen[c.index] == 1
 
 
 func is_seen(level: int, x: int, y: int) -> bool:
@@ -200,6 +225,9 @@ func update(tick: int) -> void:
 	for i in _thermal_list:
 		thermal_now[i] = 0
 	_thermal_list.clear()
+	for i in _clear_list:
+		clear_now[i] = 0
+	_clear_list.clear()
 	room_visible_now.fill(0)
 	room_clear_by.fill(-1)
 	_update_room_visibility()
@@ -219,10 +247,13 @@ func update(tick: int) -> void:
 		if c.thermal_camera and not c.leader.incapacitated and _should_cast(c.leader):
 			_cast(c.leader.level, c.leader.pos, _eye_stand, RAYS, _tic_range, true, -1, false, true)
 	var crew_count := _vis_list.size()
+	var clear_count := _clear_list.size()
 	_window_count += 1
 	if _window_count % _window_every != 0:
 		for i in _window_cells:
 			_see(i)
+		for i in _window_clear_cells:
+			_see_sharp(i)
 		for r: int in _window_clear:
 			if room_clear_by[r] == -1:
 				room_clear_by[r] = int(_window_clear[r])
@@ -231,6 +262,7 @@ func update(tick: int) -> void:
 		_cast_windows()
 		# 창으로 보인 칸 (대원 눈으로 본 칸 다음에 붙은 것)을 다음 갱신 때까지 쓴다
 		_window_cells = _vis_list.slice(crew_count)
+		_window_clear_cells = _clear_list.slice(clear_count)
 	_fill_gaps()
 	_record(tick)
 
@@ -276,6 +308,14 @@ func _see(i: int) -> void:
 		_vis_list.append(i)
 
 
+## 똑똑히 본 칸 (보이는 칸이기도 하다)
+func _see_sharp(i: int) -> void:
+	_see(i)
+	if clear_now[i] == 0:
+		clear_now[i] = 1
+		_clear_list.append(i)
+
+
 ## 시선 사이로 빠진 칸 메우기: 실내에서 안 보이는 칸인데 주변 8칸 중 FILL_MIN_NEIGHBORS 칸 이상 보이면 보이는 것으로 한다
 ## 보인 칸의 이웃만 살핀다 (성능, P14)
 func _fill_gaps() -> void:
@@ -298,7 +338,8 @@ func _fill_gaps() -> void:
 				checked[i] = true
 				# 벽·창 이웃은 보이는 것으로 센다 (벽에 붙은 칸도 메워지도록)
 				var n := 0
-				var seen_any := false
+				var seen_n := 0
+				var sharp_n := 0
 				for dy in range(-1, 2):
 					for dx in range(-1, 2):
 						if dx == 0 and dy == 0:
@@ -306,13 +347,19 @@ func _fill_gaps() -> void:
 						var j := i + dy * w + dx
 						if visible_now[j] == 1:
 							n += 1
-							seen_any = true
+							seen_n += 1
+							sharp_n += clear_now[j]
 						elif _type[j] == BuildingData.Cell.WALL or _type[j] == BuildingData.Cell.WINDOW:
 							n += 1
-				if seen_any and n >= FILL_MIN_NEIGHBORS:
+				if seen_n > 0 and n >= FILL_MIN_NEIGHBORS:
 					fill.append(i)
-	for i in fill:
-		_see(i)
+					# 이웃 절반 이상을 똑똑히 봤으면 이 칸도 똑똑히
+					fill.append(1 if sharp_n * 2 >= seen_n else 0)
+	for k in range(0, fill.size(), 2):
+		if fill[k + 1] == 1:
+			_see_sharp(fill[k])
+		else:
+			_see(fill[k])
 
 
 ## 바깥 대원은 건물 근처에 있을 때만 계산한다 (바깥은 늘 보이고, 창 안쪽은 창 관찰로 처리)
@@ -339,10 +386,13 @@ func _record(tick: int) -> void:
 		var st := grid.state[i]
 		seen_burning[i] = 1 if st == FuelGrid.State.BURNING else 0
 		seen_burnt[i] = 1 if st == FuelGrid.State.BURNT else 0
+		seen_clear[i] = clear_now[i]
 		var r := _room[i]
 		if r >= 0:
 			room_visible_now[r] = 1
 	for c in fire.comps:
+		if room_clear_by[c.index] != -1:
+			room_clear_seen[c.index] = 1
 		if room_visible_now[c.index] == 1:
 			room_seen[c.index] = 1
 			room_seen_depth[c.index] = c.layer_depth
@@ -370,7 +420,7 @@ func _touch(level: int, pos: Vector2, who := -1) -> void:
 			if building.in_bounds(x, y):
 				var i := fire.grid.index(level, x, y)
 				if _type[i] != BuildingData.Cell.WALL:
-					_see(i)
+					_see_sharp(i)
 					_see_clear(i, who, true)
 
 
@@ -444,8 +494,10 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 					if eyes:
 						_see_clear(i, -1, true)
 			elif haze <= 1.0:
-				_see(i)
-				if not through:
+				if through:
+					_see(i)
+				else:
+					_see_sharp(i)
 					_see_clear(i, who, eyes, not eyes)
 			elif haze <= _glow:
 				if state[i] == FuelGrid.State.BURNING:

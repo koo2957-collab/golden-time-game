@@ -202,6 +202,10 @@ var _shell_fp := Rect2i()
 var _ext_windows: Dictionary = {}
 ## 이번 프레임에 불이 보인(또는 마지막으로 본) 방 index
 var _fire_rooms: Dictionary = {}
+## 그 가운데 불을 똑똑히 보는(또는 똑똑히 본 적 있는) 방 — 방 가득한 화염 그림은 이 방만 (유리 너머는 창 불빛만, 2026-12-07)
+var _fire_rooms_clear: Dictionary = {}
+## 이번에 그릴 랜턴 빛 [점들, 색들] — 대원을 그릴 때 모아 연기 위에 그린다 (연기 속에서 빛이 보이게)
+var _lanterns: Array = []
 
 var _furniture_h: Dictionary = {}  # level -> PackedFloat32Array
 var _opening_of: Dictionary = {}  # Vector3i -> Opening
@@ -508,15 +512,19 @@ func shell_band(lv: int) -> Array:
 
 func _update_fire_rooms() -> void:
 	_fire_rooms.clear()
+	_fire_rooms_clear.clear()
 	var grid := sim.fire.grid
 	var p := sim.perception
 	for i in grid.burning:
 		var c3 := grid.cell_of(i)
-		if p.enabled and not p.is_visible(c3.z, c3.x, c3.y) and p.seen_burning[i] != 1:
+		var now := not p.enabled or p.is_visible(c3.z, c3.x, c3.y)
+		if not now and p.seen_burning[i] != 1:
 			continue
 		var comp := sim.fire.compartment_at(c3.z, c3.x, c3.y)
 		if comp:
 			_fire_rooms[comp.index] = true
+			if not p.enabled or (p.clear_now[i] == 1 if now else p.seen_clear[i] == 1):
+				_fire_rooms_clear[comp.index] = true
 
 
 ## 밖에서 본 창 색: 확인한 불 > 확인한 짙은 연기 > 실내등 > 깨진 창 > 유리 (모르는 창은 어둡게)
@@ -870,7 +878,8 @@ func _draw_facade_window(w: Dictionary, h0: float, fh: float) -> void:
 	_face_quad(w.face, a, b, g0, g1, _facade_glass(w.o))
 	# 불난 방(확인한 불)의 창 안쪽은 움직이는 불로 (2026-11-25 — 단색 주황 유리 대신): 창 밖 분출 화염이 이 불에서 이어져 나온다.
 	# 진하기는 방의 상태로 (성장기에는 옅게 비치고, 플래시오버 뒤에는 창 가득)
-	if not thermal and FxArt.fire_wall != null and _fire_rooms.has(w.o.room_a):
+	# 닫힌 유리창 너머는 붉은 빛(_facade_glass)만 — 불 모양은 열리거나 깨진 창으로만 (2026-12-07 사용자 결정)
+	if not thermal and FxArt.fire_wall != null and _fire_rooms.has(w.o.room_a) and (w.o.is_open or w.o.broken):
 		var fm: Dictionary = FxArt.meta.get("fire_wall", {})
 		var du := clampf((b - a) * sim.building.cell_size_m / maxf(1.0, float(fm.get("tile_m", 4.0))), 0.05, 0.9)
 		var u0 := fposmod(float(w.o.index) * 0.37, 1.0 - du)
@@ -1337,6 +1346,7 @@ func _draw() -> void:
 		_draw_shell()
 	elif not thermal and not skip_live:
 		_draw_smoke()
+	_draw_lanterns()
 	if not skip_live:
 		_draw_blasts()
 	if not _outside():
@@ -2400,6 +2410,8 @@ func _fire_layout() -> Array[Dictionary]:
 	var p := sim.perception
 	var remembered := FireDraw.num("remembered_intensity", 0.5)
 	var cells: Array = []
+	# 똑똑히 보이지 않는 불(유리창 너머·짙은 연기 속)은 불꽃 모양 없이 빛만 (2026-12-07 사용자 결정)
+	var glow_cells: Array = []
 	var start := grid.index(level, 0, 0)
 	for k in b.width * b.height:
 		var i := start + k
@@ -2410,20 +2422,31 @@ func _fire_layout() -> Array[Dictionary]:
 		var y := k / b.width
 		var kw := 0.0
 		var faded := false
+		var sharp := true
 		if p.is_visible(level, x, y):
 			if not burning:
 				continue
 			kw = grid.hrr[i]
+			sharp = p.is_clear(level, x, y)
 		elif p.is_seen(level, x, y) and p.seen_burning[i] == 1:
 			faded = true
 			kw = grid.peak_kw(i) * remembered
+			sharp = not p.enabled or p.seen_clear[i] == 1
 		else:
 			continue
 		var comp := sim.fire.compartment_at(level, x, y)
+		if not sharp:
+			# 기억 속의 빛은 그리지 않는다 — 지금 보이는 빛만
+			if not faded:
+				glow_cells.append({"x": x, "y": y, "kw": kw, "room": comp.index if comp else -1, "base": 0.0, "faded": false, "full": false})
+			continue
 		# 플래시오버 뒤 최성기까지는 방 전체가 탄다 (화염이 천장까지 찬다)
 		var full := comp != null and comp.flashed and (comp.stage == Compartment.Stage.FLASHOVER or comp.stage == Compartment.Stage.FULLY_DEVELOPED)
 		cells.append({"x": x, "y": y, "kw": kw, "room": comp.index if comp else -1, "base": _furniture_height(x, y), "faded": faded, "full": full and not faded})
 	_fire_bodies = FireDraw.bodies(cells, b.cell_size_m, CEILING_M)
+	for f in FireDraw.bodies(glow_cells, b.cell_size_m, CEILING_M):
+		f["glow_only"] = true
+		_fire_bodies.append(f)
 	_fire_at = {}
 	for f in _fire_bodies:
 		var at: Vector2 = f.pos
@@ -2449,6 +2472,10 @@ func _draw_fires_at(x: int, y: int) -> void:
 ## through > 0: 연기 상자 위에 다시 그리는 불 (연기 너머로 비치는 불 — 그 진하기로, 불꽃 그림만)
 func _draw_fire_body(f: Dictionary, through := 0.0) -> void:
 	if thermal:
+		return
+	if bool(f.get("glow_only", false)):
+		if through <= 0.0:
+			_draw_fire_glow_only(f)
 		return
 	var fade := FireDraw.num("remembered_fade", 0.4) if bool(f.faded) else 1.0
 	if through > 0.0:
@@ -2492,6 +2519,19 @@ func _draw_fire_body(f: Dictionary, through := 0.0) -> void:
 	var half := w_px * 0.35
 	_fill(_flame_shape(base, half, proj.to_screen(at, base_m + float(f.height_m))), Color(0.95, 0.3, 0.06, 0.9 * fade))
 	_fill(_flame_shape(base, half * 0.55, proj.to_screen(at, base_m + float(f.height_m) * 0.6)), Color(1.0, 0.8, 0.3, 0.95 * fade))
+
+
+## 똑똑히 보이지 않는 불 (2026-12-07 사용자: 문을 열고 들어가 시야 안에 든 곳만 화염이 보여야 한다):
+## 유리창 너머·짙은 연기 속의 불은 불꽃 모양 없이 바닥의 주황빛과 불빛 번짐만 (세기는 열방출률 — 클수록 넓고 밝다)
+func _draw_fire_glow_only(f: Dictionary) -> void:
+	var base := proj.to_screen(f.pos, 0.0)
+	var ground := (proj.to_screen(Vector2(1, -1), 0.0) - proj.to_screen(Vector2.ZERO, 0.0)).length() / (sqrt(2.0) * sim.building.cell_size_m)
+	var k := FireDraw.num("glow_only_strength", 0.75)
+	var rx := maxf(float(f.diameter_m) * 0.8, 0.4) * ground
+	ShadowDraw.soft_ellipse(self, base, rx, rx * GROUND_RATIO, Color(1.0, 0.42, 0.08, FireDraw.num("ember_alpha", 0.4) * k))
+	if depth == 0:
+		var glow_m := float(f.width_m) * FireDraw.num("glow_per_m", 1.7) + FireDraw.num("glow_base_m", 1.6)
+		_glow_spots.append([base, glow_m * ground, clampf(float(f.height_m) / CEILING_M, 0.3, 1.0) * k, int(f.seed) % 9973])
 
 
 ## 연기 너머로 비치는 불 (2026-11-25 — 성장기의 불이 천장 연기 판에 덮여 주황 얼룩으로만 보였다): 그 방의 불을 연기 상자 위에
@@ -2553,6 +2593,8 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	var squad := sim.units.squads[ff.squad_id]
 	var crew := sim.units.get_crew(ff.crew_id)
 	var feet := proj.to_screen(p, 0.0)
+	if not ff.incapacitated and not thermal and _indoor_at(ff):
+		_draw_lantern(ff, p)
 	_contact_shadow(feet, 10, 5, 0.3)
 	# 들려 가는 쓰러진 대원(2인 운반)은 그 높이에 그린다 — 그림자는 바닥에
 	var carried := _ff_carry_layout(ff, alpha)
@@ -2593,6 +2635,47 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	if ff == crew.leader and not crew.solo and not sim.ems.is_ems_crew(crew.id) and sim.squad_idle(crew.id):
 		draw_string(PlanStyle.font(), label + Vector2(-30, -32), "대기", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, IDLE_TAG)
 	_draw_air_bar(label + Vector2(0, 4), ff)
+
+
+## 랜턴 빛 (2026-12-07 사용자 결정): 건물 안 대원이 바라보는 쪽 바닥에 부채꼴 빛. 그 자리 연기가 옅으면 길고 넓게,
+## 짙으면 짧고 좁게 (길이 = 그 자리 연기 속 가시거리). 그림만 — 시야 계산은 Perception 그대로. 값은 data/art.json lantern
+func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
+	var cfg: Dictionary = SpriteArt.config().get("lantern", {})
+	if cfg.is_empty():
+		return
+	var cell := sim.building.cell_size_m
+	var lo := float(cfg.get("min_len_m", 0.8))
+	var hi := float(cfg.get("max_len_m", 6.0))
+	var len_m := hi
+	var comp := sim.fire.compartment_at(ff.level, floori(ff.pos.x), floori(ff.pos.y))
+	if comp != null and comp.smoke_reaches(ff.pos):
+		len_m = clampf(sim.fire.visibility_m(comp), lo, hi)
+	var k := (len_m - lo) / maxf(0.01, hi - lo)
+	var half := deg_to_rad(lerpf(float(cfg.get("min_angle_deg", 18.0)), float(cfg.get("max_angle_deg", 50.0)), k)) * 0.5
+	var ang := int(_facing.get(ff.id, 1)) * PI / 4.0
+	var rgb: Array = cfg.get("color", [1.0, 0.95, 0.75])
+	var a := lerpf(float(cfg.get("smoke_alpha", 0.32)), float(cfg.get("alpha", 0.22)), k)
+	var near := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), a)
+	var far := Color(near, 0.0)
+	var start := float(cfg.get("start_m", 0.25)) / cell
+	var r := len_m / cell
+	var n := maxi(3, int(cfg.get("segments", 9)))
+	var hm := float(cfg.get("height_m", 0.9)) * (CROUCH_SCALE if ff.crouched else 1.0)
+	var pts := PackedVector2Array([proj.to_screen(p + Vector2.from_angle(ang) * start, hm)])
+	var cols := PackedColorArray([near])
+	for j in n + 1:
+		var t := ang - half + 2.0 * half * j / n
+		pts.append(proj.to_screen(p + Vector2.from_angle(t) * r, hm * 0.5))
+		cols.append(far)
+	_lanterns.append([pts, cols])
+
+
+## 모은 랜턴 빛을 그린다 (연기 위 — 짙은 연기 속에서도 빛줄기가 보인다). 외부 화면은 외벽이 가리므로 그리지 않는다
+func _draw_lanterns() -> void:
+	if not _outside():
+		for l: Array in _lanterns:
+			draw_polygon(l[0], l[1])
+	_lanterns.clear()
 
 
 ## 구운 그림으로 대원 그리기 (P15). 그림이 없거나 열화상이면 false → 도형
@@ -4404,7 +4487,16 @@ func _draw_smoke() -> void:
 		var reach := c.smoke_reach_m if not c.smoke_covered() else INF
 		var vis := sim.fire.visibility_m(c)
 		var fade := 1.0
-		if not p.room_visible(c):
+		# 똑똑히 본 적 없는 방 (2026-12-07 사용자: 문을 열고 내부를 보지 않았다면 화염이 보이면 안 된다 — 연기만으로 가려지게):
+		# 실제 상태와 상관없이 같은 짙은 회색 연기 덮개 (불이 났는지 연기 모양으로 미리 알지 못하게). 유리창 너머 불빛은 위에서 따로
+		var cover := p.enabled and not p.room_known(c) and not p.room_visible(c)
+		if cover:
+			var cv: Dictionary = FireDraw.style().get("unknown_room_cover", {}).get("value", {})
+			layer_d = float(cv.get("depth_m", 1.8))
+			vis = float(cv.get("visibility_m", 1.5))
+			reach = INF
+			fade = float(cv.get("alpha", 0.9))
+		elif not p.room_visible(c):
 			if p.room_seen[c.index] == 0:
 				continue
 			layer_d = p.room_seen_depth[c.index]
@@ -4431,7 +4523,7 @@ func _draw_smoke() -> void:
 		var op := minf(sp0.smoke_max_opacity, 1.0 - exp(-sp0.smoke_opacity_k * (0.25 + 0.75 * density) * layer_d)) * fade
 		# 전실 화재의 방 (2026-11-25): 연기 상자를 옅게 한다 — 방을 채운 불기둥이 연기 판·커튼에 덮여 탁해지지 않게.
 		# 상부층이 식으면(쇠퇴) 제 진하기로 돌아온다
-		if c.flashed and _fire_rooms.has(c.index):
+		if c.flashed and _fire_rooms_clear.has(c.index):
 			var cut := 1.0 - FireDraw.num("full_smoke_cut", 0.75) * FireDraw.rollover_strength(c.t_upper, c.flashover_temp)
 			a *= cut
 			op *= cut
@@ -4446,7 +4538,7 @@ func _draw_smoke() -> void:
 			_draw_fires_through_smoke(c)
 			if c.rollover and p.rollover_visible(c):
 				_draw_rollover(c, h, fires, spread)
-			elif c.flashed and _fire_rooms.has(c.index):
+			elif c.flashed and _fire_rooms_clear.has(c.index):
 				_draw_room_fire(c, fires, spread, fade)
 			continue
 		# 덩어리 그림이 없을 때만 예전 판
@@ -4465,7 +4557,7 @@ func _draw_smoke() -> void:
 		_draw_fires_through_smoke(c)
 		if c.rollover and p.rollover_visible(c):
 			_draw_rollover(c, h, fires, spread)
-		elif c.flashed and _fire_rooms.has(c.index):
+		elif c.flashed and _fire_rooms_clear.has(c.index):
 			_draw_room_fire(c, fires, spread, fade)
 	if not _draw_smoke_spills():
 		_draw_smoke_plumes()
@@ -5098,6 +5190,11 @@ var _look_tick := -1
 func _smoke_look(c: Compartment) -> Dictionary:
 	if c == null:
 		return {}
+	# 똑똑히 본 적 없는 방의 연기 덮개는 실제 연기 색과 상관없이 같은 회색 (2026-12-07)
+	if sim.perception.enabled and not sim.perception.room_known(c) and not sim.perception.room_visible(c):
+		var cv: Dictionary = FireDraw.style().get("unknown_room_cover", {}).get("value", {})
+		var cc: Array = cv.get("color", [0.3, 0.3, 0.32])
+		return {"color": Color(float(cc[0]), float(cc[1]), float(cc[2])), "rate": float(cv.get("rate", 0.4))}
 	if sim.clock.tick != _look_tick:
 		_look_tick = sim.clock.tick
 		_look_cache.clear()
@@ -5417,7 +5514,7 @@ func _draw_victim(v: Victim) -> void:
 		elif not _draw_victim_sprite(v, at):
 			draw_colored_polygon(_ellipse(at + Vector2(0, -3), 13, 5), color)
 		draw_circle(at + Vector2(12, -5), 5.0, tag)
-		draw_string(PlanStyle.font(), at + Vector2(-70, -14), "%s · %s · %s" % [v.label(), sim.ems.shown_name(p), EmsSystem.STAGE_NAMES[p.stage]], HORIZONTAL_ALIGNMENT_CENTER, 140, 12, tag.lightened(0.3))
+		draw_string(PlanStyle.font(), at + Vector2(-70, -14), "%s · %s · %s" % [v.label(), sim.ems.shown_name(p), str(sim.ems.flow(v).step)], HORIZONTAL_ALIGNMENT_CENTER, 140, 12, tag.lightened(0.3))
 		return
 	var feet := proj.to_screen(v.pos, 0.05)
 	_contact_shadow(feet, 15, 6, 0.35)
@@ -5784,6 +5881,7 @@ func _draw_live_only() -> void:
 			_draw_vehicle(o, alpha)
 	if not thermal:
 		_draw_smoke()
+	_draw_lanterns()
 	_draw_sprays(alpha)
 	_draw_blasts()
 	if _glow:

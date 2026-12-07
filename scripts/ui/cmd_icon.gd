@@ -39,6 +39,11 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 			ci.draw_line(p.call(-0.42, -0.21), p.call(-0.25, -0.6), col, w, true)
 			ci.draw_line(p.call(0.42, -0.21), p.call(0.25, -0.6), col, w, true)
 			ci.draw_line(p.call(-0.1, 0.0), p.call(0.1, 0.0), col, w, true)
+		"put_down":
+			# 아래 화살표 + 바닥 (내려놓기)
+			ci.draw_line(p.call(0.0, -0.8), p.call(0.0, 0.35), col, w, true)
+			ci.draw_polyline(PackedVector2Array([p.call(-0.4, -0.02), p.call(0.0, 0.38), p.call(0.4, -0.02)]), col, w, true)
+			ci.draw_line(p.call(-0.8, 0.7), p.call(0.8, 0.7), col, w, true)
 		"exterior":
 			# 방패 (경계 — 번짐 막기)
 			ci.draw_polyline(PackedVector2Array([p.call(-0.7, -0.75), p.call(0.7, -0.75), p.call(0.7, 0.05), p.call(0.0, 0.85),

@@ -60,6 +60,8 @@ var zones: ZoneSystem
 var fed_death := 1.0
 ## 구급차 id -> 복귀 tick
 var returning: Dictionary = {}
+## 분류를 기다리는 환자 곁으로 간 구급대 {조 id: 요구조자 id} (2026-12-07 — 분류 카드에 답하면 바로 처치)
+var standby: Dictionary = {}
 
 var _treat_s: Dictionary
 var _critical_s: float
@@ -348,6 +350,62 @@ func shown_color(p: Patient) -> Color:
 	return TRIAGE_COLORS[p.tag] if p.tag >= 0 else Color("94a3b8")
 
 
+## 요구조자 구조·구급 흐름 (2026-12-07 사용자: 어떻게 구성되는지 알 수 없다) — 화면 표시용
+##   {"step": 지금 단계, "next": 다음에 할 일 한 줄, "index": 단계 번호 0~5 (-1 = 흐름 밖)}
+##   단계: 업혀 이동 → 내려놓음 → 분류 대기 → 처치 중 → 이송 대기 → 이송 (게임 설정값 — SOP 2025에 세부 절차 없음)
+const FLOW_STEPS: Array[String] = ["업혀 이동", "내려놓음", "분류 대기", "처치 중", "이송 대기", "이송"]
+
+
+func flow(v: Victim) -> Dictionary:
+	if not v.discovered:
+		return {"step": "", "next": "", "index": -1}
+	if v.state != Victim.State.RESCUED:
+		if not v.alive():
+			return {"step": "사망", "next": "", "index": -1}
+		var t: RescueSystem.CarryTask = null
+		for ct in rescue.carries:
+			if ct.kind == "victim" and ct.target_id == v.id:
+				t = ct
+		if t == null or not t.carrying:
+			return {"step": "구조 대기", "next": "구조대를 고르고 요구조자를 클릭 (구조)", "index": -1}
+		if t.lower_until >= 0:
+			return {"step": "내려놓는 중", "next": "%s에 눕히는 중" % t.lower_where, "index": 1}
+		var c := units.get_crew(t.crew_id)
+		var outside := c.leader.level == 1 and rescue.fire.building.cell(1, floori(c.leader.pos.x), floori(c.leader.pos.y)) in BuildingData.OUTDOOR
+		if not outside:
+			return {"step": FLOW_STEPS[0], "next": "밖으로 나오는 중 (%s)" % _crew_name(c), "index": 0}
+		if t.put_cell.x >= 0:
+			return {"step": FLOW_STEPS[0], "next": "지정한 곳으로 옮기는 중", "index": 0}
+		var dest := rescue.dropoff_target()
+		if not dest.is_empty():
+			return {"step": FLOW_STEPS[0], "next": "%s(으)로 옮기는 중" % dest.kind, "index": 0}
+		if t.ems_crew >= 0:
+			return {"step": FLOW_STEPS[0], "next": "구급대가 넘겨받으러 오는 중", "index": 0}
+		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 환자 집결지 지정", "index": 0}
+	var p := patient_of(v.id)
+	if p == null:
+		return {"step": FLOW_STEPS[1], "next": "", "index": 1}
+	var ems_here := units.crews.any(func(c: Crew) -> bool: return is_ems_crew(c.id) and not c.leader.aboard and not c.leader.incapacitated)
+	match p.stage:
+		Stage.WAITING:
+			if rescue.dropoff_enabled and p.asked and p.tag < 0:
+				return {"step": FLOW_STEPS[2], "next": "분류 카드(무전)에 답하세요 — 답하면 구급대가 처치", "index": 2}
+			if p.tag == Triage.DELAYED:
+				return {"step": "지연(흑색)", "next": "처치하지 않음", "index": 2}
+			if not ems_here:
+				return {"step": STAGE_NAMES[Stage.WAITING], "next": "구급대 도착 대기 — 오면 알아서 처치 (곁에 대원을 세우면 악화가 느림)", "index": 2}
+			return {"step": STAGE_NAMES[Stage.WAITING], "next": "구급대가 곧 처치 (급한 분류부터)", "index": 2}
+		Stage.TREATING:
+			return {"step": FLOW_STEPS[3], "next": "처치가 끝나면 이송 대기", "index": 3}
+		Stage.TREATED:
+			return {"step": FLOW_STEPS[4], "next": "구급대 고르고 이송 — 처치한 환자를 클릭", "index": 4}
+		Stage.CARRYING:
+			return {"step": FLOW_STEPS[5], "next": "구급차로 옮기는 중", "index": 5}
+		Stage.AWAY:
+			return {"step": FLOW_STEPS[5], "next": "%s(으)로 이송 중" % hospital, "index": 5}
+	return {"step": STAGE_NAMES[Stage.HANDED], "next": "", "index": 5}
+
+
 ## 곁에 대원(조장)이 멈춰 서 있는가 — 구조자 관찰
 func observed(v: Victim) -> bool:
 	for c in units.crews:
@@ -384,7 +442,10 @@ func _auto_treat(tick: int) -> void:
 	# 분류를 기다리는 환자가 있으면 비응급(걷는 환자)은 뒤로 — 더 급한 사람이 있을 수 있다 (START)
 	var tag_pending := patients.any(func(q: Patient) -> bool: return q.stage == Stage.WAITING and q.asked and q.tag < 0)
 	for c in units.crews:
-		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated or c.leader.is_moving():
+		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated:
+			continue
+		# 걷는 중이면 건너뛴다 — 분류를 기다리는 환자 곁으로 가던 조는 분류가 나오면 바로 처치로 바꾼다
+		if c.leader.is_moving() and not standby.has(c.id):
 			continue
 		if patient_of_crew(c.id) != null:
 			continue
@@ -407,7 +468,48 @@ func _auto_treat(tick: int) -> void:
 				best = p
 				best_d = d
 		if best:
+			standby.erase(c.id)
 			order_treat(c.id, best.victim_id, tick)
+		elif anywhere:
+			_idle_ems(c, tick)
+
+
+## 할 일이 없는 구급대 (2026-12-07 사용자: 구급대원이 오면 알아서 요구조자에게 와서 처치·이송해야 한다 — 게임 설정값):
+##   1) 갈 곳이 없어 업은 채 서 있는 구조 조가 있으면 그 조에게 가서 넘겨받는다 (RescueSystem._step_outdoor가 내려놓는다)
+##   2) 분류를 기다리는 환자가 있으면 곁에 가서 선다 (관찰 — 악화가 느려지고, 분류 카드에 답하면 바로 처치)
+func _idle_ems(c: Crew, tick: int) -> void:
+	var stranded := rescue.stranded_carries()
+	for t in stranded:
+		if t.ems_crew == c.id:
+			return
+	for t in stranded:
+		if t.ems_crew >= 0:
+			continue
+		var carrier := units.get_crew(t.crew_id)
+		t.ems_crew = c.id
+		standby.erase(c.id)
+		_go_near(c, carrier.leader.pos + Vector2(1.0, 0.0))
+		events.add(tick, "ems_takeover", {"crew": _crew_name(c), "from": _crew_name(carrier), "who": rescue.victims[t.target_id].label()})
+		return
+	var mine := int(standby.get(c.id, -1))
+	var target: Patient = patient_of(mine) if mine >= 0 else null
+	if target == null or target.stage != Stage.WAITING or not on_scene(target) or not (target.asked and target.tag < 0):
+		standby.erase(c.id)
+		target = null
+		var best_d := INF
+		for p in patients:
+			if p.stage != Stage.WAITING or not on_scene(p) or not (p.asked and p.tag < 0) or standby.values().has(p.victim_id):
+				continue
+			var d := c.leader.pos.distance_to(rescue.victims[p.victim_id].pos)
+			if d < best_d:
+				target = p
+				best_d = d
+		if target == null:
+			return
+		standby[c.id] = target.victim_id
+	var vpos := rescue.victims[target.victim_id].pos
+	if c.leader.pos.distance_to(vpos) > 2.0 and not c.leader.is_moving():
+		_go_near(c, vpos + Vector2(1.0, 0.0))
 
 
 func _start_carry(p: Patient, c: Crew, amb: Vehicle, tick: int) -> void:

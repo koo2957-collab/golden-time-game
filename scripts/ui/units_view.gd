@@ -122,7 +122,7 @@ func _draw_victims() -> void:
 		var tag: Color = sim.ems.shown_color(p)
 		draw_rect(Rect2(pc - Vector2(7, 7), Vector2(14, 14)), tag)
 		draw_rect(Rect2(pc - Vector2(7, 7), Vector2(14, 14)), Color.WHITE, false, 1.5)
-		draw_string(PlanStyle.font(), pc + Vector2(-80, -12), "%s · %s · %s" % [pv.label(), sim.ems.shown_name(p), EmsSystem.STAGE_NAMES[p.stage]], HORIZONTAL_ALIGNMENT_CENTER, 160, 12, tag.lightened(0.3))
+		draw_string(PlanStyle.font(), pc + Vector2(-80, -12), "%s · %s · %s" % [pv.label(), sim.ems.shown_name(p), str(sim.ems.flow(pv).step)], HORIZONTAL_ALIGNMENT_CENTER, 160, 12, tag.lightened(0.3))
 	for v in sim.rescue.victims:
 		if not v.discovered or v.level != level or v.state == Victim.State.RESCUED:
 			continue

@@ -11,6 +11,7 @@ extends RefCounted
 ##   door_open / door_close: 문 개방(잠긴 문은 파괴) / 폐쇄 (crew_ids, target = 문 셀). 창이면 깨서 배연
 ##   search:       인명검색 (crew_ids, target = 방 안 셀)
 ##   rescue / rescue_ff: 요구조자(other = 요구조자 id) / 쓰러진 대원(other = 대원 id) 구조 (crew_ids 중 첫 조)
+##   put_down:     업고 있는 요구조자를 건물 밖 그 칸에 내려놓기 (crew_ids 중 업고 있는 조, target = 1층 바깥 칸)
 ##   overhaul:     잔불정리 (crew_ids, target = 방 안 셀, SOP 202-6)
 ##   shuttle:      물탱크차 순환보수 지정·해제 (vehicle_id, SOP 200-3.1.1.3)
 ##   fdc:          송수구 연결 (vehicle_id = 펌프차, SOP 200-3.3.1)
@@ -109,6 +110,10 @@ func execute(sim: SimWorld) -> void:
 				sim.doors.cancel(id)
 				sim.tactical.cancel(id)
 				if sim.rescue.order_rescue(id, "victim" if action == "rescue" else "ff", other, tick):
+					break
+		"put_down":
+			for id in crew_ids:
+				if sim.rescue.order_put_down(id, target, tick):
 					break
 		"overhaul":
 			for id in crew_ids:

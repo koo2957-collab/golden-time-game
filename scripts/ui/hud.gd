@@ -27,7 +27,7 @@ const NOTICE_TYPES: Array[String] = [
 	"heat_blocked", "heat_retreat", "heat_stress_retreat", "heat_stress_high", "air_alarm", "scba_swapped",
 	"victim_found", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup",
 	"rescue_hose_crew", "exit_blocked", "search_done", "rollover_sign", "backdraft_sign", "backdraft",
-	"fgi_warning", "window_vented", "entry_wait", "entry_rejected", "entry_denied", "zone_set", "zone_rejected", "zone_warning", "triage_post_set", "victim_handover", "rescue_no_point", "triage_tagged", "withdraw", "auto_slow",
+	"fgi_warning", "window_vented", "entry_wait", "entry_rejected", "entry_denied", "zone_set", "zone_rejected", "zone_warning", "triage_post_set", "victim_handover", "rescue_no_point", "rescue_need_point", "put_down_rejected", "ems_takeover", "triage_tagged", "withdraw", "auto_slow",
 	"squad_dispatched", "staging_full", "order_en_route", "span_warning", "division_set", "division_cleared",
 	"face_seen", "site_info_found", "clue_found", "witness_arrived", "statement", "ask_too_far", "ask_cancelled",
 	"command_post", "report_updated", "overhaul_start",
@@ -236,6 +236,10 @@ func _refresh_victims() -> void:
 			where = v.dropoff if v.dropoff != "" else "바깥"
 			extra = " · 분류 %s" % sim.ems.tag_name(p)
 		lines.append("%s · %s · %s · 발견 %02d:%02d%s" % [v.label(), where, v.state_name(), floori(t / 60.0), t % 60, extra])
+		# 구조·구급 흐름: 지금 단계 ▸ 다음에 할 일 (2026-12-07)
+		var fl := sim.ems.flow(v)
+		if str(fl.step) != "" and int(fl.index) >= 0:
+			lines.append("   [%s] %s" % [fl.step, fl.next] if str(fl.next) != "" else "   [%s]" % fl.step)
 	_victim_label.text = "요구조자 현황
 " + "
 ".join(lines) if not lines.is_empty() else ""

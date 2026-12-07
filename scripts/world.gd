@@ -901,6 +901,8 @@ func _card_item_reason(item: Dictionary) -> String:
 				else "건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무·철수로 지시하세요"
 		"stop":
 			return "" if not selection.crews_spraying().is_empty() else "방수하고 있는 조가 없습니다"
+		"put_down":
+			return "" if not selection.crews_carrying().is_empty() else "요구조자를 업고 있는 조가 없습니다"
 		"elevator":
 			return "" if sim.elevator.available() else "쓸 수 있는 승강기가 없습니다"
 		"support":
@@ -925,6 +927,7 @@ const _MODE_CMD := {
 	SelectionController.Mode.TRANSPORT: "transport", SelectionController.Mode.WAYPOINT: "waypoint", SelectionController.Mode.MONITOR: "vehicle_monitor",
 	SelectionController.Mode.VEHICLE_CONNECT: "vehicle_connect", SelectionController.Mode.VEHICLE_MOVE: "vehicle_move",
 	SelectionController.Mode.TRIAGE_POST: "triage_post", SelectionController.Mode.BASKET: "vehicle_basket", SelectionController.Mode.OBSERVE: "observe",
+	SelectionController.Mode.PUT_DOWN: "put_down",
 }
 
 
@@ -941,7 +944,7 @@ func _card_item_state(item: Dictionary) -> int:
 		target = "target"
 	elif selection.mode == SelectionController.Mode.WAYPOINT and _waypoint_from_move:
 		target = "move"
-	if target != "" and (target == id or (id == "standby" and target in ["waypoint", "observe"])):
+	if target != "" and (target == id or (id == "standby" and target in ["waypoint", "observe", "put_down"])):
 		return CmdButton.STATE_TARGET
 	if not selection.selected.is_empty():
 		var want := "hold" if id == "standby" else id
@@ -1038,6 +1041,8 @@ func _on_command(id: String) -> void:
 			selection.begin_mode(SelectionController.Mode.TARGET)
 		"observe":
 			selection.begin_mode(SelectionController.Mode.OBSERVE)
+		"put_down":
+			selection.begin_mode(SelectionController.Mode.PUT_DOWN)
 		"support":
 			mission_ui.send_support(selection.selected[0])
 		"treat":

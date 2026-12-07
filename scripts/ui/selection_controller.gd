@@ -18,7 +18,7 @@ extends Node2D
 ## 좌표 변환은 projection(상황판/입체)을 따른다.
 
 ## 대상 지정 명령 (명령 카드를 누른 뒤 목표를 좌클릭). 인명검색·화재진압은 여기 없다 — 층 우클릭 지시 창 (2026-11-17)
-enum Mode { NONE, EXTERIOR, TREAT, TRANSPORT, WAYPOINT, MONITOR, PPV, VEHICLE_CONNECT, VEHICLE_MOVE, ZONE_SAFE, ZONE_CASUALTY, ZONE_LINE, TRIAGE_POST, OBSERVE, BASKET, POST, FORWARD, FLOOR_MISSION, TARGET }
+enum Mode { NONE, EXTERIOR, TREAT, TRANSPORT, WAYPOINT, MONITOR, PPV, VEHICLE_CONNECT, VEHICLE_MOVE, ZONE_SAFE, ZONE_CASUALTY, ZONE_LINE, TRIAGE_POST, OBSERVE, BASKET, POST, FORWARD, FLOOR_MISSION, TARGET, PUT_DOWN }
 
 ## 관계인을 클릭했을 때 (world가 진술 창을 연다)
 signal witness_clicked(index: int)
@@ -80,6 +80,7 @@ const MODE_HINTS := {
 	Mode.VEHICLE_CONNECT: "급수 연결: 소화전·송수구(펌프차) 또는 펌프차(물탱크차)를 클릭",
 	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
 	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
+	Mode.PUT_DOWN: "여기 내려놓기: 건물 밖 땅을 클릭 — 업은 조가 가서 요구조자를 내려놓는다 (Esc·우클릭 = 취소)",
 	Mode.TARGET: "대상 지시: 노랗게 표시된 문·창·펌프차·요구조자·진입구를 클릭 (Esc·우클릭 = 취소)",
 }
 ## 창가 구조대상자 아래 이 거리(칸) 안의 땅을 우클릭하면 인명구조매트
@@ -198,6 +199,16 @@ func crews_with_hose() -> Array[int]:
 	var out: Array[int] = []
 	for id in selected:
 		if sim.water.held_hose(id):
+			out.append(id)
+	return out
+
+
+## 고른 조 가운데 요구조자를 업고 있는 조 (여기 내려놓기)
+func crews_carrying() -> Array[int]:
+	var out: Array[int] = []
+	for id in selected:
+		var t := sim.rescue.carry_of(id)
+		if t != null and t.carrying and t.kind == "victim" and t.lower_until < 0:
 			out.append(id)
 	return out
 
@@ -1060,6 +1071,16 @@ func _complete_mode(world_pos: Vector2) -> void:
 				var near := sim.pathfinder.nearest_walkable(1, vp + Vector2i(1, 0))
 				if near != Pathfinder.NO_CELL:
 					sim.issue(MoveCommand.new([selected[0]] as Array[int], Vector3i(near.x, near.y, 1)))
+		Mode.PUT_DOWN:
+			var pc := Vector2i(projection.to_cell(world_pos).floor())
+			var carriers := crews_carrying()
+			if carriers.is_empty():
+				notice.emit("요구조자를 업고 있는 조가 없습니다")
+			elif level != 1 or sim.building.cell(1, pc.x, pc.y) not in BuildingData.OUTDOOR:
+				notice.emit("건물 밖 땅을 클릭하세요")
+				return
+			else:
+				sim.issue(EquipmentCommand.make("put_down", carriers, -1, -1, Vector3i(pc.x, pc.y, 1)))
 		Mode.TRIAGE_POST:
 			var tc := Vector2i(projection.to_cell(world_pos).floor())
 			var ems_ids: Array[int] = []

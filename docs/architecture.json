@@ -37,12 +37,12 @@
     },
     {
      "path": "scripts/world.gd",
-     "lines": 1390,
+     "lines": 1395,
      "class": "",
      "doc": "게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판: Map(도면) / Effects(화염·연기) / Units(대원) 선택·이동·카메라는 현재 화면의 좌표 변환(ViewProjection)을 따른"
     }
    ],
-   "lines": 1458,
+   "lines": 1463,
    "data": [
     "data/scenarios/dev_house_fire.json"
    ],
@@ -296,7 +296,7 @@
     },
     {
      "id": "M6",
-     "refs": 5
+     "refs": 4
     },
     {
      "id": "M10",
@@ -384,7 +384,7 @@
     },
     {
      "path": "scripts/ui/cmd_icon.gd",
-     "lines": 383,
+     "lines": 388,
      "class": "CmdIcon",
      "doc": "명령·상태 아이콘 — 선으로 직접 그린다 (그림 파일 없음, 사무실 PC에서도 가볍다). 2026-11-27. 좌표는 아이콘 상자 안 -1..1 로 쓰고 크기에 맞춰 늘린다. 모르는 종류는 빈 원. 명령: data/commands.json 의 id (search·attack·…·vehicle_basket·water_help·office·fetch) 상태: "
     },
@@ -432,7 +432,7 @@
     },
     {
      "path": "scripts/ui/hud.gd",
-     "lines": 1227,
+     "lines": 1231,
      "class": "Hud",
      "doc": "화면 정보: 게임 시계·배속·모드, 층 탭, 선택 정보, 명령 패널, 조작 안내, 열화상 범례, 개발용 화재 정보 패널. 지휘 화면(무전·상황보고·전략)은 command_ui.gd, 디브리핑은 debrief_ui.gd. 명령 카드 칸을 눌렀을 때 (Q W E R A S — 단축키와 같은 처리, P10-2) 배속 단추 (1·2·4배) / 정지 단추 — Wor"
     },
@@ -480,7 +480,7 @@
     },
     {
      "path": "scripts/ui/selection_controller.gd",
-     "lines": 1748,
+     "lines": 1769,
      "class": "SelectionController",
      "doc": "마우스 선택과 명령. 좌클릭 = 보기·고르기, 우클릭 = 지시 (2026-11-16 사용자 결정 — docs/decisions.md '조작'). - 좌클릭: 조·차량·지휘관 고르기 / Shift+좌클릭: 추가·해제 / 드래그: 범위 선택 / 더블클릭: 같은 출동대 전체. 빈 곳: 외부 보기의 외벽 층 → 그 층 내부 보기, 내부 화면의 바깥 땅 → 외부 보"
     },
@@ -527,7 +527,7 @@
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 12588,
+   "lines": 12618,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
@@ -842,7 +842,7 @@
     },
     {
      "path": "scripts/command/equipment_command.gd",
-     "lines": 160,
+     "lines": 165,
      "class": "EquipmentCommand",
      "doc": "차량·수관·방수 명령. action에 따라 WaterSystem의 해당 동작을 실행한다. vehicle_move: 차량 이동 (target) hydrant:      소화전 점령 (vehicle_id, other = 소화전 index) supply:       물탱크차 급수 (vehicle_id = 물탱크차, other = 펌프차) hose:        "
     },
@@ -877,7 +877,7 @@
      "doc": "고수준 명령 (분대 명령칸). 명령 하나에 SOP 순서대로 여러 행동이 자동으로 이어진다. 진압 (attack): 수관 연장(호스부터 — 자기 펌프차 후면에서 꺼낸다, 2026-11-24) → 길의 닫힌 문 개방 → 접근·분무 방수 (WaterSystem) → 그 방 불이 꺼지면 방수 중지 외부 방수 (exterior): 밖에서 직사로 연소 확대 저지 수색"
     }
    ],
-   "lines": 4296,
+   "lines": 4301,
    "data": [
     "data/command/mission_params.json",
     "data/command/radio_lines.json"
@@ -1371,7 +1371,7 @@
     },
     {
      "path": "scripts/evaluation/sim_event_log.gd",
-     "lines": 621,
+     "lines": 629,
      "class": "SimEventLog",
      "doc": "시뮬레이션에서 일어난 사건의 기록 (예: 거실 플래시오버, 방1 창 파손). 디브리핑 타임라인과 평가의 원재료가 된다. 사건을 한 줄 문장으로 (예: \"06:02 플래시오버 — 1층 거실 (597℃)\") 시각 없이 사건 내용만 (무전 보고 본문 등)"
     },
@@ -1382,7 +1382,7 @@
      "doc": "평가용 상태 기록. 1초마다 사건 기록에 남지 않는 상태(연소 칸 수, 직접 지휘 수, 내부 대원)를 샘플링한다. 판정(Evaluator)은 활동이 끝난 뒤 사건 기록과 이 기록만 읽는다. 초마다: 연소 중인 칸 수 초마다: 현장지휘관이 직접 지휘하는 수 초마다: 건물 안 대원 수 공기호흡기 경보 뒤 건물 안에 있던 구간 [{ff, start_tick, e"
     }
    ],
-   "lines": 2190,
+   "lines": 2198,
    "data": [
     "data/sop/rules.json",
     "data/units/growth.json"
@@ -1706,15 +1706,15 @@
      "refs": 4
     },
     {
+     "id": "M6",
+     "refs": 4
+    },
+    {
      "id": "M3",
      "refs": 4
     },
     {
      "id": "M5",
-     "refs": 3
-    },
-    {
-     "id": "M6",
      "refs": 3
     },
     {
@@ -2273,13 +2273,13 @@
    "files": [
     {
      "path": "scripts/simulation/ems_system.gd",
-     "lines": 481,
+     "lines": 583,
      "class": "EmsSystem",
      "doc": "구급대 현장처치·이송·인계 (SOP 400 구급 공통, 402 중증도 분류). 구조된 사람(밖으로 나온 요구조자)은 환자가 된다. 구조 때 상태로 중증도를 나눈다: 긴급(의식 잃음) / 응급(의식은 있지만 노출이 크거나 거동 불편) / 비응급 처치: 구급대 조가 환자 옆에서 정해진 시간 처치한다 (400-3.2). 긴급 환자는 처치가 늦으면 사망한다 이송:"
     },
     {
      "path": "scripts/simulation/rescue_system.gd",
-     "lines": 859,
+     "lines": 930,
      "class": "RescueSystem",
      "doc": "요구조자, 인명검색, 구조(운반). - 배치: 시나리오가 정한 방 안의 인명검색 중점지역(침대 옆·창가·출입구·구석) 중 시드로 정한다 (SOP 202-4) - 생존: 호흡 높이의 연기(독성)·열 노출량(FED)이 쌓여 1이면 의식 잃음, fed_death면 사망 쓰러져 있으면 바닥 가까이(연기층 아래)라 덜 노출되지만, 연기층이 바닥까지 내려오면 급격히 "
     },
@@ -2290,7 +2290,7 @@
      "doc": "요구조자. 연기(독성)와 열 노출량이 쌓이면 의식을 잃고, 더 쌓이면 사망한다. 발견되기 전에는 지휘관 화면에 나타나지 않는다. 독성·열 노출량 (FED). 합이 1이면 의식 잃음 업고 있는 조 (-1: 없음) 구조될 때의 상태 (의식 있음·의식 잃음) 구조해 내려놓은 곳 (P10-2 ⓒ): \"환자 집결지\"·\"분류소\"·\"구급차 옆\"·\"입구\"·\"\" (예전 방"
     }
    ],
-   "lines": 1410,
+   "lines": 1583,
    "data": [],
    "tests": [
     "test_dropoff.gd",
@@ -2310,7 +2310,7 @@
     },
     {
      "id": "M1",
-     "refs": 3
+     "refs": 4
     },
     {
      "id": "M2",
@@ -2339,15 +2339,15 @@
      "refs": 7
     },
     {
-     "id": "S1",
-     "refs": 5
-    },
-    {
      "id": "M7",
      "refs": 4
     },
     {
      "id": "S2",
+     "refs": 4
+    },
+    {
+     "id": "S1",
      "refs": 4
     },
     {

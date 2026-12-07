@@ -323,6 +323,14 @@ static func describe_text(e: Dictionary) -> String:
 			text = "구조자 인계 — %s → %s (%s)" % [e.who, e.where, e.by]
 		"rescue_no_point":
 			text = "환자 집결지 없음 — %s가 %s를 업고 입구에서 대기" % [e.crew, e.who]
+		"rescue_need_point":
+			text = "내려놓을 곳 지정 필요 — %s가 %s를 업고 대기 (업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 환자 집결지 지정)" % [e.crew, e.who]
+		"put_down_order":
+			text = "%s 내려놓을 곳 지시 — %s" % [e.who, e.crew]
+		"put_down_rejected":
+			text = "내려놓기 안 됨 — %s (%s)" % [e.reason, e.crew]
+		"ems_takeover":
+			text = "%s가 %s에게서 %s 넘겨받으러 감" % [e.crew, e.from, e.who]
 		"dropoff_policy":
 			text = "구조자 둘 곳 — %s" % e.policy
 		"triage_needed":

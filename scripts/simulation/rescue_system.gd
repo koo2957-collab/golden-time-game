@@ -49,6 +49,10 @@ class CarryTask:
 	## 분류소·집결지에 닿아 내려놓는 중이면 끝나는 틱 (-1 = 아님, 2026-11-26) · 내려놓는 곳 이름
 	var lower_until := -1
 	var lower_where := ""
+	## 지휘관이 고른 내려놓을 곳 (2026-12-07 사용자: 안전구역이 없으면 계속 업고 있다 — '여기 내려놓기', -1 = 없음)
+	var put_cell := Vector2i(-1, -1)
+	## 넘겨받으러 오는 구급대 조 (EmsSystem이 정한다, -1 = 없음)
+	var ems_crew := -1
 
 
 var fire: FireSim
@@ -293,6 +297,56 @@ func order_rescue(crew_id: int, kind: String, target_id: int, tick: int) -> bool
 	return true
 
 
+## 여기 내려놓기 (2026-12-07 사용자 결정): 업고 있는 조가 지휘관이 고른 건물 밖 칸으로 가서 내려놓는다.
+## 건물 안이면 먼저 출구로 나간다. 분류소·집결지보다 앞선다 (게임 설정값 — SOP 2025에 세부 절차 없음)
+func order_put_down(crew_id: int, cell: Vector3i, tick: int) -> bool:
+	var t := carry_of(crew_id)
+	if t == null or not t.carrying or t.kind != "victim" or t.lower_until >= 0:
+		return false
+	var c := units.get_crew(crew_id)
+	if cell.z != 1 or not _is_outdoor(1, Vector2i(cell.x, cell.y)):
+		events.add(tick, "put_down_rejected", {"crew": _crew_name(c), "reason": "건물 밖 땅을 고르세요"})
+		return false
+	var spot := pathfinder.nearest_walkable(1, Vector2i(cell.x, cell.y))
+	if spot == Pathfinder.NO_CELL or not _is_outdoor(1, spot):
+		events.add(tick, "put_down_rejected", {"crew": _crew_name(c), "reason": "갈 수 없는 곳입니다"})
+		return false
+	t.put_cell = spot
+	t.dest = Vector2i(-1, -1)
+	t.auto_exit = true
+	t.ems_crew = -1
+	if _is_outdoor(c.leader.level, Vector2i(c.leader.pos.floor())):
+		t.dest = spot
+		units.order_move([c.id] as Array[int], Vector3i(spot.x, spot.y, 1), pathfinder)
+	else:
+		_go_exit(t, c, tick)
+	events.add(tick, "put_down_order", {"crew": _crew_name(c), "who": victims[t.target_id].label()})
+	return true
+
+
+## 그 조가 맡은 운반 (없으면 null)
+func carry_of(crew_id: int) -> CarryTask:
+	for t in carries:
+		if t.crew_id == crew_id:
+			return t
+	return null
+
+
+## 업은 채 건물 밖에서 갈 곳 없이 서 있는 운반 (EmsSystem이 구급대를 보내 넘겨받는다)
+func stranded_carries() -> Array[CarryTask]:
+	var out: Array[CarryTask] = []
+	for t in carries:
+		if t.kind != "victim" or not t.carrying or t.lower_until >= 0 or t.put_cell.x >= 0:
+			continue
+		var c := units.get_crew(t.crew_id)
+		if c.leader.level != 1 or not _is_outdoor(1, Vector2i(c.leader.pos.floor())):
+			continue
+		if not dropoff_enabled or dropoff_policy == "entrance" or not dropoff_target().is_empty():
+			continue
+		out.append(t)
+	return out
+
+
 ## 다른 명령을 받으면 검색과 '업으러 가는 중'은 취소한다. 이미 업고 있으면 계속 업고 간다 (자동 출구 이동만 끔).
 func cancel(crew_id: int) -> void:
 	for t in searches.duplicate():
@@ -375,7 +429,7 @@ func _step_carry(t: CarryTask, tick: int) -> void:
 		ff.prev_pos = ff.pos
 		ff.level = c.leader.level
 	if _is_outdoor(c.leader.level, Vector2i(c.leader.pos.floor())):
-		if t.kind == "victim" and dropoff_enabled:
+		if t.kind == "victim" and (dropoff_enabled or t.put_cell.x >= 0):
 			_step_outdoor(t, c, tick)
 		else:
 			_complete(t, c, tick)
@@ -383,36 +437,53 @@ func _step_carry(t: CarryTask, tick: int) -> void:
 		_go_exit(t, c, tick)
 
 
-## 밖으로 나온 구조자 (P10-2 ⓒ): 분류소·환자 집결지(·구급차 옆)로 옮겨 인계한다.
-## 갈 곳이 없으면 입구에서 멈추고 무전으로 묻는다 (질문 카드 rescue_no_point)
+## 밖으로 나온 구조자 (P10-2 ⓒ): 지휘관이 고른 곳 > 분류소·환자 집결지(·구급차 옆)로 옮겨 인계한다.
+## 갈 곳이 없으면 입구에서 멈추고 무전으로 묻는다 (질문 카드 rescue_no_point). 답한 뒤에도 갈 곳이 없으면
+## (집결지 지정 대기·구급차 없음) 구급대가 와서 넘겨받고, 구급대도 없으면 dropoff_ask_repeat_s 마다 알린다 (2026-12-07)
 func _step_outdoor(t: CarryTask, c: Crew, tick: int) -> void:
-	var dest := dropoff_target()
+	var dest := {"cell": t.put_cell, "kind": "지정한 곳"} if t.put_cell.x >= 0 else dropoff_target()
 	if dest.is_empty():
 		if dropoff_policy == "entrance":
 			_complete(t, c, tick, "입구")
 			return
-		if c.leader.is_moving():
+		# 구급대가 넘겨받으러 오는 중: 그 자리에서 기다리다 곁에 오면 내려놓고 넘긴다
+		if t.ems_crew >= 0:
+			var e := units.get_crew(t.ems_crew)
+			if e == null or e.leader.incapacitated or e.leader.aboard or e.leader.level != 1:
+				t.ems_crew = -1
+			elif e.leader.pos.distance_to(c.leader.pos) <= _handover_cells + 1.0 and not c.leader.is_moving():
+				_start_lower(t, c, e.leader.pos, "구급대(%s)" % _crew_name(e), tick)
+				return
+			elif not e.leader.is_moving():
+				t.ems_crew = -1
+		if c.leader.is_moving() or t.ems_crew >= 0 or tick < t.next_ask:
 			return
-		if dropoff_policy == "" and tick >= t.next_ask:
-			t.next_ask = tick + _ask_repeat_ticks
-			var v := victims[t.target_id]
+		t.next_ask = tick + _ask_repeat_ticks
+		var v := victims[t.target_id]
+		if dropoff_policy == "":
 			events.add(tick, "rescue_no_point", {"crew": _crew_name(c), "crew_id": c.id, "who": v.label(), "victim_id": v.id,
 				"ambulance": _ambulance() != null})
+		else:
+			events.add(tick, "rescue_need_point", {"crew": _crew_name(c), "crew_id": c.id, "who": v.label(), "victim_id": v.id})
 		return
 	var cell: Vector2i = dest.cell
 	if c.leader.level == 1 and c.leader.pos.distance_to(Vector2(cell) + Vector2(0.5, 0.5)) <= _handover_cells:
-		# 내려놓기 시작: 멈추고, 요구조자를 조장 앞 바닥에 눕힌다 (그동안은 들고 있지 않다)
-		for ff in c.members():
-			ff.path.clear()
-		var v := victims[t.target_id]
-		v.carried_by = -1
-		v.pos = c.leader.pos + (Vector2(cell) + Vector2(0.5, 0.5) - c.leader.pos).limit_length(0.8)
-		t.lower_until = tick + _lower_ticks
-		t.lower_where = str(dest.kind)
-		events.add(tick, "victim_lowering", {"crew": _crew_name(c), "who": v.label(), "where": t.lower_where})
+		_start_lower(t, c, Vector2(cell) + Vector2(0.5, 0.5), str(dest.kind), tick)
 	elif t.dest != cell or not c.leader.is_moving():
 		t.dest = cell
 		units.order_move([c.id] as Array[int], Vector3i(cell.x, cell.y, 1), pathfinder)
+
+
+## 내려놓기 시작: 멈추고, 요구조자를 조장 앞(toward 쪽) 바닥에 눕힌다 (그동안은 들고 있지 않다)
+func _start_lower(t: CarryTask, c: Crew, toward: Vector2, where: String, tick: int) -> void:
+	for ff in c.members():
+		ff.path.clear()
+	var v := victims[t.target_id]
+	v.carried_by = -1
+	v.pos = c.leader.pos + (toward - c.leader.pos).limit_length(0.8)
+	t.lower_until = tick + _lower_ticks
+	t.lower_where = where
+	events.add(tick, "victim_lowering", {"crew": _crew_name(c), "who": v.label(), "where": where})
 
 
 ## 구조자를 옮겨 갈 곳 {cell, kind} (없으면 빈 사전): 분류소 > 환자 집결지 > (카드 답) 구급차 옆

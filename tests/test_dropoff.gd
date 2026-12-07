@@ -248,3 +248,93 @@ func test_ems_goes_to_patient_and_urgent_transport() -> void:
 	assert_true(c.leader.pos.distance_to(Vector2(point)) > 5.0, "구급대는 집결지에서 떨어져 있다")
 	assert_true(_until(sim, func() -> bool: return p.stage == EmsSystem.Stage.TREATING, 10.0), "스스로 처치하러 간다")
 	assert_true(_until(sim, func() -> bool: return p.stage in [EmsSystem.Stage.CARRYING, EmsSystem.Stage.AWAY], 400.0), "긴급은 처치 뒤 지시 없이 이송 (%d)" % p.stage)
+
+
+# --- 2026-12-07 요구조자 흐름: 여기 내려놓기 · 갈 곳 없을 때 · 구급대 넘겨받기 · 단계 표시 ---
+
+## 건물 남쪽 바깥의 걸을 수 있는 칸
+func _outside_cell(sim: SimWorld) -> Vector2i:
+	var b := sim.building
+	var fp := b.footprint(1)
+	for y in range(fp.end.y + 2, b.height):
+		for x in range(fp.position.x + 2, fp.end.x):
+			if b.cell(1, x, y) in BuildingData.OUTDOOR and sim.pathfinder.passable(1, x, y):
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func test_put_down_here_without_zone() -> void:
+	var sim := _sim()
+	var spot := _outside_cell(sim)
+	assert_true(spot.x >= 0, "바깥 칸")
+	var v := _victim_by_door(sim)
+	sim.rescue.order_rescue(0, "victim", v.id, 0)
+	assert_true(_until(sim, func() -> bool: return v.carried_by == 0, 60.0), "업음")
+	var fl := sim.ems.flow(v)
+	assert_eq(int(fl.index), 0, "단계: 업혀 이동 (%s)" % fl.step)
+	# 건물 안 칸을 고르면 안 된다
+	sim.issue(EquipmentCommand.make("put_down", [0] as Array[int], -1, -1, Vector3i(13, 18, 1)))
+	sim.step_ticks(1)
+	assert_eq(sim.events.of_type("put_down_rejected").size(), 1, "건물 안은 거절")
+	sim.issue(EquipmentCommand.make("put_down", [0] as Array[int], -1, -1, Vector3i(spot.x, spot.y, 1)))
+	sim.step_ticks(1)
+	assert_eq(sim.events.of_type("put_down_order").size(), 1, "내려놓기 지시")
+	assert_true(_until(sim, func() -> bool: return v.state == Victim.State.RESCUED, 240.0), "지정한 곳에 내려놓음")
+	assert_eq(v.dropoff, "지정한 곳", "내려놓은 곳")
+	assert_true(v.pos.distance_to(Vector2(spot) + Vector2(0.5, 0.5)) <= 3.5, "그 자리 (%s → %s)" % [v.pos, spot])
+	assert_true(sim.events.of_type("rescue_no_point").is_empty(), "지정했으니 묻지 않는다")
+	assert_eq(sim.rescue.carry_of(0), null, "운반 끝")
+
+
+func test_wait_policy_repeats_need_point_notice() -> void:
+	var sim := _sim()
+	sim.rescue.set_dropoff_policy("wait", 0)
+	var v := _victim_by_door(sim)
+	sim.rescue.order_rescue(0, "victim", v.id, 0)
+	assert_true(_until(sim, func() -> bool: return sim.events.of_type("rescue_need_point").size() >= 2, 200.0), "갈 곳이 없으면 되풀이해 알린다")
+	assert_eq(v.carried_by, 0, "그동안 업고 있다")
+	var fl := sim.ems.flow(v)
+	assert_true(str(fl.next).contains("내려놓을 곳 지정 필요"), "다음 할 일 (%s)" % fl.next)
+	# 지휘관이 그 자리에 내려놓으라고 하면 끝난다
+	var spot := _outside_cell(sim)
+	sim.issue(EquipmentCommand.make("put_down", [0] as Array[int], -1, -1, Vector3i(spot.x, spot.y, 1)))
+	assert_true(_until(sim, func() -> bool: return v.state == Victim.State.RESCUED, 240.0), "내려놓음")
+
+
+func test_ems_takes_over_stranded_carry_and_treats() -> void:
+	var sim := _sim()
+	var ems := _with_ems(sim)
+	sim.rescue.set_dropoff_policy("wait", 0)
+	var v := _victim_by_door(sim)
+	sim.rescue.order_rescue(0, "victim", v.id, 0)
+	assert_true(_until(sim, func() -> bool: return not sim.events.of_type("ems_takeover").is_empty(), 200.0), "구급대가 넘겨받으러 간다")
+	assert_true(_until(sim, func() -> bool: return v.state == Victim.State.RESCUED, 120.0), "구급대에 넘김")
+	assert_true(v.dropoff.begins_with("구급대"), "넘긴 곳 (%s)" % v.dropoff)
+	assert_eq(sim.rescue.carry_of(0), null, "구조 조는 손이 빈다")
+	var p := sim.ems.patient_of(v.id)
+	assert_true(p != null, "환자 등록")
+	assert_true(_until(sim, func() -> bool: return p.crew_id == ems and p.stage in [EmsSystem.Stage.TREATING, EmsSystem.Stage.TREATED], 30.0), "구급대가 알아서 처치")
+	assert_eq(int(sim.ems.flow(v).index) >= 3, true, "단계: 처치 중 이후 (%s)" % sim.ems.flow(v).step)
+
+
+func test_ems_stands_by_untagged_patient() -> void:
+	var sim := _sim()
+	var ems := _with_ems(sim)
+	var point := _zones(sim)
+	sim.rescue.add_victims([{"name": "환자", "age": 40, "level": 1, "cell": [point.x, point.y]}], sim.rng)
+	var v: Victim = sim.rescue.victims[-1]
+	v.discovered = true
+	v.fed_toxic = 0.4
+	v.state_at_rescue = Victim.State.UNCONSCIOUS
+	v.state = Victim.State.RESCUED
+	v.rescued_tick = 0
+	v.dropoff = "환자 집결지"
+	sim.step_ticks(2)
+	var p := sim.ems.patient_of(v.id)
+	assert_true(p.asked and p.tag < 0, "분류 대기")
+	assert_eq(int(sim.ems.flow(v).index), 2, "단계: 분류 대기 (%s)" % sim.ems.flow(v).step)
+	var c := sim.units.get_crew(ems)
+	assert_true(_until(sim, func() -> bool: return c.leader.pos.distance_to(v.pos) <= 2.5 and not c.leader.is_moving(), 60.0), "분류 전에 곁으로 간다")
+	assert_eq(p.stage, EmsSystem.Stage.WAITING, "분류 전에는 처치하지 않는다")
+	assert_true(_answer(sim, "START-01", "tag_urgent"), "긴급으로 분류")
+	assert_true(_until(sim, func() -> bool: return p.treat_start_tick >= 0, 5.0), "곁에 있으니 바로 처치 시작")

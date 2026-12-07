@@ -311,6 +311,15 @@ func after_move(dt: float, tick: int) -> void:
 		for ff in c.members():
 			if not ff.incapacitated and _room_for(ff.level, Vector2i(ff.pos.floor())) != null:
 				ff.crouched = true
+	# 건물 안 검색(인명검색·화점 탐색)은 연기층과 상관없이 낮은 자세로 바닥을 더듬는다 — 분대 모두 (2026-12-07 사용자: 진압대 3번이
+	# 서서 다녔다. 검색 그림은 2인용이라 3번은 보통 걸음으로 빠졌고, 연기가 눈높이 위라 계산도 선 자세였다)
+	if searching.is_valid():
+		for c in units.crews:
+			if not bool(searching.call(c.id)):
+				continue
+			for ff in c.members():
+				if not ff.incapacitated and _room_for(ff.level, Vector2i(ff.pos.floor())) != null:
+					ff.crouched = true
 	for ff in units.firefighters:
 		if ff.incapacitated:
 			continue

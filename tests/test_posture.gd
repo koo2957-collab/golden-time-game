@@ -52,3 +52,33 @@ func test_frame_follows_distance() -> void:
 	# 그 그림의 기준 속도(0.6m/s)로 1초 걸으면 fps(6)장 넘어간다
 	assert_eq(SpriteArt.frame_by_distance("crouch_walk", 64, 0.6), 6, "기준 속도로 1초 = fps 장")
 	assert_eq(SpriteArt.frame_by_distance("spray", 8, 1.0), -1, "걷지 않는 동작은 시간 기준")
+
+
+## 2026-12-07 사용자: 진압대 3번이 건물 안에서 서서 다녔다 — 검색 그림은 2인용이라 3번은 보통 걸음, 연기가 눈높이 위라 선 자세였다.
+## 건물 안 검색(인명검색·화점 탐색) 중에는 분대 모두 낮은 자세 (복사열도 낮은 눈높이로)
+func test_search_whole_squad_low_indoors() -> void:
+	var sim := SimWorld.from_scenario("res://data/scenarios/tutorial_basics.json", false)
+	sim.command.resources.clear_schedule()
+	sim.command.entry_order_required = false
+	for c in [Vector3i(13, 20, 1), Vector3i(14, 20, 1)]:
+		var o := sim.fire.opening_at(c)
+		if o:
+			o.locked = false
+			o.is_open = true
+	sim.doors.sync_blocking()
+	var crew := sim.units.get_crew(0)
+	assert_true(crew.members().size() >= 3, "진압1은 3명 (%d)" % crew.members().size())
+	assert_true(sim.rescue.order_search(crew.id, Vector3i(13, 15, 1), 0), "인명검색 지시")
+	var checked := 0
+	for i in 1500:
+		sim.step_ticks(1)
+		if not sim.rescue.task_of_crew(crew.id) is RescueSystem.SearchTask:
+			continue
+		for ff in crew.members():
+			if sim.conditions._room_for(ff.level, Vector2i(ff.pos.floor())) == null:
+				continue
+			checked += 1
+			assert_true(ff.crouched, "%s(%s) 건물 안 검색 중 낮은 자세 (%.0f초)" % [ff.name, ff.role, sim.clock.tick * SimClock.TICK_DT])
+			if not ff.crouched:
+				return
+	assert_true(checked > 30, "건물 안 검색을 확인했다 (%d)" % checked)

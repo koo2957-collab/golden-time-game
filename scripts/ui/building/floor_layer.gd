@@ -2745,6 +2745,10 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		_facing[ff.id] = _spray_k(crew.id, ff.pos, hose.aim)
 	elif hose and hose.flowing and not hose.approaching and not moving:
 		_facing[ff.id] = SpriteArt.dir8(hose.aim - ff.pos)
+		# 방수 줄에 들지 못한 조원도 건물 안에서는 낮은 자세로 (관창수·관창보조의 건물 안 방수는 늘 무릎 — 2026-11-26, 3번만 서 있었다 2026-12-07)
+		if _indoor_at(ff) and art.frames("crouch_walk") > 0:
+			anim = "crouch_walk"
+			fixed_frame = 0
 	elif task is RescueSystem.SearchTask and _search_layout(crew, art).get("anims", {}).has(ff.id):
 		# 인명검색 이동 (A7, 2026-11-15 사용자가 블렌더에서 확인): 둘 다 낮은 자세로, 조장은 만능도끼로 앞바닥을 두드리며
 		# 더듬고, 짝은 조장 공기호흡기 아래를 잡고 뒤따른다. 짝 자리는 구울 때 적은 값

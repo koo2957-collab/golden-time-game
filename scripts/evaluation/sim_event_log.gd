@@ -465,9 +465,13 @@ static func describe_text(e: Dictionary) -> String:
 		"forward_set":
 			text = "직전대기 장소 — %s (후착대는 여기 모여 무전으로 임무를 받는다)" % e.where
 		"command_mode":
-			text = "지휘 방식: %s%s" % [e.mode, " — 상황판 갱신이 늦고 일상 보고를 놓칠 수 있음" if str(e.mode) == "이동지휘" else ""]
+			text = "지휘 방식: %s%s" % [e.mode, {"이동지휘": " — 상황판 갱신이 늦고 일상 보고를 놓칠 수 있음",
+				"전진지휘": " — 대원과 함께 위험지역 안. 상황판 갱신이 늦고 일상 보고를 놓칠 수 있음"}.get(str(e.mode), "")]
+			if str(e.get("why", "")) != "":
+				text += "
+%s" % e.why
 		"radio_missed":
-			text = "%s 보고를 놓침 (이동지휘 중)" % e.sender
+			text = "%s 보고를 놓침 (지휘소를 떠나 있음)" % e.sender
 		"squad_wait":
 			text = "%s 임무 받기까지 %d초 대기" % [e.squad, e.wait_s]
 		"zone_install_go":
@@ -484,6 +488,8 @@ static func describe_text(e: Dictionary) -> String:
 			text = "대피 안내 순서 — %s" % e.order
 		"staging_long":
 			text = "대기1단계 장기화 — %s에 출동대 %d개 대기" % [e.place, int(e.count)]
+		"ems_crowded":
+			text = "%s 응급실이 넘침 — %s 인계 대기 (%d명째)" % [e.hospital, e.who, int(e.count)]
 		"staging2_set":
 			text = "자원대기소(대기2단계) 지정 — %s, 자원대기소장 %s (SOP 103-2.2·103-3)" % [e.place, e.lead]
 		"squad_to_staging2":

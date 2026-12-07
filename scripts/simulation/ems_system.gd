@@ -42,6 +42,9 @@ class Patient:
 	var vehicle_id := -1
 	## 이송이 끝나면 처치 완료 후 자동으로 이송할지 (입문 자동화)
 	var auto_transport := false
+	## 이송한 병원과 인계까지 걸리는 시간 (응급실이 넘치면 길어진다, SOP 402-2.3.3)
+	var hospital_name := ""
+	var handover_s := 0.0
 
 
 var units: UnitSystem
@@ -54,6 +57,15 @@ var auto_transport := true
 ## 긴급(빨강) 환자는 처치가 끝나면 지시 없이 이송 (ems_params urgent_auto_transport)
 var _urgent_auto := true
 var hospital := "인근 응급의료기관"
+## 나눠 보낼 병원들 (첫째 = hospital). 시나리오 ems.hospitals, 없으면 hospital 과 가상의 둘째 병원
+var hospitals: Array[String] = []
+## 병원을 나눠 보낸다 (HOSPITAL-SPLIT-01 카드, SOP 402-2.3.3). 아니면 모두 첫째 병원으로
+var split := false
+## 병원별 보낸 환자 수
+var sent: Dictionary = {}
+var split_patients := 3
+var _capacity := 2
+var _crowded_s := 300.0
 ## 분류소·환자 집결지 (P10-2 ⓒ): 분류소 근처에서 쉬는 구급대는 분류표 순서대로 알아서 처치한다
 var zones: ZoneSystem
 ## 사망 판정 노출량 (RescueSystem과 같음 — '지연' 판단)
@@ -102,10 +114,30 @@ func _init(p_units: UnitSystem, p_rescue: RescueSystem, p_pathfinder: Pathfinder
 	_delayed_ratio = params.value("start_delayed_fed_ratio")
 	_post_cells = params.value("post_range_m") / cell_m
 	_urgent_auto = params.value("urgent_auto_transport") > 0.5
+	if params.params.has("hospital_capacity"):
+		_capacity = int(params.value("hospital_capacity"))
+		_crowded_s = params.value("crowded_handover_s")
+		split_patients = int(params.value("hospital_split_patients"))
+	hospitals.assign([hospital, "△△병원 응급실 (가상)"])
 
 
 func apply_scenario(data: Dictionary) -> void:
-	hospital = str(data.get("ems", {}).get("hospital", hospital))
+	var ems: Dictionary = data.get("ems", {})
+	hospital = str(ems.get("hospital", hospital))
+	hospitals.assign(ems.get("hospitals", [hospital, "△△병원 응급실 (가상)"]))
+	if not hospitals.has(hospital):
+		hospitals.push_front(hospital)
+
+
+## 이번 환자를 보낼 병원: 나눠 보내면 가장 적게 받은 곳, 아니면 첫째 병원
+func _pick_hospital() -> String:
+	if not split:
+		return hospital
+	var best := hospitals[0]
+	for h in hospitals:
+		if int(sent.get(h, 0)) < int(sent.get(best, 0)):
+			best = h
+	return best
 
 
 func is_ems_crew(crew_id: int) -> bool:
@@ -213,10 +245,10 @@ func step(dt: float, tick: int) -> void:
 			Stage.CARRYING:
 				_step_carry(p, v, tick)
 			Stage.AWAY:
-				if p.handover_tick < 0 and tick >= p.depart_tick + roundi(_transport_s / SimClock.TICK_DT):
+				if p.handover_tick < 0 and tick >= p.depart_tick + roundi(p.handover_s / SimClock.TICK_DT):
 					p.stage = Stage.HANDED
 					p.handover_tick = tick
-					events.add(tick, "ems_handover", {"who": v.label(), "hospital": hospital, "triage": triage_name(p)})
+					events.add(tick, "ems_handover", {"who": v.label(), "hospital": p.hospital_name, "triage": triage_name(p)})
 	for vid: int in returning.keys():
 		if tick >= returning[vid]:
 			_return(units.get_vehicle(vid), tick)
@@ -402,7 +434,7 @@ func flow(v: Victim) -> Dictionary:
 		Stage.CARRYING:
 			return {"step": FLOW_STEPS[5], "next": "구급차로 옮기는 중", "index": 5}
 		Stage.AWAY:
-			return {"step": FLOW_STEPS[5], "next": "%s(으)로 이송 중" % hospital, "index": 5}
+			return {"step": FLOW_STEPS[5], "next": "%s(으)로 이송 중" % (p.hospital_name if p.hospital_name != "" else hospital), "index": 5}
 	return {"step": STAGE_NAMES[Stage.HANDED], "next": "", "index": 5}
 
 
@@ -546,8 +578,16 @@ func _depart(p: Patient, v: Victim, c: Crew, amb: Vehicle, tick: int) -> void:
 		ff.path.clear()
 		ff.pos = amb.pos
 		ff.prev_pos = ff.pos
-	returning[amb.id] = tick + roundi((_transport_s + _return_s) / SimClock.TICK_DT)
-	events.add(tick, "ems_depart", {"crew": _crew_name(c), "who": v.label(), "triage": triage_name(p), "hospital": hospital, "driver": amb.driver_label()})
+	# 병원 고르기: 한 곳에 몰리면 응급실이 넘쳐 인계가 늦다 (SOP 402-2.3.3, 2026-12-08 B9)
+	p.hospital_name = _pick_hospital()
+	sent[p.hospital_name] = int(sent.get(p.hospital_name, 0)) + 1
+	p.handover_s = _transport_s
+	if int(sent[p.hospital_name]) > _capacity:
+		p.handover_s += _crowded_s
+		events.add(tick, "ems_crowded", {"hospital": p.hospital_name, "count": sent[p.hospital_name], "who": v.label()})
+	returning[amb.id] = tick + roundi((p.handover_s + _return_s) / SimClock.TICK_DT)
+	events.add(tick, "ems_depart", {"crew": _crew_name(c), "who": v.label(), "triage": triage_name(p), "hospital": p.hospital_name, "driver": amb.driver_label(),
+		"patients": patients.size(), "split": split})
 
 
 func _return(amb: Vehicle, tick: int) -> void:

@@ -829,9 +829,9 @@
     },
     {
      "path": "scripts/command/command_post.gd",
-     "lines": 331,
+     "lines": 353,
      "class": "CommandPost",
-     "doc": "지휘소와 후착대 임무 받기 (P4-4, 기획안 9-1-1, SOP 101-2.1⑤·101-3·103-2.1·104-1.3). 지휘 방식: 이동지휘(MOBILE, 시작) / 고정지휘(FIXED). 지휘권 선언 때 지휘 위치(지휘소)를 정하면 지휘관이 그 반경 안에 있는 동안 고정지휘. 지휘소를 떠나면 이동지휘: 전술상황판 갱신이 늦고, 일상 보고(전략·전술 "
+     "doc": "지휘소와 후착대 임무 받기 (P4-4, 기획안 9-1-1, SOP 101-2.1⑤·101-3·103-2.1·104-1.3). 지휘 방식: 이동지휘(MOBILE, 시작) / 고정지휘(FIXED) / 전진지휘(FORWARD). 지휘권 선언 때 지휘 위치(지휘소)를 정하면 지휘관이 그 반경 안에 있는 동안 고정지휘. 지휘관이 건물 안(위험지역)에 들어가 대원과 "
     },
     {
      "path": "scripts/command/command_system.gd",
@@ -888,7 +888,7 @@
      "doc": "고수준 명령 (분대 명령칸). 명령 하나에 SOP 순서대로 여러 행동이 자동으로 이어진다. 진압 (attack): 수관 연장(호스부터 — 자기 펌프차 후면에서 꺼낸다, 2026-11-24) → 길의 닫힌 문 개방 → 접근·분무 방수 (WaterSystem) → 그 방 불이 꺼지면 방수 중지 외부 방수 (exterior): 밖에서 직사로 연소 확대 저지 수색"
     }
    ],
-   "lines": 4412,
+   "lines": 4434,
    "data": [
     "data/command/mission_params.json",
     "data/command/radio_lines.json"
@@ -901,6 +901,7 @@
     "test_entry_flow.gd",
     "test_entry_request.gd",
     "test_entry_verdict_floor.gd",
+    "test_forward_command.gd",
     "test_instant_orders.gd",
     "test_interior.gd",
     "test_mission_done.gd",
@@ -1000,12 +1001,12 @@
    "files": [
     {
      "path": "scripts/command/card_system.gd",
-     "lines": 989,
+     "lines": 996,
      "class": "CardSystem",
      "doc": "질문 카드 (기획안 3-3, 7장, P7). 대원이 판단을 묻고 지휘관이 고르며, 결과는 시뮬레이션이 만든다. 트리거: 사건(tactical_halt 종류·air_alarm·knockdown_reported)이 생기면 data/cards/cards.json에서 맞는 카드를 만든다 대기열: 최대 queue_max장, 긴급도(긴급·중요·일반) 순, 긴급은 맨 "
     }
    ],
-   "lines": 989,
+   "lines": 996,
    "data": [],
    "tests": [
     "test_apt_cards.gd",
@@ -1369,7 +1370,7 @@
     },
     {
      "path": "scripts/evaluation/evaluator.gd",
-     "lines": 1231,
+     "lines": 1274,
      "class": "Evaluator",
      "doc": "활동이 끝난 뒤 SOP 판정·평가·디브리핑 자료를 만든다. 규칙 (data/sop/rules.json): 시나리오 evaluation.rules가 고른 규칙마다 check 함수로 0~1 점수와 설명을 낸다 근거: 2025 재난현장표준작전절차 조항·원문(sop, text) + 소방전술 원리(tactic, tactic_text) 축: 대원 안전 → 인명구조 →"
     },
@@ -1387,7 +1388,7 @@
     },
     {
      "path": "scripts/evaluation/sim_event_log.gd",
-     "lines": 666,
+     "lines": 672,
      "class": "SimEventLog",
      "doc": "시뮬레이션에서 일어난 사건의 기록 (예: 거실 플래시오버, 방1 창 파손). 디브리핑 타임라인과 평가의 원재료가 된다. 사건을 한 줄 문장으로 (예: \"06:02 플래시오버 — 1층 거실 (597℃)\") 시각 없이 사건 내용만 (무전 보고 본문 등)"
     },
@@ -1398,7 +1399,7 @@
      "doc": "평가용 상태 기록. 1초마다 사건 기록에 남지 않는 상태(연소 칸 수, 직접 지휘 수, 내부 대원)를 샘플링한다. 판정(Evaluator)은 활동이 끝난 뒤 사건 기록과 이 기록만 읽는다. 초마다: 연소 중인 칸 수 초마다: 현장지휘관이 직접 지휘하는 수 초마다: 건물 안 대원 수 공기호흡기 경보 뒤 건물 안에 있던 구간 [{ff, start_tick, e"
     }
    ],
-   "lines": 2252,
+   "lines": 2301,
    "data": [
     "data/sop/rules.json",
     "data/units/growth.json"
@@ -2309,7 +2310,7 @@
    "files": [
     {
      "path": "scripts/simulation/ems_system.gd",
-     "lines": 583,
+     "lines": 623,
      "class": "EmsSystem",
      "doc": "구급대 현장처치·이송·인계 (SOP 400 구급 공통, 402 중증도 분류). 구조된 사람(밖으로 나온 요구조자)은 환자가 된다. 구조 때 상태로 중증도를 나눈다: 긴급(의식 잃음) / 응급(의식은 있지만 노출이 크거나 거동 불편) / 비응급 처치: 구급대 조가 환자 옆에서 정해진 시간 처치한다 (400-3.2). 긴급 환자는 처치가 늦으면 사망한다 이송:"
     },
@@ -2326,11 +2327,12 @@
      "doc": "요구조자. 연기(독성)와 열 노출량이 쌓이면 의식을 잃고, 더 쌓이면 사망한다. 발견되기 전에는 지휘관 화면에 나타나지 않는다. 독성·열 노출량 (FED). 합이 1이면 의식 잃음 업고 있는 조 (-1: 없음) 구조될 때의 상태 (의식 있음·의식 잃음) 구조해 내려놓은 곳 (P10-2 ⓒ): \"환자 집결지\"·\"분류소\"·\"구급차 옆\"·\"입구\"·\"\" (예전 방"
     }
    ],
-   "lines": 1583,
+   "lines": 1623,
    "data": [],
    "tests": [
     "test_dropoff.gd",
     "test_ems.gd",
+    "test_hospital_split.gd",
     "test_search_heat.gd",
     "test_victim_discovery.gd"
    ],
@@ -2456,12 +2458,12 @@
     },
     {
      "path": "scripts/simulation/sim_world.gd",
-     "lines": 1471,
+     "lines": 1476,
      "class": "SimWorld",
      "doc": "시뮬레이션 전체 상태. 화면 노드에 의존하지 않는다. 명령은 issue()로 받아 다음 틱 시작 시 실행하고 기록한다. 한 틱의 순서: 명령(투입·지연 판정) → 문 작업 → 열기 접근 판정 → 진입 통제 → 이동 → 후착대 도착 → 대원 상태 → 구조(운반·검색) → 물 → 화재 → 특수현상 → 불씨·재발화 → 인접 건물·가스·붕괴 → 고수준 명령 → 요"
     }
    ],
-   "lines": 1661,
+   "lines": 1666,
    "data": [
     "data/cards/card_params.json",
     "data/cards/cards.json",

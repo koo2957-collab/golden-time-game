@@ -349,6 +349,11 @@ func _trigger_of(e: Dictionary) -> String:
 			return ""
 		"staging_long":
 			return "staging_long"
+		"ems_depart":
+			# 다수 사상자: 첫 환자를 보낸 뒤 나머지를 같은 병원으로 보낼지 묻는다 (SOP 402-2.3.3, 2026-12-08 B9)
+			if sim and not sim.ems.split and int(e.get("patients", 0)) >= sim.ems.split_patients and sim.events.of_type("ems_depart").size() == 1:
+				return "hospital_split"
+			return ""
 		"command_transferred":
 			# 지휘대장이 지휘권을 받은 뒤 언론이 브리핑을 청한다 (SOP 110 — 카드의 stages 로 큰 화재 스테이지만, 2026-12-08 B10)
 			return "media"
@@ -564,7 +569,7 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 	var crew := units.get_crew(c.crew_id)
 	# 조가 없어도 되는 행동 (차량·대피 방송·안전구역·RIT 등)
 	const NO_CREW := ["entry_grant", "entry_wait", "entry_deny", "dropoff_wait", "dropoff_ambulance", "dropoff_entrance",
-		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "evac_zone", "foam_inject", "staging2", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
+		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "evac_zone", "foam_inject", "staging2", "hospital_split", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
 		"tanker_supply", "tanker_hydrant", "tanker_idle", "evac_fire_first", "evac_bottom_up", "rit_help", "monitor_now", "aerial_rescue", "post_move_safe"]
 	if crew == null and not effect in NO_CREW:
 		return
@@ -815,6 +820,8 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 			sim.evac.set_zone(sim.fire_floor_reported(), tick)
 		"staging2":
 			sim.command.resources.set_staging2(tick)
+		"hospital_split":
+			sim.ems.split = true
 		"foam_inject":
 			sim.foam.start(fire.building.basement_level(), tick)
 		"hold", "note", "":

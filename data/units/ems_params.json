@@ -76,6 +76,21 @@
     "source": "추정",
     "note": "병원 인계 후 현장 복귀까지"
   },
+  "hospital_capacity": {
+    "value": 2,
+    "source": "게임 설정값",
+    "note": "한 응급실이 바로 받는 환자 수 — 넘게 몰리면 인계가 늦어진다 (SOP 402-2.3.3 '특정 의료기관에 집중되지 않도록 분산', 수치는 원문에 없음)"
+  },
+  "crowded_handover_s": {
+    "value": 300,
+    "source": "게임 설정값",
+    "note": "응급실이 넘친 뒤 보낸 환자의 인계 대기 시간 (구급차 복귀도 그만큼 늦다)"
+  },
+  "hospital_split_patients": {
+    "value": 3,
+    "source": "게임 설정값",
+    "note": "환자가 이 수 이상이면 다수 사상자로 보고, 두 번째 이송 때 병원을 나눌지 묻는다 (HOSPITAL-SPLIT-01)"
+  },
   "stretcher_speed_factor": {
     "value": 0.7,
     "source": "추정",

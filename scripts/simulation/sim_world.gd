@@ -268,6 +268,11 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.transfer = CommandTransfer.new(sim)
 	if sim._phase_params.params.has("transfer_face_m"):
 		sim.transfer.face_cells = sim._phase_params.value("transfer_face_m") / building.cell_size_m
+	# 전진지휘 (SOP 101-3.1.2·3.2·3.3, 2026-12-08 B2): 층수가 많거나 큰 스테이지면 처음부터 고정지휘해야 하는 재난
+	sim.command.post.transferred_fn = sim.transfer.transferred
+	if sim._phase_params.params.has("forward_large_levels"):
+		var stage_major := int(str(sim.scenario.get("stage", "0")).get_slice("-", 0))
+		sim.command.post.large = building.levels().size() >= int(sim._phase_params.value("forward_large_levels")) 			or building.basement_level() != -9999 or stage_major >= int(sim._phase_params.value("forward_large_stage"))
 	sim.elevator = ElevatorSystem.new(sim.fire, sim.units, sim.pathfinder, sim.events)
 	sim.lifeline = LifelineSystem.new(sim.fire, sim.units, sim.pathfinder, hazard_params, sim.events)
 	if building_data is Dictionary:

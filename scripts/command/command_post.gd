@@ -1,15 +1,17 @@
 class_name CommandPost
 extends RefCounted
 ## 지휘소와 후착대 임무 받기 (P4-4, 기획안 9-1-1, SOP 101-2.1⑤·101-3·103-2.1·104-1.3).
-##   지휘 방식: 이동지휘(MOBILE, 시작) / 고정지휘(FIXED). 지휘권 선언 때 지휘 위치(지휘소)를 정하면 지휘관이 그 반경 안에 있는 동안 고정지휘.
+##   지휘 방식: 이동지휘(MOBILE, 시작) / 고정지휘(FIXED) / 전진지휘(FORWARD). 지휘권 선언 때 지휘 위치(지휘소)를 정하면 지휘관이 그 반경 안에 있는 동안 고정지휘.
+##     지휘관이 건물 안(위험지역)에 들어가 대원과 함께하면 전진지휘 (SOP 101-3.1.2, 2026-12-08 B2): 이동지휘와 같은 대가(상황판 갱신 지연·일상 보고 놓침)를
+##     지휘소가 없어도 받는다. 규모가 크거나 빠르게 커질 재난(large)이거나 이양받은 뒤면 디브리핑에 지적 (101-3.2·3.3).
 ##     지휘소를 떠나면 이동지휘: 전술상황판 갱신이 늦고, 일상 보고(전략·전술 무전) 일부를 놓친다. 안전·구조대상자 무전은 놓치지 않는다.
 ##   후착대: 도착 보고 뒤 지휘소가 없으면 차 옆에서 기다리며 주기적으로 "임무 주십시오", 지휘소(또는 직전대기 장소)가 있으면 그리로 와서 줄을 선다.
 ##     지휘관이 지휘소를 떠나면 줄 선(임무 없는) 출동대는 지휘관을 따라 모인다. 도착부터 첫 임무까지 기다린 시간을 기록한다.
 ##   구역 설치: 안전구역·환자 집결지·진입통제선은 지휘관이 지도에 찍고, 가까운 임무 없는 조가 가서 설치한다(작업 시간).
 ## 시뮬레이션 코드 (화면 참조 없음). 수치는 data/command/radio_params.json
 
-enum Mode { MOBILE, FIXED }
-const MODE_NAMES := {Mode.MOBILE: "이동지휘", Mode.FIXED: "고정지휘"}
+enum Mode { MOBILE, FIXED, FORWARD }
+const MODE_NAMES := {Mode.MOBILE: "이동지휘", Mode.FIXED: "고정지휘", Mode.FORWARD: "전진지휘"}
 
 var command: CommandSystem
 var units: UnitSystem
@@ -40,6 +42,12 @@ var _asked: Dictionary = {}  # squad id -> 마지막으로 임무를 물은 틱
 var _queued: Dictionary = {}  # squad id -> 줄 선 장소 칸 (지휘소·직전대기·지휘관 곁)
 var _no_crew_logged: Dictionary = {}  # job index -> true
 var _was_mode := Mode.MOBILE
+## 규모가 크고 복잡하거나 빠른 확대 가능성이 있는 재난 — 처음부터 고정지휘 (SOP 101-3.2). sim_world 가 건물로 정한다
+var large := false
+## 전진지휘 기록 [{tick, end, why}] — why: "" (문제없음) / 지적할 까닭
+var forward_log: Array[Dictionary] = []
+## 지휘권을 이양받았는가 (이양받은 현장지휘관은 고정지휘, 101-3.3) — CommandTransfer 가 알려 준다
+var transferred_fn := Callable()
 
 
 func _init(p_command: CommandSystem, p_units: UnitSystem, p_pathfinder: Pathfinder, params: ParamTable, p_events: SimEventLog, cell_m: float) -> void:
@@ -62,7 +70,7 @@ func has_post() -> bool:
 
 ## 이동지휘라서 상황판 갱신이 늦고 일상 보고를 놓치는가 (지휘소를 정한 뒤 떠났을 때만)
 func penalized() -> bool:
-	return has_post() and mode == Mode.MOBILE
+	return mode == Mode.FORWARD or (has_post() and mode == Mode.MOBILE)
 
 
 ## 지휘소를 정한다 (선언·지휘소 옮기기·이양). 지휘관이 멀면 걸어간다. 위치가 위험하면 post_danger 사건 (카드)
@@ -150,15 +158,28 @@ func step(tick: int) -> void:
 
 
 func _step_mode(tick: int) -> void:
-	if not has_post():
-		mode = Mode.MOBILE
-		return
 	var c := command.commander
-	var inside := c.level == 1 and c.pos.distance_to(Vector2(post) + Vector2(0.5, 0.5)) <= _radius
-	mode = Mode.FIXED if inside else Mode.MOBILE
+	if not c.aboard and command.interior != null and command.interior.indoor(c.level, c.pos):
+		mode = Mode.FORWARD
+	elif not has_post():
+		mode = Mode.MOBILE
+	else:
+		var near := c.level == 1 and c.pos.distance_to(Vector2(post) + Vector2(0.5, 0.5)) <= _radius
+		mode = Mode.FIXED if near else Mode.MOBILE
 	if mode != _was_mode:
+		if _was_mode == Mode.FORWARD and not forward_log.is_empty():
+			forward_log[-1].end = tick
 		_was_mode = mode
-		events.add(tick, "command_mode", {"mode": MODE_NAMES[mode]})
+		var data := {"mode": MODE_NAMES[mode]}
+		if mode == Mode.FORWARD:
+			var why := ""
+			if transferred_fn.is_valid() and transferred_fn.call():
+				why = "이양받은 현장지휘관은 고정지휘 (SOP 101-3.3)"
+			elif large:
+				why = "규모가 크거나 빠르게 커질 재난은 처음부터 고정지휘 (SOP 101-3.2)"
+			forward_log.append({"tick": tick, "end": -1, "why": why})
+			data["why"] = why
+		events.add(tick, "command_mode", data)
 		_queued.clear()
 
 
@@ -184,7 +205,8 @@ func _step_squads(tick: int) -> void:
 	var place := Vector2i(-1, -1)
 	if forward.x >= 0:
 		place = forward
-	elif has_post() and mode == Mode.FIXED:
+	elif has_post() and mode != Mode.MOBILE:
+		# 고정지휘, 또는 지휘관이 건물 안(전진지휘)이면 지휘소에서 기다린다 — 위험지역으로 따라 들어가지 않게
 		place = post
 	elif has_post():
 		place = Vector2i(command.commander.pos.floor())

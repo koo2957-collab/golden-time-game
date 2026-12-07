@@ -236,8 +236,16 @@ func _check_command_post() -> Dictionary:
 			designated.append(e)
 	if not designated.is_empty():
 		posts = designated
+	# 전진지휘 (SOP 101-3, 2026-12-08 B2): 큰 재난이거나 이양받은 뒤 지휘관이 건물 안에 들어갔으면 지적
+	var wrong_forward: Array[Dictionary] = []
+	if sim.command.post:
+		for f: Dictionary in sim.command.post.forward_log:
+			if str(f.why) != "":
+				wrong_forward.append(f)
 	if posts.is_empty():
-		return {}
+		if wrong_forward.is_empty():
+			return {}
+		return {"score": 0.3, "detail": "%s 전진지휘 — %s" % [_t(wrong_forward[0].tick), wrong_forward[0].why]}
 	var sum := 0.0
 	var parts: PackedStringArray = []
 	for p in posts:
@@ -253,7 +261,11 @@ func _check_command_post() -> Dictionary:
 			detail += " / 후착대 임무 대기 총 %d초 (%s)" % [w.total_s, w.detail]
 		if designated.is_empty():
 			detail += " / 지휘소를 정하지 않음"
-	return {"score": sum / posts.size(), "detail": detail}
+	var score := sum / posts.size()
+	if not wrong_forward.is_empty():
+		score *= 0.5
+		detail += " / %s 전진지휘 — %s" % [_t(wrong_forward[0].tick), wrong_forward[0].why]
+	return {"score": score, "detail": detail}
 
 
 func _check_survival() -> Dictionary:
@@ -601,7 +613,38 @@ func _check_ems_transport() -> Dictionary:
 		var t := (p.depart_tick - v.rescued_tick) * SimClock.TICK_DT
 		sum += _linear(t, _params.good_s, _params.bad_s)
 		parts.append("%s 구조 %d분 %02d초 뒤 이송 출발%s" % [v.label(), roundi(t) / 60, roundi(t) % 60, " · %s 병원 인계" % _t(p.handover_tick) if p.handover_tick >= 0 else ""])
-	return {"score": sum / ems.patients.size(), "detail": ", ".join(parts)}
+	var score := sum / ems.patients.size()
+	# 이송 우선순위 긴급 → 응급 → 비응급 (SOP 402-2.3.2, 2026-12-08 B9): 더 급한 환자가 현장에 남았는데 덜 급한 환자를 먼저 보냈으면
+	var order_bad := _transport_order_breach()
+	if order_bad != "":
+		score *= 0.7
+		parts.append(order_bad)
+	# 한 병원에 몰림 (SOP 402-2.3.3)
+	var crowded := sim.events.of_type("ems_crowded")
+	if not crowded.is_empty():
+		score *= 0.8
+		parts.append("%s에 몰려 인계 지연 %d명 — 병원을 나눠 보낸다 (SOP 402-2.3.3)" % [crowded[0].hospital, crowded.size()])
+	return {"score": score, "detail": ", ".join(parts)}
+
+
+## 덜 급한 환자를 먼저 보낸 첫 사례 글 (없으면 ""). 급한 정도 = 분류표(없으면 실제 중증도), 지연(사망)은 맨 뒤
+func _transport_order_breach() -> String:
+	var ems := sim.ems
+	var rank := func(p: EmsSystem.Patient) -> int:
+		var t: int = p.tag if p.tag >= 0 else p.triage
+		return {EmsSystem.Triage.URGENT: 0, EmsSystem.Triage.EMERGENT: 1, EmsSystem.Triage.MINOR: 2}.get(t, 3)
+	for p in ems.patients:
+		if p.depart_tick < 0:
+			continue
+		for q in ems.patients:
+			if q == p or rank.call(q) >= rank.call(p):
+				continue
+			var vq := sim.rescue.victims[q.victim_id]
+			# q 가 p 출발 때 이미 구조돼 현장에 있었고 살아 있었는데 p 보다 늦게(또는 못) 떠났다
+			if vq.rescued_tick >= 0 and vq.rescued_tick <= p.depart_tick and (q.depart_tick < 0 or q.depart_tick > p.depart_tick) and vq.state != Victim.State.DEAD:
+				return "%s %s 환자를 %s 환자(%s)보다 먼저 이송 — 긴급 → 응급 → 비응급 순 (SOP 402-2.3.2)" % [
+					_t(p.depart_tick), ems.triage_name(p), ems.triage_name(q), vq.label()]
+	return ""
 
 
 func _check_search_order() -> Dictionary:

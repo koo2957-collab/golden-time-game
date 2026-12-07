@@ -50,6 +50,15 @@ static func for_building(b: BuildingData) -> Dictionary:
 	out["roof_pattern"] = str(m.get("roof_pattern", ""))
 	var cap: Variant = d.get("roof_cap", {})
 	out["roof_cap"] = Color(str(cap.get("value", "#e4e0d6")) if cap is Dictionary else "#e4e0d6")
+	# 간판 (2026-12-08 — 건물 JSON signs, 낙하 위험)
+	var sg: Dictionary = d.get("shop_sign", {})
+	out["sign_board"] = Color(str(sg.get("board", "#f8fafc")))
+	out["sign_edge"] = Color(str(sg.get("edge", "#1e3a8a")))
+	out["sign_text"] = Color(str(sg.get("text", "#1d4ed8")))
+	out["sign_bottom"] = float(sg.get("bottom", 0.22))
+	out["sign_top"] = float(sg.get("top", 0.62))
+	out["sign_drop_m"] = float(sg.get("warn_drop_m", 0.6))
+	out["sign_fallen_depth"] = float(sg.get("fallen_depth_cells", 0.8))
 	var mm: Variant = d.get("min_mark_px", {})
 	out["min_mark_px"] = float(mm.get("value", 4.0)) if mm is Dictionary else 4.0
 	return out

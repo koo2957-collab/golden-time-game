@@ -622,6 +622,7 @@ func _draw_shell() -> void:
 	_flush_batch()
 	for t: Array in texts:
 		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
+	_draw_shop_signs()
 	# 창 상태 표시: 화염 분출·깨진 유리·창가의 사람 (위층 외벽 위로 불꽃이 올라가도록 외벽 다음에)
 	for it in _shell:
 		if it.kind == "floor":
@@ -634,6 +635,97 @@ func _draw_shell() -> void:
 	_draw_shell_plumes()
 	_draw_shell_markers()
 	_draw_floor_hover()
+
+
+## 간판 (2026-12-08): 건물 JSON signs 를 외관 남·동 면에 그린다 (북·서 면은 화면 뒤라 안 보인다).
+## 낙하 경고(FallSystem.sign_due) 뒤에는 한쪽 끝이 처지고, 떨어지면 면에서 빠진다 (바닥 그림은 _draw_fallen_signs)
+func _draw_shop_signs() -> void:
+	var b := sim.building
+	if b.signs.is_empty():
+		return
+	var fp := _shell_fp
+	for i in b.signs.size():
+		if sim.falls != null and sim.falls.sign_fallen.has(i):
+			continue
+		var sg: Dictionary = b.signs[i]
+		var r: Rect2i = sg.rect
+		var face := ""
+		var u0 := 0.0
+		var u1 := 0.0
+		if r.end.y >= fp.end.y:
+			face = "S"
+			u0 = maxf(r.position.x, fp.position.x)
+			u1 = minf(r.end.x, fp.end.x)
+		elif r.end.x >= fp.end.x:
+			face = "E"
+			u0 = maxf(r.position.y, fp.position.y)
+			u1 = minf(r.end.y, fp.end.y)
+		if face == "" or u1 <= u0:
+			continue
+		var span := _level_span(int(sg.level))
+		if span.is_empty():
+			continue
+		var fh: float = span[1] - span[0]
+		var hb: float = span[0] + fh * float(_facade.get("sign_bottom", 0.22))
+		var ht: float = span[0] + fh * float(_facade.get("sign_top", 0.62))
+		var drop := float(_facade.get("sign_drop_m", 0.6)) if sim.falls != null and sim.falls.sign_due.has(i) else 0.0
+		var pts := PackedVector2Array([_face_point(face, u0, hb), _face_point(face, u1, hb - drop), _face_point(face, u1, ht - drop), _face_point(face, u0, ht)])
+		var board: Color = THERMAL_STRUCTURE.lightened(0.15) if thermal else (_facade.get("sign_board", Color.WHITE) as Color)
+		var edge: Color = SHELL_LINE if thermal else (_facade.get("sign_edge", Color.NAVY_BLUE) as Color)
+		draw_colored_polygon(pts, board)
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), edge, 1.5)
+		var text := str(sg.get("text", ""))
+		if thermal or text == "":
+			continue
+		# 글자 크기 = 간판 높이의 60% (화면에서 너무 작으면 생략)
+		var h_px := (pts[0] - pts[3]).length()
+		var size := int(h_px * 0.6)
+		var w_px := (pts[1] - pts[0]).length()
+		var font := PlanStyle.font()
+		while size >= 7 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > w_px * 0.9:
+			size -= 1
+		if size < 7:
+			continue
+		var mid := (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		# 글자를 벽면 방향으로 기울인다 (가로축 = 면을 따라, 세로축 = 화면 세로 — 벽에 쓴 글씨처럼)
+		var along := (pts[1] - pts[0]).normalized()
+		draw_set_transform_matrix(Transform2D(along, Vector2(0, 1), mid))
+		draw_string(font, Vector2(-tw * 0.5, size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, _facade.get("sign_text", Color.BLUE) as Color)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## 외관에서 그 층의 [아래 높이, 위 높이] (1층 = 0 ~ 천장, 줄여 그린 층이면 빈 배열)
+func _level_span(lv: int) -> Array:
+	if lv == _first_level:
+		return [0.0, CEILING_M]
+	for it in _shell:
+		if it.kind == "floor" and int(it.level) == lv:
+			return [float(it.h0), float(it.h1)]
+	return []
+
+
+## 떨어진 간판: 낙하 지점(FallSystem 과 같은 곳 — 간판 칸 중심에서 바깥으로 2칸) 바닥에 눕힌다
+func _draw_fallen_signs() -> void:
+	var b := sim.building
+	if b.signs.is_empty() or sim.falls == null or sim.falls.sign_fallen.is_empty():
+		return
+	var depth_c := float(_facade.get("sign_fallen_depth", 0.8))
+	for i: int in sim.falls.sign_fallen:
+		if i >= b.signs.size():
+			continue
+		var r: Rect2i = b.signs[i].rect
+		var out := Vector2(0, 1) if r.end.y >= _shell_fp.end.y else Vector2(1, 0)
+		var c := Vector2(r.get_center()) + out * 2.0
+		var along := Vector2(1, 0) if out.y != 0.0 else Vector2(0, 1)
+		var half := along * maxf(r.size.x, r.size.y) * 0.5
+		var d := out * depth_c * 0.5
+		var tilt := along.orthogonal() * 0.3
+		var pts := PackedVector2Array([proj.to_screen(c - half - d - tilt, 0.04), proj.to_screen(c + half - d + tilt, 0.04),
+			proj.to_screen(c + half + d + tilt, 0.04), proj.to_screen(c - half + d - tilt, 0.04)])
+		var board: Color = THERMAL_STRUCTURE.lightened(0.15) if thermal else (_facade.get("sign_board", Color.WHITE) as Color).darkened(0.25)
+		draw_colored_polygon(pts, board)
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), _facade.get("sign_edge", Color.NAVY_BLUE) as Color, 1.5)
 
 
 ## 층 고르기 (P4-5): 마우스를 올린 층의 외벽 테두리를 노랗게 (SelectionController가 hover_floor를 정한다)
@@ -1290,6 +1382,7 @@ func _draw() -> void:
 		if depth == 0:
 			_draw_face_labels()
 		_draw_staging()
+		_draw_fallen_signs()
 		if depth == 0 and not skip_live:
 			ZoneDraw.draw_ground(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
 	if not skip_live:

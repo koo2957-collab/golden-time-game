@@ -38,3 +38,14 @@ func test_every_material_complete() -> void:
 			continue
 		var b := BuildingData.from_file("res://data/buildings/" + path)
 		assert_true(mats.has(FacadeSkin.material_of(b)), "%s 재질이 표에 있다" % path)
+
+## 간판 (2026-12-08): 건물 JSON signs 의 글자를 읽고, 외관 그림 값에 간판 색·높이 비율이 있다
+func test_shop_sign_values() -> void:
+	var b := BuildingData.from_file("res://data/buildings/commercial_3f.json")
+	assert_true(not b.signs.is_empty(), "상가에 간판이 있다")
+	assert_true(str(b.signs[0].text).contains("학원"), "간판 글자 (%s)" % b.signs[0].text)
+	var f := FacadeSkin.for_building(b)
+	for k in ["sign_board", "sign_edge", "sign_text"]:
+		assert_true(f.get(k) is Color, k)
+	assert_true(float(f.sign_bottom) < float(f.sign_top), "간판 아래 < 위")
+	assert_true(float(f.sign_drop_m) > 0.0, "낙하 경고 뒤 처짐")

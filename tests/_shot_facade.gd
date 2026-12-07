@@ -44,6 +44,12 @@ func _run() -> void:
 	var z := clampf(minf(vp.x / maxf(size.x, 1.0), vp.y / maxf(size.y, 1.0)), 0.15, 2.0)
 	if args.size() > 3:
 		z = float(args[3])
+	# 간판 상태 견본 (2026-12-08): 5번째 인자 warn = 낙하 경고(처짐), fall = 떨어짐
+	if args.size() > 4 and args[4] == "warn":
+		sim.falls.sign_due[0] = sim.clock.tick + 99999
+	elif args.size() > 4 and args[4] == "fall":
+		sim.falls.sign_fallen[0] = sim.clock.tick
+	layer.queue_redraw()
 	print("rect=", r, " top=", top, " size=", size, " zoom=", z)
 	for i in 15:
 		world.camera.zoom = Vector2(z, z)

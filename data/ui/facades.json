@@ -11,6 +11,8 @@
   ],
   "default": "concrete",
   "min_mark_px": {"value": 4.0, "note": "무늬 선 사이가 화면에서 이보다 좁으면(멀리서 보면) 그 무늬를 그리지 않는다"},
+  "shop_sign": {"board": "#f8fafc", "edge": "#1e3a8a", "text": "#1d4ed8", "bottom": 0.22, "top": 0.62, "warn_drop_m": 0.6, "fallen_depth_cells": 0.8,
+    "note": "건물 JSON signs 의 간판(낙하 위험 — SOP 212-1.4)을 외관 면에 그린다. bottom·top = 그 층 높이에 대한 간판 아래·위 비율, 낙하 경고 뒤에는 한쪽 끝이 warn_drop_m 만큼 처져 보이고, 떨어지면 낙하 지점 바닥에 눕힌다 (화면 설정)"},
   "roof_cap": {"value": "#e4e0d6", "note": "옥상 난간 위 두겁(흰 띠)"},
   "materials": {
     "brick": {"label": "붉은 벽돌", "wall": "#9a4532", "band": "#cfc8bb", "roof": "#4d8a5b",

@@ -222,7 +222,8 @@ func _parse(data: Dictionary) -> void:
 			"levels": sh.get("levels", []).map(func(l: Variant) -> int: return int(l))})
 	for sg: Dictionary in data.get("signs", []):
 		var r: Array = sg.get("rect", [0, 0, 1, 1])
-		signs.append({"name": str(sg.get("name", "간판")), "rect": Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), "level": int(sg.get("level", 2))})
+		signs.append({"name": str(sg.get("name", "간판")), "rect": Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), "level": int(sg.get("level", 2)),
+			"text": str(sg.get("text", ""))})
 	if width <= 0 or height <= 0:
 		load_errors.append("width/height가 올바르지 않습니다.")
 		return

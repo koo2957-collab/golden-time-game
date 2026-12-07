@@ -4161,7 +4161,34 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 		var lay := _carry_layout(crew, alpha)
 		if not lay.is_empty():
 			return lay.partner
-	return _line_stagger(ff, p)
+	return _cross_crew_nudge(ff, _line_stagger(ff, p))
+
+
+## 다른 분대 사람과 겹쳐 지나가지 않게 (2026-12-08 대원 움직임 — 걷는 분대가 선 분대를 뚫고 지나갔다):
+## 걷는 대원이 다른 분대 대원(·지휘관)과 cross_avoid_m 안으로 붙으면 그 사람에게서 멀어지는 쪽으로 비켜 그린다.
+## 선 사람은 그대로 두고 걷는 사람만 비킨다. 비킨 자리가 벽이면 그대로. 시뮬레이션 자리는 바꾸지 않는다
+func _cross_crew_nudge(ff: Firefighter, p: Vector2) -> Vector2:
+	if ff.incapacitated or ff.aboard or ff.pos.distance_squared_to(ff.prev_pos) < 0.000001:
+		return p
+	var r := float(HoseDraw.style().get("cross_avoid_m", 0.7)) / sim.units.cell_size_m
+	var push := Vector2.ZERO
+	var others: Array = sim.units.firefighters.duplicate()
+	others.append(sim.command.commander)
+	for o: Firefighter in others:
+		if o == ff or o.crew_id == ff.crew_id or o.level != ff.level or o.aboard:
+			continue
+		var d := p - o.pos
+		var dist := d.length()
+		if dist >= r:
+			continue
+		if dist < 0.001:
+			d = (ff.pos - ff.prev_pos).rotated(PI / 2.0)
+		push += d.normalized() * (r - dist)
+	if push == Vector2.ZERO:
+		return p
+	push = push.limit_length(r)
+	var q := p + push
+	return q if sim.building.is_walkable(ff.level, floori(q.x), floori(q.y)) else p
 
 
 ## 줄지어 걷거나 선 분대: 조원을 걷는 방향의 옆으로 번갈아 비켜 그린다 (2026-12-08 — 0.5m 간격이라 셋이 한 몸처럼 겹쳐 보였다).

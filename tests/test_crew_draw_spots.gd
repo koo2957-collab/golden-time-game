@@ -261,3 +261,29 @@ func test_indoor_spray_kneels() -> void:
 	var sl := layer._spray_layout(crew, art, 0.0)
 	assert_eq(str(sl.anims.get(crew.leader.id, "")), "spray_ln", "관창수는 무릎 꿇고 방수 (연기가 낮지 않아도 건물 안)")
 	_free(nodes)
+
+
+## 걷는 대원이 다른 분대 대원과 겹치면 멀어지는 쪽으로 비켜 그린다 (2026-12-08 — 분대끼리 뚫고 지나갔다). 선 사람은 그대로
+func test_walker_sidesteps_other_crew() -> void:
+	var sim := SimWorld.from_scenario(SCENARIO, false)
+	var nodes := _layer(sim)
+	var layer: FloorLayer = nodes[0]
+	var a: Firefighter = sim.units.get_crew(0).leader
+	var other: Firefighter = null
+	for ff in sim.units.firefighters:
+		if ff.crew_id != a.crew_id:
+			other = ff
+			break
+	var spot := Vector2(6.5, 30.5)
+	for ff in [a, other]:
+		ff.aboard = false
+		ff.level = 1
+		ff.path.clear()
+	other.pos = spot
+	other.prev_pos = spot
+	a.pos = spot + Vector2(0.3, 0.0)
+	a.prev_pos = a.pos - Vector2(0.0, 0.2)
+	var shown := layer._cross_crew_nudge(a, a.pos)
+	assert_true(shown.distance_to(other.pos) > a.pos.distance_to(other.pos), "걷는 대원은 멀어지는 쪽으로 (%s → %s)" % [a.pos, shown])
+	assert_eq(layer._cross_crew_nudge(other, other.pos), other.pos, "선 사람은 그대로")
+	_free(nodes)

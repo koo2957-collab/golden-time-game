@@ -28,6 +28,10 @@
   "carry_speed_factor": {"value": 0.5, "source": "추정", "note": "2인 운반 시 이동 속도 비율"},
   "window_break_s": {"value": 5, "source": "추정", "note": "창 파괴(배연)에 걸리는 시간 (1명)"},
 
+  "flameover_min_spread": {"value": 1.0, "source": "게임 설정값", "note": "플래임오버가 일어나는 통로: 방 내장재(lining)의 화염 전파 계수(data/materials flame_spread)가 이 값 이상 (방음재·샌드위치패널 등). SOP 210-2.1 복도 같은 통로의 벽·바닥 표면 가연물 (2026-12-08 B5)"},
+  "flameover_sign_temp_c": {"value": 300, "source": "게임 설정값", "note": "그런 통로의 상부층이 이 온도에 이르면 안의 대원이 벽면 그을음·열기를 보고 플래임오버 우려를 묻는다 (원문에 온도 없음)"},
+  "flameover_temp_c": {"value": 450, "source": "게임 설정값", "note": "그런 통로의 상부층이 이 온도에 이르면 벽·바닥 표면 가연물로 화염이 한꺼번에 번진다 (원문에 온도 없음 — 고온층 복사로 표면이 착화하는 정도)"},
+  "flameover_speed_mps": {"value": 1.5, "source": "게임 설정값", "note": "플래임오버 화염이 통로를 따라 번지는 빠르기 (가장 가까운 불에서부터)"},
   "rollover_margin_c": {"value": 100, "source": "추정", "note": "상부층이 플래시오버 온도보다 이만큼 낮아지면 롤오버 징후 (교재: 롤오버는 플래시오버의 전조)"},
   "rollover_min_layer_m": {"value": 0.5, "source": "추정", "note": "천장 부근에 고온 가스층이 이 이상 있어야 롤오버가 보인다"},
   "backdraft_gas_pct": {"value": 12.5, "source": "교재", "note": "CO 폭발범위 하한 12.5%"},

@@ -936,7 +936,7 @@ func receo_items() -> Array:
 			inside += 1
 			min_air = minf(min_air, ff.air_ratio())
 	var signs := 0
-	for t in ["rollover_sign", "backdraft_sign", "fgi_warning"]:
+	for t in ["rollover_sign", "backdraft_sign", "fgi_warning", "flameover_sign", "flameover"]:
 		for e in sim.events.of_type(t):
 			if sim.clock.tick - int(e.tick) <= cmd.safety.factor_recent_ticks:
 				signs += 1

@@ -598,6 +598,39 @@
       "debrief": "연소 확대 방지를 위해 난방연료(가스·유류)를 먼저 차단·제거한다. 가스 폭발에 유의한다."
     },
     {
+      "id": "FLAMEOVER-01",
+      "scene": "judgment",
+      "monologue": "{room} 벽이 그을리고 바닥이 뜨겁다. 뒤쪽이 걱정된다.",
+      "title": "플래임오버 우려",
+      "phase": "진입",
+      "trigger": "flameover_sign",
+      "asker": "현장 대원",
+      "urgency": "긴급",
+      "text": "{room} 벽면이 그을리고 열기가 심합니다!",
+      "options": [
+        {
+          "text": "퇴로 쪽으로 물러나 입구를 지켜",
+          "grade": "최선",
+          "effect": "withdraw"
+        },
+        {
+          "text": "벽·천장을 분무로 식히며 버텨",
+          "grade": "허용",
+          "effect": "cool_and_close"
+        },
+        {
+          "text": "화점이 가깝다, 빨리 밀고 들어가",
+          "grade": "치명",
+          "effect": "hold"
+        }
+      ],
+      "sop_ref": [
+        "SOP 210-2.1",
+        "SOP 210-2.2"
+      ],
+      "debrief": "통로의 벽·바닥 표면 가연물로 화염이 급속히 번지면(플래임오버) 대원 뒤쪽에서 연소가 확대되어 고립된다. 징후가 보이면 퇴로부터 확보한다."
+    },
+    {
       "id": "POWER-01",
       "title": "전기설비 확인",
       "phase": "안전",

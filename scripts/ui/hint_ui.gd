@@ -102,7 +102,7 @@ func _check() -> void:
 	for e in ev.of_type("entry_factors"):
 		if str(e.factors).contains("⑧"):
 			_trigger("entry_with_signs")
-	for type in ["rollover_sign", "backdraft_sign", "air_alarm", "mayday", "victim_found", "tactical_halt"]:
+	for type in ["rollover_sign", "backdraft_sign", "flameover_sign", "air_alarm", "mayday", "victim_found", "tactical_halt"]:
 		if not ev.of_type(type).is_empty():
 			_trigger(type)
 	for type in ["exposure_heating", "collapse_sign", "jump_risk", "debris_zone", "shaft_heat", "sign_warning", "victim_trapped", "hydrant_out", "knockdown_reported", "end_suggested"]:

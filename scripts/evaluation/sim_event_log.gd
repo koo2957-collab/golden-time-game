@@ -136,6 +136,10 @@ static func describe_text(e: Dictionary) -> String:
 			text = "검색 완료 — %s (%s)" % [e.room, e.crew]
 		"rollover_sign":
 			text = "롤오버 징후 (천장 화염, 플래시오버 임박) — %s" % e.room
+		"flameover_sign":
+			text = "%s 벽면 그을음·열기 — 플래임오버 우려 (%s)" % [e.room, e.crew]
+		"flameover":
+			text = "플래임오버 — %s 벽·바닥 표면으로 화염 급속 확산%s" % [e.room, " · 안에 %s" % e.crews if str(e.get("crews", "")) != "" else ""]
 		"backdraft_sign":
 			text = "백드래프트 징후 (문틈 검은 연기·휘파람 소리·문 뜨거움) — %s" % e.room
 		"backdraft":

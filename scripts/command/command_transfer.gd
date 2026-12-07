@@ -90,7 +90,7 @@ func options() -> Dictionary:
 	var dangers: PackedStringArray = []
 	if cmd.safety.emergency():
 		dangers.append("긴급탈출 상황")
-	for t in ["rollover_sign", "backdraft_sign", "collapse_sign", "fgi_warning", "debris_zone"]:
+	for t in ["rollover_sign", "backdraft_sign", "flameover_sign", "flameover", "collapse_sign", "fgi_warning", "debris_zone"]:
 		if not sim.events.of_type(t).is_empty():
 			dangers.append(SimEventLog.describe_text(sim.events.of_type(t)[-1]).split(" — ")[0])
 	var safety_truth := ", ".join(dangers) if not dangers.is_empty() else "확인된 특수현상 징후 없음"

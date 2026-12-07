@@ -26,7 +26,7 @@ const NOTICE_TYPES: Array[String] = [
 	"door_opened", "door_closed", "door_forced", "door_cannot_close", "door_unreachable",
 	"heat_blocked", "heat_retreat", "heat_stress_retreat", "heat_stress_high", "air_alarm", "scba_swapped",
 	"victim_found", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup",
-	"rescue_hose_crew", "exit_blocked", "search_done", "rollover_sign", "backdraft_sign", "backdraft",
+	"rescue_hose_crew", "exit_blocked", "search_done", "rollover_sign", "backdraft_sign", "backdraft", "flameover_sign", "flameover",
 	"fgi_warning", "window_vented", "entry_wait", "entry_rejected", "entry_denied", "zone_set", "zone_rejected", "zone_warning", "triage_post_set", "victim_handover", "rescue_no_point", "rescue_need_point", "put_down_rejected", "ems_takeover", "triage_tagged", "withdraw", "auto_slow",
 	"squad_dispatched", "staging_full", "order_en_route", "span_warning", "division_set", "division_cleared",
 	"face_seen", "site_info_found", "clue_found", "witness_arrived", "statement", "ask_too_far", "ask_cancelled",
@@ -680,7 +680,7 @@ func _refresh_emergency() -> void:
 func _draw_vignette() -> void:
 	var hot := sim.command.safety.emergency()
 	if not hot:
-		for t in ["rollover_sign", "backdraft_sign", "fgi_warning", "collapse_sign", "jump_risk"]:
+		for t in ["rollover_sign", "backdraft_sign", "fgi_warning", "flameover_sign", "flameover", "collapse_sign", "jump_risk"]:
 			var list := sim.events.of_type(t)
 			if not list.is_empty() and (sim.clock.tick - int(list[-1].tick)) * SimClock.TICK_DT < 30.0:
 				hot = true

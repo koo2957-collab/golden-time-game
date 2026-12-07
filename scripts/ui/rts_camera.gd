@@ -26,7 +26,10 @@ var _shake_t := 0.0
 
 
 func _ready() -> void:
-	EventBus.screen_shake_requested.connect(shake)
+	# 오토로드를 이름(EventBus)으로 쓰면, 점검 스크립트(-s)가 RtsCamera 상수를 읽을 때 오토로드보다 먼저 컴파일되어 깨진다 (2026-12-08)
+	var bus := get_node_or_null("/root/EventBus")
+	if bus:
+		bus.screen_shake_requested.connect(shake)
 
 
 ## 화면을 strength_px(화면 픽셀)만큼 duration_s 동안 흔든다 (점점 약하게). 화면 흔들림을 끄면 안 흔든다

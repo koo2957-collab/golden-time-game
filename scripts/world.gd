@@ -337,6 +337,9 @@ func _show_debrief() -> void:
 	report["decision_lines"] = decision_lines()
 	_last_report = report
 	hud.debrief.show_report(report, Evaluator.save(report) if not sim.view_only else "")
+	# 튜토리얼 안내판은 디브리핑 위에 남지 않게 (2026-12-08 — 안내판이 디브리핑 머리말을 가렸다)
+	if hud.tutorial_ui:
+		hud.tutorial_ui.visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:

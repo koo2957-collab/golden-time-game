@@ -16,3 +16,24 @@ static func split(text: String) -> String:
 		# 앞이 점이 아닌 문장 끝 부호 + 빈칸 (… 와 "...": 점 여러 개는 그대로)
 		_re.compile("(?<![.])([.?!])[ \\t]+(?=\\S)")
 	return _re.sub(text, "$1\n", true)
+
+
+## 줄마다 문장을 나누되, 나뉜 뒤 줄은 그 줄의 들여쓰기(와 "→ "·"• " 머리표 너비)만큼 들여 쓴다 (디브리핑 목록, 2026-12-08)
+static func split_indented(text: String) -> String:
+	var out: PackedStringArray = []
+	for line in text.split("\n"):
+		var s := split(line)
+		if s == line:
+			out.append(line)
+			continue
+		var ws := line.length() - line.lstrip(" ").length()
+		var body := line.lstrip(" ")
+		# 앞쪽 bbcode 꼬리표([color=..] 등)를 걷어 내고 머리표를 본다
+		while body.begins_with("[") and body.find("]") > 0:
+			body = body.substr(body.find("]") + 1)
+		var extra := "  " if body.begins_with("→") or body.begins_with("•") else ""
+		var parts := s.split("\n")
+		out.append(parts[0])
+		for k in range(1, parts.size()):
+			out.append(" ".repeat(ws) + extra + parts[k])
+	return "\n".join(out)

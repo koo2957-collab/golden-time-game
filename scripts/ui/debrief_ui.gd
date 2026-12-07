@@ -116,15 +116,16 @@ func _header(saved_path: String) -> String:
 	var axes: PackedStringArray = []
 	for a: Dictionary in r.axes:
 		axes.append("%s %s" % [a.name, "%d%%" % roundi(a.score * 100.0) if a.applicable else "해당 없음"])
-	lines.append("[color=#%s]%s   (가중치: 전술 우선순위 순, SOP 106-1.1②)[/color]" % [TEXT, "  ·  ".join(axes)])
+	lines.append("[color=#%s]%s[/color]" % [TEXT, "  ·  ".join(axes)])
 	var kd := float(r.get("knockdown_s", -1.0))
 	var ac := float(r.get("all_clear_s", -1.0))
 	lines.append("[color=#%s]진화 기록: 초진 %s · 완진 선언 %s · 총 사용 수량 %dL · 수손 %dL · 재발화 %d건 · 소실 정도 %s (%d%%)[/color]" % [TEXT,
 		_clock(kd) if kd >= 0.0 else "없음", _clock(ac) if ac >= 0.0 else "없음", int(r.get("water_total_l", 0)), int(r.get("water_damage_l", 0)),
 		int(r.get("rekindles", 0)), str(r.get("loss_class", "")), roundi(float(r.get("loss_ratio", 0.0)) * 100.0)])
 	lines.append("[color=#%s]판정 근거: %s · 결과는 지도·개선 용도로만 씁니다 (SOP 113-3.1.6)[/color]" % [DIM, r.get("basis", "")])
+	# 저장 경로(긴 파일 경로)는 보이지 않는다 — 교육생에게 필요 없는 글 (2026-12-08 글자 줄이기). '보고서 저장' 단추가 따로 있다
 	if saved_path != "":
-		lines.append("[color=#%s]결과 저장: %s[/color]" % [DIM, ProjectSettings.globalize_path(saved_path)])
+		lines.append("[color=#%s]결과를 내 기록에 저장했습니다[/color]" % DIM)
 	return "\n".join(lines)
 
 
@@ -234,13 +235,39 @@ func _next_text() -> String:
 	var growth: Array = report.get("growth_lines", [])
 	if not growth.is_empty():
 		lines.append("")
-		lines.append("[b]대원 성장 (신임 → 일반 → 숙련 → 고참, 기획안 6-2)[/b]")
-		for l in growth:
-			lines.append("  " + str(l))
+		lines.append("[b]대원 성장[/b]  [color=#%s](신임 → 일반 → 숙련 → 고참)[/color]" % DIM)
+		for l in group_growth(growth):
+			lines.append("  " + l)
 	return "\n".join(lines)
 
 
 # --- 도움 ---
+
+## 대원 성장 줄을 분대·등급·얻은 점수가 같은 것끼리 한 줄로 (2026-12-08 — 대원마다 한 줄이라 열세 줄이 넘었다).
+## "진압1 박성민(고참) +1 → 경험치 288" 꼴 → "진압1 박성민·이준호·정우진 (고참) +1". 승급한 대원은 따로 한 줄
+static func group_growth(growth: Array) -> PackedStringArray:
+	var re := RegEx.new()
+	re.compile("^(\\S+) (.+)\\((.+)\\) (\\+\\d+) → 경험치 \\d+$")
+	var keys: Array[String] = []
+	var names := {}
+	var out: PackedStringArray = []
+	for l in growth:
+		var m := re.search(str(l))
+		if m == null:
+			out.append(str(l))
+			continue
+		var key := "%s|%s|%s" % [m.get_string(1), m.get_string(3), m.get_string(4)]
+		if not names.has(key):
+			names[key] = []
+			keys.append(key)
+		(names[key] as Array).append(m.get_string(2))
+	var grouped: PackedStringArray = []
+	for key in keys:
+		var k := key.split("|")
+		grouped.append("%s %s (%s) %s" % [k[0], "·".join(PackedStringArray(names[key])), k[1], k[2]])
+	grouped.append_array(out)
+	return grouped
+
 
 ## 고를 수 있는 다시 하기 시점 수 (조작 점검용)
 func moment_count() -> int:
@@ -265,7 +292,7 @@ func _add_tab(title: String, bbcode: String) -> void:
 func _rich(bbcode: String, size: int, scroll: bool) -> RichTextLabel:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true
-	l.text = "[color=#%s]%s[/color]" % [TEXT, TextLines.split(bbcode)]
+	l.text = "[color=#%s]%s[/color]" % [TEXT, TextLines.split_indented(bbcode)]
 	l.add_theme_font_size_override("normal_font_size", size)
 	l.add_theme_font_size_override("bold_font_size", size + 1)
 	l.fit_content = not scroll

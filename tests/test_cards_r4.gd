@@ -33,7 +33,7 @@ func test_card_set() -> void:
 	assert_true(not data.has("preorders"), "선제지시는 없앴다 (2026-11-17)")
 	var sim := _sim(APT)
 	var known := ["halt_locked", "halt_closed", "halt_backdraft", "halt_victim", "fire_found", "air_alarm", "knockdown", "arrival", "rollover_sign",
-		"jump_risk", "exposure_heating", "shaft", "sign_warning", "debris_zone", "hydrant_out", "tank_empty", "mayday", "gas_found", "power_found",
+		"jump_risk", "exposure_heating", "shaft", "sign_warning", "debris_zone", "hydrant_out", "tank_empty", "mayday", "gas_found", "power_found", "flameover_sign",
 		"victim_trapped", "triage_urgent", "stair_smoke", "stair_ask", "attack_upper", "victims_many", "first_search", "search_mark", "end_suggested", "entry_request", "rescue_no_point", "triage_needed", "nozzle_choice", "equipment_missing",
 		"tanker_arrived", "evac_order", "fire_not_found", "rit_help", "ppv_no_exhaust", "monitor_crew_check", "post_danger", "mission_done", "halt_no_fire"]
 	for spec: Dictionary in data.cards:

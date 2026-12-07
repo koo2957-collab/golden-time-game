@@ -22,7 +22,7 @@ const COMMANDER := "현장지휘관"
 const DISPATCH_CENTER := "119종합상황실"
 ## 이 사건이 생기면 1배속으로 돌아간다
 const AUTO_SLOW_TYPES: Array[String] = [
-	"ff_down", "mayday", "par_no_response", "air_alarm", "victim_found", "rollover_sign", "backdraft_sign", "backdraft",
+	"ff_down", "mayday", "par_no_response", "air_alarm", "victim_found", "rollover_sign", "backdraft_sign", "backdraft", "flameover_sign", "flameover",
 	"fgi_warning", "flashover", "rekindle_found", "collapse_sign", "collapse", "gas_explosion", "exposure_ignition", "jump_risk", "sign_warning", "shaft_ignition",
 	"crew_trapped",
 ]
@@ -33,6 +33,8 @@ const REPORT_PRIORITY := {
 	"heat_stress_retreat": Radio.Priority.SAFETY,
 	"heat_stress_high": Radio.Priority.SAFETY,
 	"rollover_sign": Radio.Priority.SAFETY,
+	"flameover_sign": Radio.Priority.SAFETY,
+	"flameover": Radio.Priority.SAFETY,
 	"backdraft_sign": Radio.Priority.SAFETY,
 	"backdraft": Radio.Priority.SAFETY,
 	"fgi_warning": Radio.Priority.SAFETY,
@@ -906,7 +908,7 @@ var knockdown_seen_fire := Callable()
 func entry_factors(tick: int) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var signs: PackedStringArray = []
-	for t in ["rollover_sign", "backdraft_sign", "fgi_warning"]:
+	for t in ["rollover_sign", "backdraft_sign", "fgi_warning", "flameover_sign", "flameover"]:
 		for e in events.of_type(t):
 			if tick - int(e.tick) <= safety.factor_recent_ticks and not str(e.room) in signs:
 				signs.append(str(e.room))
@@ -1219,7 +1221,7 @@ func observed_truth() -> Dictionary:
 	elif fire_levels.size() > 1:
 		fire_text = MULTI_FLOOR_FIRE
 	var hazards: Array[String] = []
-	if not events.of_type("rollover_sign").is_empty() or not events.of_type("backdraft_sign").is_empty():
+	if not events.of_type("rollover_sign").is_empty() or not events.of_type("backdraft_sign").is_empty() or not events.of_type("flameover_sign").is_empty():
 		hazards.append("특수현상 징후")
 	for h in report_truth.get("hazards", []):
 		if not str(h) in hazards:

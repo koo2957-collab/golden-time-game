@@ -23,7 +23,8 @@ var searched: Dictionary = {}
 var smoky: Dictionary = {}
 
 const HAZARD_TYPES := {"rollover_sign": "롤오버", "backdraft_sign": "백드래프트 징후", "fgi_warning": "FGI 위험",
-	"collapse_sign": "붕괴 징후", "collapse": "붕괴", "gas_explosion": "가스 폭발", "backdraft": "백드래프트"}
+	"collapse_sign": "붕괴 징후", "collapse": "붕괴", "gas_explosion": "가스 폭발", "backdraft": "백드래프트",
+	"flameover_sign": "플래임오버 우려", "flameover": "플래임오버"}
 
 
 func _init(p_fire: FireSim, p_units: UnitSystem, p_rescue: RescueSystem) -> void:

@@ -25,6 +25,7 @@ func execute(sim: SimWorld) -> void:
 	for id in crew_ids:
 		sim.rekindle.cancel(id)
 		sim.gas.cancel(id)
+		sim.power.cancel(id)
 		sim.ems.cancel(id)
 		sim.falls.cancel(id)
 		sim.vent.cancel(id, tick)

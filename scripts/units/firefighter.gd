@@ -73,7 +73,8 @@ func set_path(p_path: Array[Vector3i]) -> void:
 
 
 ## 한 틱 동안 경로를 따라 이동한다. 경로의 층이 바뀌는 지점(계단)에서는 층을 전환한다.
-func step(dt: float, speed_cells: float) -> void:
+## corner_cut: 다음 칸이 같은 층이면 칸 중심을 이만큼 앞두고 다음 칸으로 방향을 튼다 (모서리 둥글게, 2026-12-08)
+func step(dt: float, speed_cells: float, corner_cut := 0.0) -> void:
 	prev_pos = pos
 	prev_level = level
 	if incapacitated:
@@ -88,6 +89,9 @@ func step(dt: float, speed_cells: float) -> void:
 			continue
 		var target := Vector2(wp.x + 0.5, wp.y + 0.5)
 		var d := pos.distance_to(target)
+		if corner_cut > 0.0 and d <= corner_cut and path.size() >= 2 and path[1].z == level:
+			path.pop_front()
+			continue
 		if d <= budget:
 			pos = target
 			budget -= d

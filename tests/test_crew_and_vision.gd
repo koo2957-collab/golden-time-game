@@ -159,8 +159,12 @@ func test_scba_consumption_alarm_and_swap() -> void:
 	ff.air_l = ff.air_capacity * 0.17
 	sim.step_ticks(100)
 	assert_true(not sim.events.of_type("air_alarm").is_empty(), "잔량 18% 아래로 경보")
-	# 바깥 차량 옆에서 교체
-	_place(sim, 0, Vector2(10.5, 26.5))
+	# 바깥 차량 옆에서 교체 (2026-12-08: 지도 A안으로 차량이 건물에서 6m 떨어져 — 좌표 대신 첫 차량 곁 마당)
+	var v0: Vehicle = sim.units.vehicles[0]
+	var spot := v0.pos + Vector2(0, -3)
+	while v0.distance_to_body(spot) > 1.0 and spot.y < v0.pos.y:
+		spot.y += 0.5
+	_place(sim, 0, spot)
 	sim.step_ticks(650)
 	assert_eq(ff.air_l, ff.air_capacity, "차량 옆에서 60초 뒤 용기 교체")
 	# 건물 안에서 다 떨어지면 행동 불능

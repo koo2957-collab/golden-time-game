@@ -113,6 +113,8 @@ func _check() -> void:
 			_trigger("patient_waiting")
 	if sim.gas.open and sim.gas.known(cmd.survey):
 		_trigger("gas_known")
+	if sim.power.live and sim.power.known(cmd.survey):
+		_trigger("power_known")
 	if not ev.of_type("squad_staged").is_empty():
 		_trigger("staged")
 	if not ev.of_type("span_warning").is_empty():

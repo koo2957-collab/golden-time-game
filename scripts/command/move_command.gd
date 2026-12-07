@@ -22,6 +22,7 @@ func execute(sim: SimWorld) -> void:
 		sim.rekindle.cancel(id)
 		sim.tactical.cancel(id)
 		sim.gas.cancel(id)
+		sim.power.cancel(id)
 		sim.ems.cancel(id)
 		sim.falls.cancel(id)
 		sim.vent.cancel(id, tick)

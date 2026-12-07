@@ -518,6 +518,12 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s 차단 — %s" % [e.what, e.crew]
 		"gas_explosion":
 			text = "가스 폭발 — %s" % e.room
+		"power_off_start":
+			text = "%s 차단하러 감 — %s" % [e.what, e.crew]
+		"power_shutoff":
+			text = "%s 전원 차단 — %s" % [e.what, e.crew]
+		"shock_risk":
+			text = "%s 통전 중 — 감전 위험 · 전원 차단 확인 바랍니다 (%s)" % [e.what, e.crew]
 		"fdc_connected":
 			text = "송수구 연결 — %s%s" % [e.vehicle, _driver(e)]
 		"fdc_too_far":

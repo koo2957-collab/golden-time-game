@@ -77,6 +77,8 @@ const REPORT_PRIORITY := {
 	"collapse": Radio.Priority.SAFETY,
 	"gas_explosion": Radio.Priority.SAFETY,
 	"gas_shutoff": Radio.Priority.KEY_FACTOR,
+	"power_shutoff": Radio.Priority.KEY_FACTOR,
+	"shock_risk": Radio.Priority.SAFETY,
 	"jump_risk": Radio.Priority.SAFETY,
 	"victim_jumped": Radio.Priority.SAFETY,
 	"debris_zone": Radio.Priority.KEY_FACTOR,

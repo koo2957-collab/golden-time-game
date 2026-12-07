@@ -375,14 +375,16 @@ func _run() -> void:
 	# 입구에 두 조가 겹쳐 서 있으면 다른 조가 잡힌다 (P4-3 겹침 순환) — 2조를 옆으로 비킨다
 	for ff in u.get_crew(1).members():
 		ff.path.clear()
-	u.get_crew(1).leader.pos = Vector2(8.5, 24.5)
-	u.get_crew(1).partner.pos = Vector2(9.5, 24.5)
+	# (2026-12-08 지도 A안: 차량이 건물에서 6m 떨어져 — 펌프차를 가운데 둔 화면에 들도록 차 앞 마당에 세운다)
+	var yard := sim.units.vehicles[0].pos + Vector2(0, -7)
+	u.get_crew(1).leader.pos = yard + Vector2(-2, 1)
+	u.get_crew(1).partner.pos = yard + Vector2(-1, 1)
 	# 진압1 1조는 앞의 인명검색 지시로 현관문을 지나는 중 — 임무를 거두고 바깥 빈 땅에 세운다 (클릭 점검용)
 	sim.tactical.cancel(0)
 	for ff in u.get_crew(0).members():
 		ff.path.clear()
-	u.get_crew(0).leader.pos = Vector2(10.5, 23.5)
-	u.get_crew(0).partner.pos = Vector2(11.5, 23.5)
+	u.get_crew(0).leader.pos = yard
+	u.get_crew(0).partner.pos = yard + Vector2(1, 0)
 	await process_frame
 	_click(u.get_crew(0).leader.pos, MOUSE_BUTTON_LEFT, false, false, true)
 	_check("조 클릭 → 고르기만 (원형 메뉴 없음, P4-5)", [sel.selected, world.mission_ui.menu.visible], [[0], false])
@@ -496,6 +498,9 @@ func _run() -> void:
 	# 입체: 물탱크차 선택 → 소화전 기둥 윗부분 우클릭 → 이동 후 점령, 알림 표시
 	var tanker := sim.units.vehicles[1]
 	tanker.supply_to = -1
+	# (2026-12-08 지도 A안: 차량이 건물에서 멀어져 — 물탱크차를 화면 가운데로)
+	world.camera.retarget(world.projection().bounds(sim.building), world.projection().to_screen(tanker.pos))
+	await process_frame
 	_click(tanker.pos, MOUSE_BUTTON_LEFT)
 	_check("입체: 물탱크차 선택", sel.selected_vehicles, [1])
 	var hydrant_top := Vector2(sim.building.hydrants[0]) + Vector2(0.5, 0.5)

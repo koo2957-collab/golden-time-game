@@ -50,6 +50,11 @@ func _draw() -> void:
 			var gc := PlanStyle.GAS_COLOR if sim.gas.open else PlanStyle.GAS_COLOR.darkened(0.5)
 			draw_rect(Rect2(g - Vector2(6, 6), Vector2(12, 12)), gc)
 			draw_string(PlanStyle.font(), g + Vector2(-60, -12), "%s%s" % [sim.gas.valve_text, "" if sim.gas.open else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 120, 12, gc.lightened(0.4))
+		if sim.power.known(sim.command.survey):
+			var pp := PlanStyle.to_px(Vector2(sim.power.panel) + Vector2(0.5, 0.5))
+			var pc := PlanStyle.POWER_COLOR if sim.power.live else PlanStyle.POWER_COLOR.darkened(0.5)
+			draw_rect(Rect2(pp - Vector2(6, 6), Vector2(12, 12)), pc)
+			draw_string(PlanStyle.font(), pp + Vector2(-70, -12), "%s%s" % [sim.power.panel_text, "" if sim.power.live else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 140, 12, pc.lightened(0.4))
 		for w in sim.command.survey.witnesses:
 			if w.present(sim.clock.tick):
 				var wc := PlanStyle.to_px(w.pos)

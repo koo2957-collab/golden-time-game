@@ -1143,7 +1143,7 @@ func _build_static_objects(lv: int) -> void:
 				or sim.plan.plan_cell(lv, x, y) != t
 			if lv == _first_level:
 				var c := Vector2i(x, y)
-				has = has or c in b.hydrants or c == b.fdc or c == sim.gas.valve
+				has = has or c in b.hydrants or c == b.fdc or c == sim.gas.valve or c == sim.power.panel
 				has = has or (not sim.plan.office.is_empty() and c == sim.plan.office.cell)
 			if has:
 				_add_object(by_diag, x, y)
@@ -1926,6 +1926,11 @@ func _draw_cell_objects(x: int, y: int) -> void:
 		_box(Vector2(x + 0.25, y + 0.25), Vector2(x + 0.75, y + 0.75), 0.0, 0.9, gc, gc)
 		var gl := proj.to_screen(Vector2(x + 0.5, y + 0.5), 1.3)
 		draw_string(PlanStyle.font(), gl + Vector2(-60, 0), "%s%s" % [sim.gas.valve_text, "" if sim.gas.open else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 120, 13, gc.lightened(0.4))
+	if level == _first_level and Vector2i(x, y) == sim.power.panel and sim.power.known(sim.command.survey):
+		var pc := PlanStyle.POWER_COLOR if sim.power.live else PlanStyle.POWER_COLOR.darkened(0.5)
+		_box(Vector2(x + 0.25, y + 0.25), Vector2(x + 0.75, y + 0.75), 0.0, 1.1, pc, pc)
+		var pl := proj.to_screen(Vector2(x + 0.5, y + 0.5), 1.5)
+		draw_string(PlanStyle.font(), pl + Vector2(-70, 0), "%s%s" % [sim.power.panel_text, "" if sim.power.live else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 140, 13, pc.lightened(0.4))
 	if level == _first_level and not sim.plan.office.is_empty() and Vector2i(x, y) == sim.plan.office.cell:
 		_draw_office(x, y)
 	var fh := _furniture_height(x, y)
@@ -3796,7 +3801,14 @@ func _forcing(task: DoorSystem.Task, ff: Firefighter) -> bool:
 	# 문 옆에서 기다리는 분대는 문을 부수지 않는다 (2026-11-24 — 두 분대가 같은 두 자리에 겹쳐 그려졌다)
 	if task.stacked(ff.crew_id):
 		return false
-	return ff.level == task.opening.level and ff.pos.distance_to(door_center(task.opening)) <= 3.5
+	if ff.level != task.opening.level:
+		return false
+	var c := door_center(task.opening)
+	if ff.pos.distance_to(c) <= 3.5:
+		return true
+	# 조장이 문 앞에 와 있고 이 조원이 멈춰 섰으면 (대각선으로 줄을 서면 셋째가 3.5칸 밖에 선다 — 2026-12-08 옥타일 길찾기 뒤)
+	var crew := sim.units.get_crew(ff.crew_id)
+	return crew != null and not ff.is_moving() and crew.leader.level == ff.level and crew.leader.pos.distance_to(c) <= 3.5
 
 
 ## 문 칸들의 가운데 (칸 좌표)
@@ -4094,7 +4106,7 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 				var lay := _force_layout(dt, sim.units.get_crew(ff.crew_id), art)
 				return lay.spots.get(ff.id, p)
 	if sim.rescue.carries.is_empty():
-		return p
+		return _line_stagger(ff, p)
 	if ff.incapacitated:
 		var held := _ff_carry_layout(ff, alpha)
 		return held.victim if not held.is_empty() else p
@@ -4103,6 +4115,34 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 		var lay := _carry_layout(crew, alpha)
 		if not lay.is_empty():
 			return lay.partner
+	return _line_stagger(ff, p)
+
+
+## 줄지어 걷거나 선 분대: 조원을 걷는 방향의 옆으로 번갈아 비켜 그린다 (2026-12-08 — 0.5m 간격이라 셋이 한 몸처럼 겹쳐 보였다).
+## 조장은 그대로, 2번은 오른쪽·3번은 왼쪽… 비킨 자리가 벽이면 반대쪽, 둘 다 벽이면 그대로. 시뮬레이션 자리는 바꾸지 않는다
+func _line_stagger(ff: Firefighter, p: Vector2) -> Vector2:
+	if ff.incapacitated:
+		return p
+	var crew := sim.units.get_crew(ff.crew_id)
+	if crew == null or crew.leader == ff or crew.list.size() < 2:
+		return p
+	var k := crew.list.find(ff)
+	if k < 1:
+		return p
+	var lead := crew.leader
+	if lead.level != ff.level or lead.pos.distance_to(ff.pos) * sim.units.cell_size_m > float(HoseDraw.style().get("settle_snap_m", 6.0)):
+		return p
+	# 걷는 방향: 조장이 걷고 있으면 그 방향, 서 있으면 조장이 보는 방향
+	var dir := lead.pos - lead.prev_pos
+	if dir.length_squared() < 0.000001:
+		dir = Vector2.RIGHT.rotated(int(_facing.get(lead.id, 1)) * PI / 4.0)
+	var side := dir.normalized().rotated(PI / 2.0) * (float(HoseDraw.style().get("line_stagger_m", 0.3)) / sim.units.cell_size_m)
+	if k % 2 == 0:
+		side = -side
+	var b := sim.building
+	for q: Vector2 in [p + side, p - side]:
+		if b.is_walkable(ff.level, floori(q.x), floori(q.y)):
+			return q
 	return p
 
 

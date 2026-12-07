@@ -185,6 +185,11 @@ func _joined(lines: Array) -> String:
 	return "\n".join(PackedStringArray(lines))
 
 
+## 지령 글: 한 문장·한 사실이 한 줄 (" · "로 이은 사실도 줄을 나눈다, 2026-12-08)
+static func _facts(text: String) -> String:
+	return TextLines.split(text).replace(" · ", "\n")
+
+
 ## fallback: 그 이름의 그림이 없을 때 쓸 경로 (비우면 기본 그림)
 func _portrait_path(key: String, fallback := "") -> String:
 	var portraits: Dictionary = SpriteArt.config().get("portraits", {})
@@ -660,8 +665,11 @@ func _refresh() -> void:
 	var fmt := {"now": "%02d:%02d" % [now / 60, now % 60], "eta": "%02d:%02d" % [total / 60, total % 60]}
 	_clock.text = (t("prep_clock_wait") if not done() else t("prep_clock_arrived")).format(fmt) if frac() >= 1.0 else t("prep_clock").format(fmt)
 	_bar.value = frac()
+	# 지금 지령 장면에 떠 있는 줄은 준비판에 겹쳐 쓰지 않는다 (2026-12-08 글자 줄이기 — 같은 글이 두 곳에)
 	var got := received_lines()
-	_lines.text = _joined(got) if not got.is_empty() else t("prep_lines_none")
+	if not s.is_empty() and str(s.kind) == "brief":
+		got = got.slice(0, got.size() - (s.get("lines", []) as Array).size())
+	_lines.text = _facts(_joined(got)) if not got.is_empty() else t("prep_lines_none")
 	var answered := 0
 	for i in steps.size():
 		var st := steps[i]
@@ -691,7 +699,9 @@ func _fill(s: Dictionary) -> void:
 	_tag.text = str(s.tag)
 	_who.text = str(s.who)
 	_head.text = str(s.title)
-	_text.text = CardUi.spoken(str(s.text)) if str(s.kind) == "card" else str(s.text)
+	_text.text = TextLines.split(CardUi.spoken(str(s.text)) if str(s.kind) == "card" else str(s.text))
+	if str(s.kind) == "brief":
+		_text.text = _facts(_text.text)
 	var closing := str(s.kind) == "done"
 	_count.text = "" if closing else "%d / %d" % [index + 1, steps.size()]
 	_ornament.queue_redraw()
@@ -736,7 +746,7 @@ func _fill_options(s: Dictionary) -> void:
 	var note := ""
 	if mode == "select" and not picked.is_empty():
 		note = str(opts[picked[0]].get("note", ""))
-	_desc.text = note
+	_desc.text = TextLines.split(note)
 	_desc.visible = note != ""
 	_confirm.visible = mode != "pick"
 	_confirm.disabled = mode == "select" and picked.is_empty()
@@ -747,7 +757,7 @@ func _fill_options(s: Dictionary) -> void:
 func _show_feedback(s: Dictionary) -> void:
 	if _feedback == null or (s.picked as Array).is_empty():
 		return
-	_feedback.text = feedback_text(s)
+	_feedback.text = TextLines.split(feedback_text(s))
 	_feedback.add_theme_color_override("font_color", CardUi.GRADE_COLORS.get(str(s.options[s.picked[0]].get("grade", "")), Color.WHITE))
 	_feedback_box.modulate.a = 1.0
 	_feedback_box.visible = true

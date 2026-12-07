@@ -296,7 +296,11 @@ func _trigger_of(e: Dictionary) -> String:
 		"shaft_heat", "shaft_smoke":
 			return "shaft"
 		"site_info_found":
-			return "gas_found" if str(e.get("text", "")).contains("가스") or str(e.get("text", "")).contains("LPG") else ""
+			var info := str(e.get("text", ""))
+			if info.contains("가스") or info.contains("LPG"):
+				return "gas_found"
+			# 전기설비 (SOP 200-3.2.1·206-2.7, 2026-12-08 B4)
+			return "power_found" if sim and sim.power.has_power() and (info.contains("수배전") or info.contains("분전반") or info.contains("전기")) else ""
 		"smoke":
 			# 연기 시작은 시뮬레이션 사실 — 누가 그 계단실을 봐야 묻는다 (보이기 전이면 기다렸다가 _check_pending_smoke)
 			if str(e.get("room", "")).contains("계단실") and fire.building.levels().size() >= 3:
@@ -690,6 +694,8 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 				rescue.order_rescue(rescuer, "ff", downed, tick)
 		"gas_off":
 			sim.gas.order_off(c.crew_id, tick)
+		"power_off":
+			sim.power.order_off(c.crew_id, tick)
 		"rescue_trapped":
 			# 신고된 층을 검색 (위치를 알려 주지 않는다 — 대원이 찾아야 발견)
 			var lv := int(c.ctx.get("level", -1))

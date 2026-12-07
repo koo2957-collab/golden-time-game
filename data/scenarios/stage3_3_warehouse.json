@@ -57,7 +57,7 @@
       "safety.officer",
       "safety.entry_judgment",
       "command.entry_route",
-      "safety.debris",
+      "safety.debris", "safety.power",
       "safety.monitor",
       "rescue.survival",
       "rescue.time",
@@ -111,10 +111,22 @@
       {
         "face": "A",
         "text": "지붕 틈과 하역장 셔터로 검은 연기, 외벽 패널이 휘어 있음"
+      },
+      {
+        "face": "B",
+        "text": "서쪽 외벽 수배전반 — 창고 안 동력 분전반(랙 3 옆)에 전기 공급 중",
+        "hazard": "전기 위험"
       }
     ],
     "lights": [],
     "shoes": [],
+    "power": {
+      "panel": [3, 16],
+      "text": "수배전반 주 차단기",
+      "facility": [37, 6, 1],
+      "facility_text": "랙 3 옆 동력 분전반",
+      "note": "2026-12-08 B4 — 전원 차단 전 물줄기가 동력 분전반 곁(shock_radius_m)에 닿으면 감전 위험 (SOP 200-3.2.1, 206-2.7)"
+    },
     "witnesses": [
       {
         "name": "물류팀장", "portrait": "man",
@@ -135,8 +147,9 @@
             "reliable": true
           },
           "hazards": {
-            "text": "패널 안이 스티로폼이에요.",
-            "reliable": true
+            "text": "패널 안이 스티로폼이에요. 랙 3번 옆에 동력 분전반이 있어요.",
+            "reliable": true,
+            "hazard": "전기 위험"
           },
           "doors": {
             "text": "하역장 셔터 2곳과 사무실 문이 있어요.",

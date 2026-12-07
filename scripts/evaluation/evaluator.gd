@@ -679,6 +679,21 @@ func _check_gas() -> Dictionary:
 	return {"score": _linear(t, _params.good_s, _params.bad_s), "detail": "%s 차단 %s (기준 %d분 이내)" % [g.valve_text, _t(g.closed_tick), int(_params.good_s / 60)]}
 
 
+## 전기 차단 (SOP 200-3.2.1) · 통전 설비 주수 금지 (206-2.7): 전기설비가 없으면 해당 없음 (2026-12-08 B4)
+func _check_power() -> Dictionary:
+	var pw := sim.power
+	if not pw.has_power():
+		return {}
+	var shocks := sim.events.of_type("shock_risk")
+	if not shocks.is_empty():
+		var e: Dictionary = shocks[0]
+		return {"score": 0.0, "detail": "%s 전원 차단 전 %s 쪽으로 주수 — 감전 위험 (%s)" % [_t(e.tick), pw.facility_text, e.crew]}
+	if pw.off_tick < 0:
+		return {"score": 0.3, "detail": "%s을 끝까지 차단하지 않음 (설비 쪽 주수는 없었음)" % pw.panel_text}
+	var t := pw.off_tick * SimClock.TICK_DT
+	return {"score": _linear(t, _params.good_s, _params.bad_s), "detail": "%s 차단 %s (기준 %d분 이내)" % [pw.panel_text, _t(pw.off_tick), int(_params.good_s / 60)]}
+
+
 ## 붕괴 징후 후 철수 (SOP 205-3.5, 214-2.5): 징후가 없으면 해당 없음
 func _check_collapse() -> Dictionary:
 	var first := sim.collapse.first_sign_tick()

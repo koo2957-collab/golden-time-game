@@ -19,6 +19,8 @@ var vehicle_stats: Dictionary = {}
 var cell_size_m := 0.5
 ## 분대가 줄지어 걸을 때 앞사람과의 간격 (칸, data/units/firefighter.json line_gap_m — SimWorld가 넣는다)
 var line_gap_cells := 2
+## 꺾는 칸에서 중심을 이만큼(칸) 앞두고 다음 칸으로 튼다 (data/units/firefighter.json corner_cut_m)
+var corner_cut_cells := 0.0
 
 
 static func from_roster(roster: Dictionary, speed_cells: float, p_vehicle_stats: Dictionary = {}, p_cell_size_m := 0.5) -> UnitSystem:
@@ -388,7 +390,7 @@ func attach_member(squad: Squad, s: Crew) -> bool:
 
 func step(dt: float) -> void:
 	for ff in firefighters:
-		ff.step(dt, walk_speed_cells)
+		ff.step(dt, walk_speed_cells, corner_cut_cells)
 	for v in vehicles:
 		v.step(dt)
 
@@ -458,6 +460,24 @@ func _route_crew(c: Crew, goal: Vector3i, pathfinder: Pathfinder, via := Vector3
 	route_along(c, lead_path, pathfinder, outdoor)
 
 
+## 조원이 조장 길에 끼어들 칸 번호 (0 = 조장이 선 칸). 길 앞쪽(최대 end) 칸 가운데 조원에게 가장 가까운 칸이
+## 조장 칸보다 한 칸 넘게 가까우면 그 칸 (같은 층만)
+static func _join_index(ff: Firefighter, lead_path: Array[Vector3i], end: int) -> int:
+	var here := ff.pos
+	var best := 0
+	var start_d := here.distance_to(Vector2(lead_path[0].x + 0.5, lead_path[0].y + 0.5))
+	var best_d := start_d
+	for j in range(1, end + 1):
+		var c := lead_path[j]
+		if c.z != ff.level:
+			break
+		var d := here.distance_to(Vector2(c.x + 0.5, c.y + 0.5))
+		if d < best_d:
+			best_d = d
+			best = j
+	return best if best_d + 1.0 < start_d else 0
+
+
 ## 조장을 정해 준 길(lead_path — 조장이 선 칸에서 시작)로 보내고, 조원은 그 길을 따라 줄지어 간다.
 ## 가장 짧은 길이 아닌 길로 보낼 때 쓴다 (열기를 피해 물러나는 길 — CrewConditionSystem, 2026-11-25)
 func route_along(c: Crew, lead_path: Array[Vector3i], pathfinder: Pathfinder, outdoor := false) -> void:
@@ -470,10 +490,13 @@ func route_along(c: Crew, lead_path: Array[Vector3i], pathfinder: Pathfinder, ou
 		var end := lead_path.size() - 1 - k * line_gap_cells
 		if end < 0:
 			break
-		var trail := pathfinder.find_path_outdoors(ff.cell3(), lead_path[0]) if outdoor else pathfinder.find_path(ff.cell3(), lead_path[0])
+		# 줄에 끼는 칸: 보통은 조장이 선 칸. 조장이 돌아서 조원 쪽으로 오는 길이면(되돌아 걷기) 조원 곁의 길 칸에서 바로 낀다
+		# — 조원이 조장 자리까지 갔다가 돌아 나오는 U턴을 없앤다 (2026-12-08 대원 움직임)
+		var join := _join_index(ff, lead_path, end)
+		var trail := pathfinder.find_path_outdoors(ff.cell3(), lead_path[join]) if outdoor else pathfinder.find_path(ff.cell3(), lead_path[join])
 		if trail.is_empty():
 			trail = pathfinder.find_path(ff.cell3(), lead_path[end])
 		else:
-			trail.append_array(lead_path.slice(1, end + 1))
+			trail.append_array(lead_path.slice(join + 1, end + 1))
 		if not trail.is_empty():
 			ff.set_path(trail)

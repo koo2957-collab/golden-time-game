@@ -203,6 +203,8 @@ func todo_items() -> Array[String]:
 			out.append("%s — 처치 대기" % sim.rescue.victims[p.victim_id].label())
 	if sim.gas.open and sim.gas.known(cmd.survey):
 		out.append("%s 열림 — 차단 필요" % sim.gas.valve_text)
+	if sim.power.live and sim.power.known(cmd.survey):
+		out.append("%s 통전 중 — 차단 필요" % sim.power.panel_text)
 	# 물탱크 25% 이하 (운전원 경고 무전, 기획안 5-4)
 	for v in sim.units.vehicles:
 		if v.is_pump() and v.tank_capacity > 0.0 and v.tank_l <= v.tank_capacity * 0.25 and v.hydrant < 0:
@@ -732,7 +734,7 @@ func _arrive() -> void:
 
 func _build_report() -> void:
 	# 옆 패널 (2026-11-27 사용자 결정: 가운데 창이 건물을 가려 바깥을 보며 체크할 수 없다 → 출동 지령 창과 같은 왼쪽 자리, 칩으로 한 번에 고르기)
-	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 지도를 움직이며 확인할 수 있습니다. 모르는 것은 '확인 중'으로")
+	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 지도를 움직이며 확인할 수 있습니다. 모르면 '확인 중'.")
 	var head: VBoxContainer = _side_head(_report)
 	var prog := HBoxContainer.new()
 	prog.add_theme_constant_override("separation", 10)
@@ -811,7 +813,7 @@ func _build_confirm() -> void:
 
 
 func _build_org() -> void:
-	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장 한 명을 단위지휘관으로 정하고 소속 출동대를 묶습니다. 단위대는 통솔범위에서 1로 셉니다")
+	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장 한 명이 출동대를 묶어 지휘합니다. 단위대는 통솔범위에서 1로 셉니다.")
 	var body := _side_body(_org)
 	body.add_child(_row_title("단위대"))
 	_org_name = ChipGroup.new().setup(Organization.division_names(sim.building))
@@ -976,6 +978,8 @@ func receo_items() -> Array:
 		exposure_text = "%s 연소 확대됨" % ex.label() if not ex.ignited.is_empty() else "%s 가열 %d%%" % [ex.label(), roundi(r * 100.0)]
 	if sim.gas.has_gas():
 		exposure_text += " · 가스 %s" % ("차단됨" if not sim.gas.open else "열림")
+	if sim.power.has_power():
+		exposure_text += " · 전기 %s" % ("차단됨" if not sim.power.live else "통전")
 	var items := [
 		[cmd.safety.emergency() or signs > 0 or (inside > 0 and min_air < 0.3), "안전",
 			"%s내부 %d명%s%s" % ["⚠ 긴급탈출 · " if cmd.safety.emergency() else "", inside,
@@ -1193,7 +1197,7 @@ func _build_info() -> void:
 
 
 func _build_update() -> void:
-	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 지금까지 확인한 사실로 다시 보고합니다. 전략은 그대로입니다 (바꾸려면 전략 변경)")
+	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 확인한 사실로 다시 보고합니다. 전략은 그대로입니다.")
 	var body := _side_body(_update)
 	body.add_child(_row_title("② 구조대상자"))
 	_update_victims = ChipGroup.new().setup(CommandSystem.REPORT_OPTIONS.victims)
@@ -1214,7 +1218,7 @@ func _build_update() -> void:
 
 
 func _build_end() -> void:
-	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동을 끝내고 디브리핑으로 넘어갑니다. 아직 연소 중이거나 찾지 못한 구조대상자가 있으면 그대로 평가됩니다")
+	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동을 끝내고 디브리핑으로 갑니다. 남은 불·구조대상자는 그대로 평가됩니다.")
 	var body := _side_body(_end)
 	_end_warning = _label("", 15, WARN_COLOR)
 	_end_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1338,7 +1342,7 @@ func all_clear_checklist() -> String:
 
 
 func _build_all_clear() -> void:
-	_all_clear = _side_dialog("완진 선언", "소방전술 I 8단계 ⑥, SOP 202-6 · 발화층·직상층·각 진압 구역 등 노출된 곳을 모두 확인했으면 선언합니다. 불이 남아 있어도 선언할 수 있지만 그대로 평가됩니다")
+	_all_clear = _side_dialog("완진 선언", "SOP 202-6, 소방전술 I 8단계 ⑥ · 발화층·직상층·진압 구역을 모두 확인했으면 선언합니다. 남은 불은 그대로 평가됩니다.")
 	var body := _side_body(_all_clear)
 	body.add_child(_row_title("확인 목록 (지휘관이 아는 것만)"))
 	_all_clear_status = _label("", 17, SidePanelStyle.TEXT)
@@ -1453,7 +1457,9 @@ func _side_dialog(title: String, sub: String) -> PanelContainer:
 	var head := VBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(_label(title, 21, st.accent.lightened(0.35)))
-	var s := _label(sub, 13, SidePanelStyle.DIM)
+	# 근거 조항은 첫 줄, 설명은 한 문장 한 줄 (2026-12-08 글자 줄이기)
+	var s := _label(TextLines.split(sub.replace(" · ", "
+")) if sub.begins_with("SOP") else TextLines.split(sub), 13, SidePanelStyle.DIM)
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.custom_minimum_size = Vector2(st.dialog_w - 50.0, 0)
 	head.add_child(s)
@@ -1766,7 +1772,7 @@ func open_transfer_dialog() -> void:
 		_side_panels.erase(_transfer)
 		_transfer.queue_free()
 	_transfer = _side_dialog("지휘권 이양 브리핑 — %s 도착" % str(t.unit.get("name", "지휘대")),
-		"SOP 112 · 항목마다 지금까지 확인한 사실을 고르세요. 모르는 것은 '확인 중'이 맞습니다")
+		"SOP 112 · 항목마다 확인한 사실을 고르세요. 모르면 '확인 중'.")
 	var body := _side_body(_transfer)
 	var opts := t.options()
 	var rng := RandomNumberGenerator.new()

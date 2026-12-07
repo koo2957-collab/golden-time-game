@@ -20,6 +20,8 @@ const LANE_LINE := Color(0.9, 0.85, 0.6, 0.35)
 const SUPPLY_LINE := Color("64b5f6")
 const HYDRANT_COLOR := Color("e53935")
 const GAS_COLOR := Color("facc15")
+## 전기 분전반 표시 (2026-12-08 B4) — 가스(노랑)와 구별되는 하늘색
+const POWER_COLOR := Color("38bdf8")
 const STANDPIPE_COLOR := Color("f97316")
 const WATER_COLOR := Color(0.62, 0.84, 1.0, 0.9)
 const FOG_COLOR := Color(0.75, 0.88, 1.0, 0.3)

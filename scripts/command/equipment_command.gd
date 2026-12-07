@@ -136,6 +136,13 @@ func execute(sim: SimWorld) -> void:
 				sim.tactical.cancel(id)
 				if sim.gas.order_off(id, tick):
 					break
+		"power_off":
+			for id in crew_ids:
+				sim.doors.cancel(id)
+				sim.rescue.cancel(id)
+				sim.tactical.cancel(id)
+				if sim.power.order_off(id, tick):
+					break
 		"triage_post":
 			if not crew_ids.is_empty():
 				sim.zones.order_triage(crew_ids[0], Vector2i(target.x, target.y), sim.pathfinder, tick)

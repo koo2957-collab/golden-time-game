@@ -598,6 +598,39 @@
       "debrief": "연소 확대 방지를 위해 난방연료(가스·유류)를 먼저 차단·제거한다. 가스 폭발에 유의한다."
     },
     {
+      "id": "POWER-01",
+      "title": "전기설비 확인",
+      "phase": "안전",
+      "trigger": "power_found",
+      "asker": "현장 대원",
+      "urgency": "중요",
+      "text": "{text}. 어떻게 할까요?",
+      "options": [
+        {
+          "text": "한 조가 분전반 차단부터 한다",
+          "grade": "최선",
+          "effect": "power_off"
+        },
+        {
+          "text": "불길이 세니 방수 먼저 한다",
+          "grade": "오답",
+          "effect": "hold"
+        },
+        {
+          "text": "관계인에게 차단 여부부터 묻는다",
+          "grade": "허용",
+          "effect": "ask_info",
+          "time_cost_sec": 20,
+          "then": "power_off"
+        }
+      ],
+      "sop_ref": [
+        "SOP 200-3.2.1",
+        "SOP 206-2.7"
+      ],
+      "debrief": "선착대장은 전기·가스·위험물 등 소방활동 장애요인을 먼저 차단한다. 전원 차단(\"Off\")이 확인되지 않은 전기설비에는 주수하지 않는다."
+    },
+    {
       "id": "TRAPPED-01",
       "title": "대피자 갇힘",
       "phase": "구조",

@@ -988,6 +988,10 @@ func _issue_target_click(world_pos: Vector2) -> bool:
 		# 가스 밸브 우클릭: 첫 조가 가서 차단 (SOP 214-2.2)
 		sim.issue(EquipmentCommand.make("gas_off", selected))
 		marker_cell = Vector2(sim.gas.valve) + Vector2(0.5, 0.5)
+	elif level == 1 and sim.power.live and sim.power.known(sim.command.survey) and sim.power.panel_near(cell_f):
+		# 분전반 우클릭: 첫 조가 가서 전원 차단 (SOP 200-3.2.1, 2026-12-08 B4)
+		sim.issue(EquipmentCommand.make("power_off", selected))
+		marker_cell = Vector2(sim.power.panel) + Vector2(0.5, 0.5)
 	elif _mat_spot(cell):
 		# 창가 구조대상자 아래 땅 우클릭: 인명구조매트 (SOP 213-2.4.3)
 		sim.issue(EquipmentCommand.make("air_mat", selected, -1, -1, Vector3i(cell.x, cell.y, 1)))

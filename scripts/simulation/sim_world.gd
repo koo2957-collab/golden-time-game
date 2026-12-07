@@ -44,6 +44,8 @@ var rekindle: RekindleSystem
 var tactical: TacticalSystem
 var exposure: ExposureSystem
 var gas: GasSystem
+## 전기 차단 (SOP 200-3.2.1, 206-2.7 — 2026-12-08 B4)
+var power: PowerSystem
 var collapse: CollapseSystem
 var ems: EmsSystem
 var falls: FallSystem
@@ -155,6 +157,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	var speed_cells := stats.value("walk_speed_mps") / building.cell_size_m
 	sim.units = UnitSystem.from_roster(roster, speed_cells, vehicle_stats, building.cell_size_m)
 	sim.units.line_gap_cells = maxi(1, roundi(stats.value("line_gap_m") / building.cell_size_m))
+	sim.units.corner_cut_cells = stats.value("corner_cut_m") / building.cell_size_m if stats.params.has("corner_cut_m") else 0.0
 	# 휴대 장비 (P4-1): 출동대 종류별 기본 장비. 이미 만든 조에도 나눠 준다
 	var equip: Variant = JsonData.load_file("res://data/units/equipment.json")
 	if equip is Dictionary:
@@ -176,6 +179,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.rekindle = RekindleSystem.new(sim.fire, sim.units, sim.pathfinder, hazard_params, sim.events, p_seed)
 	sim.exposure = ExposureSystem.new(sim.fire, sim.water, hazard_params, sim.events)
 	sim.gas = GasSystem.new(sim.fire, sim.units, sim.pathfinder, hazard_params, sim.events)
+	sim.power = PowerSystem.new(sim.units, sim.pathfinder, hazard_params, sim.events, building.cell_size_m)
 	sim.collapse = CollapseSystem.new(sim.fire, sim.units, sim.rescue, hazard_params, sim.events)
 	sim._phase_params = ParamTable.from_dict(phase_data)
 	sim.phases = PhaseSystem.new(sim.fire, sim.units, sim.water, sim.rescue, sim.rekindle, sim.perception, ParamTable.from_dict(phase_data), sim.events)
@@ -441,6 +445,7 @@ static func from_scenario(path: String, command_rules := true, seed_override := 
 		sim.command.apply_scenario(data)
 		sim.exposure.apply_scenario(data)
 		sim.gas.apply_scenario(data)
+		sim.power.apply_scenario(data)
 		sim.ems.apply_scenario(data)
 		sim.shuttle.apply_scenario(data)
 		sim.transfer.apply_scenario(data)
@@ -562,6 +567,8 @@ func crew_busy(crew_id: int) -> String:
 		return "송풍기 배연 중"
 	if gas.workers.has(crew_id):
 		return "가스 차단 중"
+	if power.workers.has(crew_id):
+		return "전기 차단 중"
 	if command.post != null and command.post.jobs.any(func(j: Dictionary) -> bool: return int(j.crew) == crew_id):
 		return "구역 설치 중"
 	return ""
@@ -1064,6 +1071,8 @@ func relay_request(all: bool, tick: int) -> void:
 		gas.open = false
 		gas.closed_tick = tick
 		events.add(tick, "gas_shutoff", {"crew": "도시가스(관계자 조치)", "what": gas.valve_text})
+	if all:
+		power.cut_by_relay(tick)
 	# 발화 위치: 시나리오 첫 발화 지점의 구획 (신고자·관계인이 알린 곳)
 	var origin: Compartment = null
 	var igs: Array = scenario.get("fire", {}).get("ignitions", [])
@@ -1314,6 +1323,7 @@ func _step() -> void:
 	rekindle.step(dt, clock.tick)
 	exposure.step(dt, clock.tick)
 	gas.step(dt, clock.tick)
+	power.step(dt, clock.tick, water.hoses)
 	collapse.step(dt, clock.tick)
 	shuttle.step(dt, clock.tick)
 	phases.step(dt, clock.tick, command.declared())

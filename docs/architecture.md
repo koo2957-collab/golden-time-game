@@ -166,14 +166,14 @@ flowchart TB
 
 | 번호 | 모듈 | 하는 일 | 파일 | 줄 | 테스트 |
 | --- | --- | --- | --- | --- | --- |
-| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1463 | 0 |
-| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 23 | 11966 | 14 |
+| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1465 | 0 |
+| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 23 | 12064 | 14 |
 | S2 | 조작·HUD·창 | 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트 | 31 | 12618 | 9 |
 | S3 | 시작 화면·메뉴 | 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면 | 8 | 1564 | 2 |
-| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 760 | 1 |
+| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 885 | 1 |
 | M7 | 지휘 명령·임무 | 지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직 | 11 | 4301 | 15 |
 | M8 | 질문 카드 | 대원이 판단을 무전으로 묻고 지휘관이 고르는 카드 — 정답·피드백·SOP 근거 (틀린 답도 그대로 수행) | 1 | 932 | 3 |
-| M9 | 정보·무전·상황판 기록 | 대원 눈에 보이는 것(정보 안개), 무전 채널·우선순위, 보고된 정보만 쌓는 KnowledgeBoard, 도면 정보, 360° 둘러보기, 관계인 진술 | 7 | 1403 | 2 |
+| M9 | 정보·무전·상황판 기록 | 대원 눈에 보이는 것(정보 안개), 무전 채널·우선순위, 보고된 정보만 쌓는 KnowledgeBoard, 도면 정보, 360° 둘러보기, 관계인 진술 | 7 | 1455 | 3 |
 | M10 | 단계·안전·자원·구역 | 활동 8단계·초진·완진, 대원 안전(RIT·긴급탈출·인원점검), 후착대 도착·대기단계·차량 배치, 안전구역·환자 집결지, 게임 종료 조건 | 6 | 2193 | 6 |
 | M11 | 평가·기록 | 사건 기록, 상태 샘플, SOP 규칙 판정·등급, 결과 출력, 대원 성장, 개인 기록 | 6 | 2198 | 4 |
 | M12 | 스테이지·캠페인·설정 | 시나리오 목록·검증·변형(발화층 무작위), 캠페인 장, 교관 설정, 프로필, 시나리오 편집 데이터 | 6 | 606 | 9 |
@@ -197,7 +197,7 @@ flowchart TB
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
 | [main.gd](../scripts/main.gd) | 68 | 진입점. 시작 화면(시나리오 선택)을 띄우고, 고른 시나리오로 게임 씬을 붙인다. 다시 시작·다시 하기는 GameManager에 값을 남기고 씬을 다시 불러와 시작 화면을 건너뛴다. F5: 같은 시나리오를 처음부터  |
-| [world.gd](../scripts/world.gd) | 1395 | 게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판:  |
+| [world.gd](../scripts/world.gd) | 1397 | 게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판:  |
 
 ## S1 건물·불·대원 그림
 
@@ -213,7 +213,7 @@ flowchart TB
 | --- | --- | --- |
 | [ui/building/facade_skin.gd](../scripts/ui/building/facade_skin.gd) | 56 | 건물 외장재 그림 (2026-11-30 사용자 결정): data/ui/facades.json 의 재질별 색·무늬. 건물 JSON facade_style.material 이 있으면 그것, 없으면 structure 글자 |
 | [ui/building/fire_glow_layer.gd](../scripts/ui/building/fire_glow_layer.gd) | 28 | 불빛 번짐 (P15-FX, 실시간 셰이더 shaders/fire_glow.gdshader). 지금 층의 보이는 타는 칸마다 바닥에 주황빛 타원을 덧칠한다. FloorLayer가 자식으로 두고 매 프레임 spots를  |
-| [ui/building/floor_layer.gd](../scripts/ui/building/floor_layer.gd) | 6791 | 입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선 |
+| [ui/building/floor_layer.gd](../scripts/ui/building/floor_layer.gd) | 6889 | 입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선 |
 | [ui/building/floor_stack.gd](../scripts/ui/building/floor_stack.gd) | 315 | 건물 안을 볼 때 어느 층을 어디에 그릴지 정한다 (R17, 화면 계산만 — 시뮬레이션과 무관). 내부 화면 = 층 분리 (stack_mode "stagger", 2026-11-14 사용자 결정): 고른 층은 제자리 |
 | [ui/building/tile_skin.gd](../scripts/ui/building/tile_skin.gd) | 36 | 입체 화면 타일 종류표 (R17). data/ui/tile_skin.json에서 종류마다 색(지금)과 그림 영역(그래픽 교체 G1 때)을 읽는다. 그리는 코드는 색을 바로 쓰지 않고 종류 이름으로 묻는다 — 나중에  |
 | [ui/building/view_params.gd](../scripts/ui/building/view_params.gd) | 297 | 건물 화면(외부 보기·인형집 단면) 설정. data/ui/view_params.json에서 읽는다 (R17). 화면 분위기 (2026-11-14): 시나리오 시각에 따라 낮 값과 밤 값 사이를 쓴다 (mood_at) |
@@ -304,7 +304,7 @@ flowchart TB
 
 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json)
 
-- 쓰는 모듈: M7(4), M0(3), M9(1), S2(1)
+- 쓰는 모듈: M7(4), M0(3), M9(1), M1(1), S2(1)
 - 쓰이는 곳: S0(2), S3(1)
 - 데이터: `data/audio/sounds.json`
 - 테스트: `test_sound.gd`
@@ -313,8 +313,8 @@ flowchart TB
 | --- | --- | --- |
 | [ui/audio_settings.gd](../scripts/ui/audio_settings.gd) | 112 | 소리 음량 (user://audio.json, 2026-12-07 소리 1단계). 시작 화면의 '화면·소리 설정'에서 바꾼다. 음량 갈래(버스)는 data/audio/sounds.json buses — 전체(Mast |
 | [ui/music_player.gd](../scripts/ui/music_player.gd) | 172 | 배경음악 (2026-12-07 사용자 결정 — 소리 3단계). 게임에 하나만 있고 GameManager 아래에 붙어 시작 화면 ↔ 게임 화면을 오가도(다시 하기 포함) 끊기지 않는다. 곡 목록·반복 지점·겹침 시간은 |
-| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 354 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
-| [ui/sound_synth.gd](../scripts/ui/sound_synth.gd) | 122 | 파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)· |
+| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 428 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
+| [ui/sound_synth.gd](../scripts/ui/sound_synth.gd) | 173 | 파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)· |
 
 ## M7 지휘 명령·임무
 
@@ -359,7 +359,7 @@ flowchart TB
 - 쓰는 모듈: M2(10), M0(7), M5(7), M1(4), M11(3), M6(2), M7(2), M10(1)
 - 쓰이는 곳: M7(9), M0(6), S2(5), M4(4), M10(2), S1(2), M12(1), M6(1), S4(1)
 - 데이터: 직접 읽는 파일 없음
-- 테스트: `test_plan.gd`, `test_site_survey.gd`
+- 테스트: `test_fog_clear.gd`, `test_plan.gd`, `test_site_survey.gd`
 - 화면 점검(창 띄움): `ui_radio.gd`
 
 | 파일 | 줄 | 하는 일 |
@@ -370,7 +370,7 @@ flowchart TB
 | [command/radio.gd](../scripts/command/radio.gd) | 161 | 무전 채널 하나 (SOP 107). 지휘망 하나와 단위대마다 작전망을 둔다 (107-3.2). 한 번에 한 사람만 송신하고, 기다리는 송신은 우선순위 순으로 나간다. 우선순위 (107-1.3): 대원 안전 → 구조대 |
 | [command/site_survey.gd](../scripts/command/site_survey.gd) | 437 | 현장 정보 수집과 현장지휘소 판정. 360° 둘러보기 (SOP 101-2.2, 102-2.2): 지휘관이 건물 면 앞에 서야 그 면을 확인한다. 면에 숨은 정보(위험 요소)가 열린다 관계인 진술 (101-2.2②,  |
 | [command/witness.gd](../scripts/command/witness.gd) | 40 | 관계인·목격자 (SOP 101-2.2②, 202-1.2, 2.1). 지휘관이 가까이 가서 질문하면 진술한다. 진술은 틀릴 수 있다 (reliable = false). 게임 중에는 알려주지 않고 디브리핑(M6)에서 밝 |
-| [simulation/perception.gd](../scripts/simulation/perception.gd) | 489 | 지휘관이 아는 것 (정보 안개). 건물 밖은 늘 보인다. 건물 안은 대원이 지금 보고 있거나, 밖에서 창·열린 문으로 보이는 곳만 보인다. 한 번 본 곳은 마지막으로 확인한 상태(화염·그을음·연기층)를 기억한다.   |
+| [simulation/perception.gd](../scripts/simulation/perception.gd) | 541 | 지휘관이 아는 것 (정보 안개). 건물 밖은 늘 보인다. 건물 안은 대원이 지금 보고 있거나, 밖에서 창·열린 문으로 보이는 곳만 보인다. 한 번 본 곳은 마지막으로 확인한 상태(화염·그을음·연기층)를 기억한다.   |
 
 ## M10 단계·안전·자원·구역
 
@@ -434,7 +434,7 @@ const DIRS := [`, `data/units/ems_params.json`
 건물 도면 격자·방, 층·세대 변형과 집기, 계단실, 길찾기, 문 열기·파괴, 비상용승강기
 
 - 쓰는 모듈: M0(5), M5(5), M2(3), M11(2), M4(1)
-- 쓰이는 곳: M7(12), S1(12), M4(8), M10(7), S2(7), M0(6), M9(4), M6(4), M3(4), M5(3), M8(2), M12(2), M2(2), S0(1), M11(1)
+- 쓰이는 곳: M7(12), S1(12), M4(8), M10(7), S2(7), M0(6), M9(4), M6(4), M3(4), M5(3), M8(2), M12(2), M2(2), S0(1), M11(1), S4(1)
 - 데이터: 직접 읽는 파일 없음
 - 테스트: `test_building.gd`, `test_door_kind.gd`, `test_door_layout.gd`, `test_door_stack.gd`, `test_floor_flow.gd`, `test_pathfinder.gd`
 

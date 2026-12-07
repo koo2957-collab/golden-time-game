@@ -12,12 +12,23 @@
     "radio_duck_db": {"value": -9.0, "source": "게임 설정값", "note": "무전이 나오는 동안 배경음악을 줄이는 양 (컴퍼니 오브 히어로즈처럼 말이 잘 들리게)"},
     "duck_fade_s": {"value": 0.35, "source": "게임 설정값", "note": "음악을 줄이고 되돌리는 시간"},
     "siren_fade_s": {"value": 1.5, "source": "게임 설정값", "note": "현장에 도착해 사이렌을 끌 때 줄어드는 시간"},
+    "fire_ref_kw": {"value": 1500, "source": "게임 설정값 — 2026-12-07 사용자 결정 (내부가 보이면 불타는 소리)", "note": "불 소리 크기 = 1 − e^(−보이는 불의 열방출률 합 ÷ 이 값). 화면에 보이는 층(내부 화면의 고른 층)에서 지금 보이는 타는 칸만 — 모르는 불은 소리도 없다"},
+    "fire_near_m": {"value": 4.0, "source": "게임 설정값", "note": "그 층 건물 안 대원이 이 거리(m) 안에 보이는 불이 있으면 소리를 키운다 (대원 곁의 불은 크게)"},
+    "fire_near_boost": {"value": 0.5, "source": "게임 설정값", "note": "대원 곁 불의 더하기 (거리 0 이면 이만큼, fire_near_m 이면 0)"},
+    "fire_outside_factor": {"value": 0.3, "source": "게임 설정값", "note": "외부 화면에서는 모든 층의 보이는 불을 이 배율로 작게 (밖에서 듣는 불 소리)"},
+    "fire_fade_s": {"value": 1.2, "source": "게임 설정값", "note": "불 소리 크기가 바뀔 때 따라가는 시간 (층을 바꾸면 이만큼 걸려 바뀐다)"},
+    "fire_check_s": {"value": 0.25, "source": "게임 설정값", "note": "보이는 불을 다시 세는 간격 (실제 시간 — 사무용 PC 부담을 줄인다)"},
     "music_xfade_s": {"value": 2.0, "source": "게임 설정값", "note": "상황이 바뀌어 곡을 넘길 때 겹치는 시간"},
     "music_loop_xfade_s": {"value": 4.0, "source": "게임 설정값", "note": "곡 끝 페이드에서 처음으로 돌아갈 때 겹치는 시간"},
     "crisis_hold_s": {"value": 45.0, "source": "게임 설정값", "note": "위기 보고를 들은 뒤 위기 곡을 유지하는 실제 시간(초)"},
     "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"}
   },
   "sounds": {
+    "fire": {
+      "gen": "fire", "bus": "Ambience", "loop": true, "volume_db": -4.0,
+      "params": {"dur_s": 4.0, "fade_s": 0.3, "roar_amp": 0.45, "roar_lowpass": 0.04, "swell_hz": 0.7, "crackle_rate": 12.0, "crackle_amp": 0.6, "seed": 911},
+      "source": "게임 설정값 — 코드로 만든 불타는 소리(우르릉 + 타닥, 2026-12-07 사용자 결정: Suno 대신 게임에서 만들기). 현장음 갈래에서 반복, 크기는 보이는 불 세기"
+    },
     "siren": {
       "gen": "siren", "bus": "Ambience", "loop": true, "volume_db": -8.0,
       "params": {"low_hz": 650, "high_hz": 1500, "period_s": 3.0, "cycles": 2},

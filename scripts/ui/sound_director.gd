@@ -53,6 +53,13 @@ var _ack_heard: Dictionary = {}
 var _was_emergency := false
 ## 파일이 여러 개인 소리의 다음 순서
 var _rr: Dictionary = {}
+## 지금 화면이 보여 주는 것 (world 가 잇는다): {"level": 고른 층, "interior": 내부 화면인가}. 비어 있으면 불 소리 없음
+var view_fn: Callable
+## 불 소리 (2026-12-07): 목표 크기 0~1 (보이는 불 세기) · 지금 크기 · 다시 셀 때까지 남은 시간
+var fire_target := 0.0
+var fire_gain := 0.0
+var _fire: AudioStreamPlayer
+var _fire_check := 0.0
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -71,6 +78,9 @@ func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
 	_siren.bus = _sound("siren").get("bus", "Ambience")
 	add_child(_siren)
 	_siren_db = float(_sound("siren").get("volume_db", 0.0))
+	_fire = AudioStreamPlayer.new()
+	_fire.bus = _sound("fire").get("bus", "Ambience")
+	add_child(_fire)
 	music = MusicPlayer.instance()
 
 
@@ -78,6 +88,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	_step_siren(delta)
+	_step_fire(delta)
 	_step_radio()
 	_step_voice(Time.get_ticks_msec() / 1000.0)
 	_step_events()
@@ -259,6 +270,69 @@ func _step_siren(delta: float) -> void:
 		if _siren.volume_db <= -60.0:
 			_siren.stop()
 			siren_on = false
+
+
+## 불 소리: 화면에 보이는 불 세기를 따라 커지고 작아진다. 소리가 거의 없으면 멈춘다
+func _step_fire(delta: float) -> void:
+	_fire_check -= delta
+	if _fire_check <= 0.0:
+		_fire_check = _mix("fire_check_s", 0.25)
+		fire_target = fire_loudness()
+	var speed := 1.0 / maxf(0.05, _mix("fire_fade_s", 1.2))
+	fire_gain = move_toward(fire_gain, fire_target, speed * delta)
+	if fire_gain <= 0.01:
+		if _fire.playing:
+			_fire.stop()
+		return
+	if not _fire.playing:
+		var s := stream_of("fire")
+		if s == null:
+			return
+		_fire.stream = s
+		_fire.play()
+		_log("fire")
+	_fire.volume_db = linear_to_db(fire_gain) + float(_sound("fire").get("volume_db", 0.0))
+
+
+## 불 소리 크기 0~1: 내부 화면이면 고른 층에서 지금 보이는 타는 칸의 열방출률 합 (모르는 불은 소리도 없다 — 정보 안개),
+## 그 층 건물 안 대원 곁의 불은 더 크게. 외부 화면이면 모든 층의 보이는 불을 작게. 끝났거나 화면 정보가 없으면 0
+func fire_loudness() -> float:
+	if sim == null or sim.ended() or not view_fn.is_valid():
+		return 0.0
+	var view: Dictionary = view_fn.call()
+	var interior := bool(view.get("interior", false))
+	var lv := int(view.get("level", 1))
+	var grid := sim.fire.grid
+	var p := sim.perception
+	var kw := 0.0
+	var spots: Array[Vector2] = []
+	for i in grid.burning:
+		var c3 := grid.cell_of(i)
+		if interior and c3.z != lv:
+			continue
+		if not p.is_visible(c3.z, c3.x, c3.y):
+			continue
+		kw += grid.hrr[i]
+		if interior:
+			spots.append(Vector2(c3.x, c3.y) + Vector2(0.5, 0.5))
+	var loud := 1.0 - exp(-kw / maxf(1.0, _mix("fire_ref_kw", 1500.0)))
+	if not interior:
+		return loud * _mix("fire_outside_factor", 0.3)
+	# 건물 안 대원 곁의 불
+	var near := _mix("fire_near_m", 4.0) / sim.building.cell_size_m
+	var best := INF
+	if not spots.is_empty():
+		for c in sim.units.crews:
+			for ff in c.members():
+				if ff.level != lv or ff.aboard or ff.incapacitated:
+					continue
+				if sim.building.cell(lv, floori(ff.pos.x), floori(ff.pos.y)) in BuildingData.OUTDOOR:
+					continue
+				for sp in spots:
+					best = minf(best, ff.pos.distance_to(sp))
+	if best < near:
+		loud += _mix("fire_near_boost", 0.5) * (1.0 - best / near)
+	return clampf(loud, 0.0, 1.0)
 
 
 ## 무전: 새 송신이 시작되면 시작음, 송신이 끝나면(다음 송신으로 바뀌어도) 끝음

@@ -281,3 +281,50 @@ func test_voice_lines_follow_orders() -> void:
 	sd._step_voice(500.0)
 	assert_eq(sd.played.count("sachil"), 1, "복명복창 무전에 사칠 한 번 (%s)" % [sd.played])
 	sd.free()
+
+
+## 불 소리 (2026-12-07): 코드로 만든 반복 소리, 크기는 화면에 보이는 층의 보이는 불 세기 · 대원 곁은 크게 · 밖은 작게
+func test_fire_sound_follows_visible_fire() -> void:
+	var rate := 22050
+	var w := SoundSynth.make("fire", {"dur_s": 2.0, "fade_s": 0.2}, rate)
+	assert_eq(w.loop_mode, AudioStreamWAV.LOOP_FORWARD, "불 소리는 반복")
+	assert_eq(w.data.size(), 2 * rate * 2, "2초 × 16비트")
+	# 이음매: 끝 표본과 첫 표본이 가깝다 (딸깍 소리 없음)
+	var last := w.data.decode_s16(w.data.size() - 2)
+	var first := w.data.decode_s16(0)
+	assert_true(absi(last - first) < 6000, "반복 이음매 (%d → %d)" % [last, first])
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	assert_eq(sd.fire_loudness(), 0.0, "화면 정보가 없으면 소리 없음")
+	var lv := 1
+	sd.view_fn = func() -> Dictionary: return {"level": lv, "interior": true}
+	sim.perception.enabled = false
+	for i in 40:
+		sim.step_ticks(30)
+		if sim.fire.grid.burning.size() > 6:
+			break
+	assert_true(not sim.fire.grid.burning.is_empty(), "불이 났다")
+	lv = sim.fire.grid.cell_of(sim.fire.grid.burning[0]).z
+	var inside := sd.fire_loudness()
+	assert_true(inside > 0.0, "보이는 불이 있으면 소리 (%.2f)" % inside)
+	sd.view_fn = func() -> Dictionary: return {"level": lv, "interior": false}
+	assert_true(sd.fire_loudness() < inside, "외부 화면은 작게")
+	sd.view_fn = func() -> Dictionary: return {"level": lv + 100, "interior": true}
+	assert_eq(sd.fire_loudness(), 0.0, "불 없는 층은 조용")
+	# 대원을 불 곁에 세우면 커진다
+	sd.view_fn = func() -> Dictionary: return {"level": lv, "interior": true}
+	var c3 := sim.fire.grid.cell_of(sim.fire.grid.burning[0])
+	for ff in sim.units.crews[0].members():
+		ff.aboard = false
+		ff.level = lv
+		ff.pos = Vector2(c3.x, c3.y) + Vector2(0.5, 1.5)
+	if inside < 0.99:
+		assert_true(sd.fire_loudness() > inside, "대원 곁의 불은 크게")
+	# 정보 안개: 아무도 못 본 불은 소리도 없다
+	sim.perception.enabled = true
+	for ff in sim.units.crews[0].members():
+		ff.aboard = true
+	sim.perception.visible_now.fill(0)
+	assert_eq(sd.fire_loudness(), 0.0, "보이지 않는 불은 소리 없음")
+	sd.free()

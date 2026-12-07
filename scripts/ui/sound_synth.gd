@@ -7,8 +7,10 @@ extends RefCounted
 ##   radio_tail  송신 끝: 줄어드는 잡음 noise_s
 ##   beeps       삑 반복: hz, on_s, off_s, count
 ##   pass_alarm  오르는 고음 반복: low_hz → high_hz 를 sweep_s 동안, count 번
+##   fire        불타는 소리 (반복 재생용, 2026-12-07): 낮게 우르릉거리는 바람 소리(거른 잡음이 천천히 출렁임) +
+##               타닥타닥 튀는 소리(짧게 줄어드는 딸깍, 초당 crackle_rate 번). 끝과 처음을 겹쳐 이음매가 없다
 
-const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm"]
+const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm", "fire"]
 
 
 static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
@@ -31,6 +33,9 @@ static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
 			for i in int(p.get("count", 3)):
 				s.append_array(_sweep(float(p.get("low_hz", 2000)), float(p.get("high_hz", 3200)), float(p.get("sweep_s", 0.35)), rate, 0.5))
 				s.append_array(_silence(0.06, rate))
+		"fire":
+			s = _fire(p, rate)
+			loop = true
 		_:
 			push_error("SoundSynth: 모르는 소리 종류 %s" % kind)
 			return null
@@ -106,6 +111,52 @@ static func _noise(dur: float, rate: int, amp: float, decay: bool) -> PackedFloa
 		prev = prev * 0.35 + x * 0.65
 		var env := 1.0 - float(i) / n if decay else 1.0
 		out[i] = amp * prev * env * _edge(i, n, rate)
+	return out
+
+
+## 불타는 소리: 우르릉(두 번 거른 갈색 잡음 × 느린 출렁임) + 타닥(무작위 자리의 짧은 딸깍 — 크기·길이·밝기가 제각각).
+## 반복 이음매: fade_s 만큼 더 만들어 끝을 처음에 겹친다
+static func _fire(p: Dictionary, rate: int) -> PackedFloat32Array:
+	var n := int(float(p.get("dur_s", 4.0)) * rate)
+	var f := int(float(p.get("fade_s", 0.3)) * rate)
+	var total := n + f
+	var raw := PackedFloat32Array()
+	raw.resize(total)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p.get("seed", 911))
+	var roar := float(p.get("roar_amp", 0.45))
+	var lp := clampf(float(p.get("roar_lowpass", 0.04)), 0.001, 1.0)
+	var swell_hz := float(p.get("swell_hz", 0.7))
+	var a1 := 0.0
+	var a2 := 0.0
+	for i in total:
+		a1 += lp * (rng.randf_range(-1.0, 1.0) - a1)
+		a2 += lp * (a1 - a2)
+		var t := float(i) / rate
+		var swell := 0.7 + 0.2 * sin(TAU * swell_hz * t) + 0.1 * sin(TAU * swell_hz * 2.3 * t + 1.7)
+		raw[i] = a2 * roar * 6.0 * swell
+	# 타닥: 짧은 잡음 터짐
+	var count := int(float(p.get("crackle_rate", 12.0)) * total / rate)
+	var camp := float(p.get("crackle_amp", 0.6))
+	for k in count:
+		var at := rng.randi_range(0, total - 1)
+		var len := int(rng.randf_range(0.003, 0.025) * rate)
+		var amp := camp * pow(rng.randf(), 2.0)
+		var bright := rng.randf_range(0.3, 0.9)
+		var prev := 0.0
+		for j in len:
+			if at + j >= total:
+				break
+			prev = prev * (1.0 - bright) + rng.randf_range(-1.0, 1.0) * bright
+			raw[at + j] += prev * amp * exp(-5.0 * float(j) / len)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var v := raw[i]
+		if i < f:
+			var w := float(i) / f
+			v = raw[i] * w + raw[n + i] * (1.0 - w)
+		out[i] = clampf(v, -1.0, 1.0)
 	return out
 
 

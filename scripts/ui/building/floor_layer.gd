@@ -1508,7 +1508,9 @@ func _draw_ground() -> void:
 ## 정보 안개는 원래 바닥 위에 반투명 마름모를 한 번 더 그리던 것을, 불투명한 바닥 색에 미리 섞어 같은 색을 낸다.
 ## 계단선도 안개에 덮이던 색이 그대로 나오도록 같은 비율로 섞는다.
 func _update_ground_colors() -> void:
-	var key := [sim.clock.tick, level, thermal, sim.perception.enabled, sim.plan.known, lower_level, _outside()]
+	# 외부 화면의 땅(바깥 칸·외벽)은 거의 바뀌지 않으므로 1초(10틱)마다만 다시 계산한다 (2026-12-08 성능 — 72×72 지도에서 틱마다 약 9ms)
+	var tick_key := sim.clock.tick / 10 if _outside() else sim.clock.tick
+	var key := [tick_key, level, thermal, sim.perception.enabled, sim.plan.known, lower_level, _outside()]
 	if key == _ground_key:
 		return
 	_ground_key = key

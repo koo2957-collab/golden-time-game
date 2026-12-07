@@ -345,12 +345,12 @@ func _show(i: int) -> void:
 		lines.append("[color=#fbbf24]★ 이번 주 훈련%s[/color]" % (" — " + str(weekly.note) if str(weekly.get("note", "")) != "" else ""))
 	if m.has("summary"):
 		lines.append("")
-		lines.append(str(m.summary))
+		lines.append(TextLines.split(str(m.summary)))
 	if not s.objectives.is_empty():
 		lines.append("")
 		lines.append("[b]학습 목표[/b]")
 		for o in s.objectives:
-			lines.append("  • %s" % o)
+			lines.append(TextLines.split_indented("  • %s" % o))
 	if not s.errors.is_empty():
 		lines.append("")
 		lines.append("[color=#fca5a5][b]시나리오 오류 — 고친 뒤 다시 실행하세요[/b][/color]")

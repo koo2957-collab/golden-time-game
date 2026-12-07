@@ -1444,9 +1444,9 @@ func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commande
 		if with_commander:
 			hint = "우클릭: 지휘관 이동"
 		elif not selected.is_empty():
-			hint = "우클릭: 층(외벽·내부·층 막대) = 임무 지시 · 진입구 = 문 앞으로 · 땅 = 이동" \
+			hint = "우클릭 — 건물: 임무 · 문: 진입 · 땅: 이동" \
 				if _outside_crews().size() == selected.size() \
-				else "우클릭: 층(외벽·내부·층 막대) = 임무 지시(무전) · 곁의 문 = 문 행동"
+				else "우클릭 — 층: 임무(무전) · 곁의 문: 문 행동"
 		EventBus.command_mode_changed.emit(hint)
 	EventBus.selection_changed.emit(selected.duplicate())
 	EventBus.vehicle_selection_changed.emit(selected_vehicles.duplicate())

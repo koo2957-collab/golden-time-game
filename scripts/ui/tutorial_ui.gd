@@ -161,4 +161,4 @@ func _refresh() -> void:
 	var text := step_text(steps[index], index + 1, steps.size())
 	if index > 0:
 		text += "\n[font_size=13][color=#475569]✓ %s[/color][/font_size]" % steps[index - 1].get("title", "")
-	_label.text = text
+	_label.text = TextLines.split(text)

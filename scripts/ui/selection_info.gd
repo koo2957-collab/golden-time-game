@@ -128,10 +128,11 @@ func _paint(paint: bool) -> float:
 	y = maxf(y, pp) + GAP
 	# --- 대원 줄 ---
 	var groups: Array = model.get("groups", [])
+	# 공기·열 막대는 경고 아래로 떨어진 사람만 (air·heat 가 -1 이면 숨김, 2026-12-07). 하나도 없으면 머리글도 없다
 	var any_air := false
 	for g: Dictionary in groups:
 		for m: Dictionary in g.members:
-			if float(m.get("air", -1.0)) >= 0.0:
+			if float(m.get("air", -1.0)) >= 0.0 or float(m.get("heat", -1.0)) >= 0.0:
 				any_air = true
 	var ax := 150.0
 	var aw := maxf(60.0, w - ax - 140.0)
@@ -159,7 +160,7 @@ func _paint(paint: bool) -> float:
 				draw_string(font, Vector2(0, y + 16.0), num, HORIZONTAL_ALIGNMENT_LEFT, ax - 4.0, 14, SidePanelStyle.TEXT)
 				draw_string(font, Vector2(nw + 6.0, y + 16.0), role, HORIZONTAL_ALIGNMENT_LEFT, maxf(10.0, (ax if float(m.get("air", -1.0)) >= 0.0 else w) - nw - 10.0), 12,
 					SidePanelStyle.DANGER if down else SidePanelStyle.DIM)
-			_tip(Rect2(0, y, ax - 4.0, ROW_H), str(m.get("tip", "")))
+			_tip(Rect2(0, y, ax - 4.0 if any_air else w, ROW_H), str(m.get("tip", "")))
 			var air := float(m.get("air", -1.0))
 			if air >= 0.0:
 				var ar := Rect2(ax, y + 8.0, aw, 8.0)
@@ -170,7 +171,8 @@ func _paint(paint: bool) -> float:
 						var nx := ax + aw * clampf(need, 0.0, 1.0)
 						draw_line(Vector2(nx, y + 5.0), Vector2(nx, y + 19.0), Color.WHITE, 1.5)
 				_tip(Rect2(ax, y, aw, ROW_H), str(m.get("air_tip", "")))
-				var heat := float(m.get("heat", 0.0))
+			var heat := float(m.get("heat", -1.0))
+			if heat >= 0.0:
 				if paint:
 					_bar(Rect2(hx, y + 8.0, hw, 8.0), heat, style.heat_color(heat))
 				_tip(Rect2(hx, y, hw, ROW_H), str(m.get("heat_tip", "")))

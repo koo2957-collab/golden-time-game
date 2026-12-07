@@ -12,17 +12,17 @@
       "text": "{crew}: {door_name} 잠겨 있습니다. 파괴 진입 허가 요청합니다.",
       "options": [
         {
-          "text": "파괴 허가 — 문 옆 벽에 붙어 파괴기로 강제 개방하고 진입하라",
+          "text": "허가, 문 옆에 붙어서 파괴 개방해",
           "grade": "최선",
           "effect": "force_door"
         },
         {
-          "text": "창문 등 다른 진입구를 찾아 보고하라",
+          "text": "창문 등 다른 진입구부터 찾아 보고해",
           "grade": "허용",
           "effect": "hold"
         },
         {
-          "text": "그 자리에서 대기하라",
+          "text": "관계인이 열쇠 가져올 때까지 대기해",
           "grade": "오답",
           "effect": "hold"
         }
@@ -45,17 +45,17 @@
       "text": "{crew}: {door_name} 닫혀 있습니다. 열고 들어갈까요?",
       "options": [
         {
-          "text": "문 상부 온도와 연기를 확인한 뒤 문 옆에서 천천히 개방",
+          "text": "문 상부 열기 보고 옆에서 천천히 열어",
           "grade": "최선",
           "effect": "open_door"
         },
         {
-          "text": "바로 열고 진입",
+          "text": "지체하지 말고 바로 열고 들어가",
           "grade": "허용",
           "effect": "open_door"
         },
         {
-          "text": "대기하라",
+          "text": "안쪽 상황 알 때까지 문 앞에서 대기해",
           "grade": "오답",
           "effect": "hold"
         }
@@ -78,17 +78,17 @@
       "text": "{crew}: {door_name} 너머 백드래프트 징후! 문틈으로 공기가 빨려 들어가고 연기가 맥박치듯 나옵니다.",
       "options": [
         {
-          "text": "하부 개방 금지 — 바깥 상부 창을 먼저 깨 배연한 뒤 개방",
+          "text": "바깥 상부 창부터 깨서 배연하고 열어",
           "grade": "최선",
           "effect": "vent_then_open"
         },
         {
-          "text": "문을 닫은 채 물러나 주변을 냉각하며 대기",
+          "text": "문 닫아 둔 채 물러나서 주변 냉각해",
           "grade": "허용",
           "effect": "hold"
         },
         {
-          "text": "즉시 문을 열고 진입",
+          "text": "낮은 자세로 문 열고 바로 치고 들어가",
           "grade": "치명",
           "effect": "force_door"
         }
@@ -120,17 +120,17 @@
       ],
       "options": [
         {
-          "text": "즉시 업고 가장 가까운 출구로 이송",
+          "text": "바로 업고 가까운 출구로 나와",
           "grade": "최선",
           "effect": "rescue_victim"
         },
         {
-          "text": "방 검색을 마저 끝낸 뒤 이송",
+          "text": "방 검색 마저 끝내고 같이 데리고 나와",
           "grade": "오답",
           "effect": "resume"
         },
         {
-          "text": "구급대가 올 때까지 그 자리에서 보호",
+          "text": "구급대 올 때까지 그 자리서 보호해",
           "grade": "오답",
           "effect": "hold"
         }
@@ -153,17 +153,17 @@
       "text": "{crew}: 공기 잔량 경보입니다. 어떻게 할까요?",
       "options": [
         {
-          "text": "짝과 함께 즉시 철수, 교대조 투입 요청",
+          "text": "짝이랑 같이 철수해, 교대조 넣겠다",
           "grade": "최선",
           "effect": "withdraw"
         },
         {
-          "text": "지금 하던 일만 마치고 철수",
+          "text": "하던 방만 마저 끝내고 철수해",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "그대로 계속 진압",
+          "text": "경보 울려도 여유 있다, 계속 진압해",
           "grade": "치명",
           "effect": "hold"
         }
@@ -183,17 +183,17 @@
       "text": "{crew}: 초진입니다. 잔불정리는 어떻게 할까요?",
       "options": [
         {
-          "text": "열화상으로 불씨 위치를 찾아 정확히 주수, 인명검색 병행",
+          "text": "열화상으로 불씨 찾아 쏘고 검색도 같이",
           "grade": "최선",
           "effect": "overhaul"
         },
         {
-          "text": "남은 곳 전체에 충분히 직사 주수",
+          "text": "재발화 없게 남은 곳 전부 충분히 적셔",
           "grade": "오답",
           "effect": "flood"
         },
         {
-          "text": "바로 철수 준비",
+          "text": "초진됐으니 장비 정리하고 철수 준비해",
           "grade": "오답",
           "effect": "hold"
         }
@@ -213,17 +213,17 @@
       "text": "출동 중입니다. 예비 소방용수를 몇 개소 선정할까요?",
       "options": [
         {
-          "text": "2개소 이상 선정해 운전원에게 전파",
+          "text": "2개소 이상 골라 운전원에게 알린다",
           "grade": "최선",
           "effect": "reserve_water"
         },
         {
-          "text": "가장 가까운 소화전 1개소만",
+          "text": "가장 가까운 소화전 1개소면 충분하다",
           "grade": "오답",
           "effect": "note"
         },
         {
-          "text": "현장 도착 후 정하겠다",
+          "text": "현장 도착해서 물 상황 보고 정한다",
           "grade": "오답",
           "effect": "note"
         }
@@ -244,17 +244,17 @@
       "text": "상황실에 관계자 조치로 무엇을 요청할까요?",
       "options": [
         {
-          "text": "발화 위치·층 확인, 진입로 확보, 가스 차단, 주차 차량 이동, 소방시설 작동 확인",
+          "text": "발화층·진입로·가스·주차·소방시설 요청",
           "grade": "최선",
           "effect": "relay_all"
         },
         {
-          "text": "발화 위치만 확인 요청",
+          "text": "혼선 없게 발화 위치 하나만 확인 요청",
           "grade": "허용",
           "effect": "relay_fire"
         },
         {
-          "text": "요청하지 않는다",
+          "text": "관계자가 움직이면 위험하니 요청 안 한다",
           "grade": "오답",
           "effect": "note"
         }
@@ -277,17 +277,17 @@
       "text": "{room} 천장에 불꽃이 굴러다닙니다!",
       "options": [
         {
-          "text": "화점실 출입문을 닫고 천장 부분을 짧게 분무해 냉각",
+          "text": "문 닫고 천장 쪽에 짧게 끊어 분무해",
           "grade": "최선",
           "effect": "cool_and_close"
         },
         {
-          "text": "물러나서 상황을 지켜본다",
+          "text": "뒤로 빠져서 불길 변화를 지켜봐",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "그대로 들어가 화점을 공격",
+          "text": "더 커지기 전에 밀고 들어가 화점 쳐",
           "grade": "치명",
           "effect": "hold"
         }
@@ -308,17 +308,17 @@
       "text": "{who}이(가) {room} 창가에서 뛰어내리려 합니다!",
       "options": [
         {
-          "text": "창 아래에 공기안전매트를 펴고, 내부 구조조를 그 세대로 보낸다",
+          "text": "창 아래 매트 펴고 구조조는 그 세대로",
           "grade": "최선",
           "effect": "air_mat"
         },
         {
-          "text": "매트를 펴고 뛰어내리라고 안내",
+          "text": "매트 펴지는 대로 뛰어내리라고 안내해",
           "grade": "오답",
           "effect": "air_mat"
         },
         {
-          "text": "확성기로 기다리라고만 안내",
+          "text": "확성기로 진정시키며 기다리라고만 안내",
           "grade": "오답",
           "effect": "hold"
         }
@@ -337,17 +337,17 @@
           "text": "{who}이(가) {room} 창가에서 뛰어내리려 합니다! 굴절차가 현장에 있습니다.",
           "options": [
             {
-              "text": "굴절차 바스켓을 올리고 확성기로 기다리라고 안내, 내부 구조조도 그 세대로",
+              "text": "굴절차 올리고 내부 구조조도 그 세대로",
               "grade": "최선",
               "effect": "aerial_rescue"
             },
             {
-              "text": "창 아래에 공기안전매트를 펴고, 내부 구조조를 그 세대로 보낸다",
+              "text": "창 아래 매트 펴고 구조조는 그 세대로",
               "grade": "허용",
               "effect": "air_mat"
             },
             {
-              "text": "매트를 펴고 뛰어내리라고 안내",
+              "text": "매트 펴지는 대로 뛰어내리라고 안내해",
               "grade": "오답",
               "effect": "air_mat"
             }
@@ -365,17 +365,17 @@
       "text": "{target}이(가) 달궈지고 있습니다 ({from} 화염).",
       "options": [
         {
-          "text": "한 조를 경계관창으로 돌려 그 창을 냉각",
+          "text": "한 조를 경계관창으로 돌려 그 창 냉각",
           "grade": "최선",
           "effect": "exterior_cover"
         },
         {
-          "text": "화점 진압에 집중 — 불부터 끈다",
+          "text": "화점 끄면 번질 일 없다, 진압에 집중",
           "grade": "허용",
           "effect": "hold"
         },
         {
-          "text": "지켜본다",
+          "text": "아직 불 안 붙었다, 상황만 지켜봐",
           "grade": "오답",
           "effect": "hold"
         }
@@ -401,12 +401,12 @@
           "effect": "check_shaft"
         },
         {
-          "text": "화점 진압을 먼저 끝내고 확인",
+          "text": "화점 진압부터 끝내고 위층 확인한다",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "확인하지 않는다",
+          "text": "PS는 닫혀 있다, 화점에 전원 집중",
           "grade": "오답",
           "effect": "hold"
         }
@@ -426,17 +426,17 @@
       "text": "{name} 뒤에서 화염이 나옵니다. 곧 떨어질 수 있습니다.",
       "options": [
         {
-          "text": "간판 아래 대원을 모두 빼고 접근을 통제",
+          "text": "간판 아래 대원 빼고 접근 통제",
           "grade": "최선",
           "effect": "clear_zone"
         },
         {
-          "text": "하던 작업을 서둘러 마친다",
+          "text": "떨어지기 전에 하던 작업 빨리 마쳐",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "그대로 활동",
+          "text": "고정이 단단해 보인다, 작업 계속",
           "grade": "치명",
           "effect": "hold"
         }
@@ -456,17 +456,17 @@
       "text": "{floor} {face} 창이 깨졌습니다. 외부 안전구역은 어떻게 할까요?",
       "options": [
         {
-          "text": "발화층 높이의 1/2 이상(바람이 세면 건물 높이) 안전구역을 정하고 대원을 뺀다",
+          "text": "발화층 높이 절반 이상 거리 두고 빼",
           "grade": "최선",
           "effect": "clear_zone"
         },
         {
-          "text": "창 바로 아래만 피한다",
+          "text": "깨진 창 바로 아래만 피해서 활동",
           "grade": "허용",
           "effect": "clear_zone"
         },
         {
-          "text": "정하지 않는다",
+          "text": "유리 몇 장이다, 구역 없이 계속해",
           "grade": "오답",
           "effect": "hold"
         }
@@ -486,19 +486,19 @@
       "text": "{vehicle}: 소화전이 고장입니다. 물은 어떻게 확보할까요?",
       "options": [
         {
-          "text": "물탱크차 순환보수로 원거리 수원을 오가게 한다",
+          "text": "물탱크차로 먼 수원 오가며 순환보수",
           "grade": "최선",
           "effect": "shuttle"
         },
         {
-          "text": "예비 소방용수를 다시 찾아본다 (정보 확인)",
+          "text": "예비 소방용수 다시 찾아본다 (정보 확인)",
           "grade": "허용",
           "effect": "ask_info",
           "time_cost_sec": 30,
           "then": "shuttle"
         },
         {
-          "text": "탱크 물로만 버틴다",
+          "text": "탱크 물 아껴 쏘며 소화전 복구 기다려",
           "grade": "오답",
           "effect": "hold"
         }
@@ -518,12 +518,12 @@
       "text": "{vehicle} 탱크 물이 떨어졌습니다!",
       "options": [
         {
-          "text": "물탱크차를 펌프차에 급수 연결 (소화전 고장이면 순환보수)",
+          "text": "물탱크차를 펌프차에 급수 연결해",
           "grade": "최선",
           "effect": "supply_pump"
         },
         {
-          "text": "방수를 멈추고 대기",
+          "text": "방수 멈추고 다음 물 올 때까지 대기",
           "grade": "오답",
           "effect": "hold"
         }
@@ -543,17 +543,17 @@
       "text": "{crew}: 긴급탈출! {who} 대원이 쓰러졌습니다 ({where}).",
       "options": [
         {
-          "text": "긴급탈출 상황 선포 — RIT 투입, 무전 통제",
+          "text": "긴급탈출 선포, RIT 투입, 무전 통제",
           "grade": "최선",
           "effect": "rit_deploy"
         },
         {
-          "text": "다시 호출해 상태를 확인",
+          "text": "다시 호출해서 상태부터 정확히 확인",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "하던 진압을 계속",
+          "text": "곧 끝난다, 불부터 잡고 나서 구출",
           "grade": "치명",
           "effect": "hold"
         }
@@ -574,17 +574,17 @@
       "text": "{text}. 어떻게 할까요?",
       "options": [
         {
-          "text": "한 조를 보내 가스 밸브를 차단",
+          "text": "한 조 보내서 가스 밸브부터 잠가",
           "grade": "최선",
           "effect": "gas_off"
         },
         {
-          "text": "불을 끈 뒤 차단",
+          "text": "불 끄고 나서 가스 밸브 잠근다",
           "grade": "오답",
           "effect": "hold"
         },
         {
-          "text": "관계자에게 차단 여부를 물어본다 (정보 확인)",
+          "text": "관계자에게 차단 여부 물어본다 (정보 확인)",
           "grade": "허용",
           "effect": "ask_info",
           "time_cost_sec": 20,
@@ -607,17 +607,17 @@
       "text": "상황실입니다. {unit}에 사람이 연기에 갇혀 있다는 119 신고가 들어왔습니다.",
       "options": [
         {
-          "text": "가까운 구조조를 그 층으로 보내 그 세대부터 검색",
+          "text": "가까운 구조조를 그 층 그 세대로 보내",
           "grade": "최선",
           "effect": "rescue_trapped"
         },
         {
-          "text": "신고자에게 문 닫고 젖은 수건으로 틈을 막고 창가에서 기다리라고 안내 요청",
+          "text": "신고자에게 문 닫고 틈 막으라 안내 요청",
           "grade": "허용",
           "effect": "shelter"
         },
         {
-          "text": "화점부터 진압",
+          "text": "불 잡으면 연기도 걷힌다, 진압 먼저",
           "grade": "오답",
           "effect": "hold"
         }
@@ -701,17 +701,17 @@
       "text": "{room}에 연기가 찼습니다. 주민에게 어떻게 안내할까요?",
       "options": [
         {
-          "text": "연기 찬 계단이니 세대 안에서 문 닫고 대기하라고 방송",
+          "text": "세대 안에서 문 닫고 기다리라고 방송",
           "grade": "최선",
           "effect": "shelter"
         },
         {
-          "text": "모두 계단으로 내려오라고 방송",
+          "text": "빨리 빠지게 모두 계단으로 내려오라 방송",
           "grade": "오답",
           "effect": "evacuate_now"
         },
         {
-          "text": "안내하지 않는다",
+          "text": "혼란 커진다, 방송 말고 구조대만 투입",
           "grade": "오답",
           "effect": "hold"
         }
@@ -733,12 +733,12 @@
       "text": "{crew}: 상층으로 올라갑니다. 수관을 펌프차에서 계단으로 끌어올릴까요?",
       "options": [
         {
-          "text": "송수구에 펌프차를 연결하고 화재층 방수구에서 연장",
+          "text": "송수구에 연결하고 화재층 방수구에서 연장",
           "grade": "최선",
           "effect": "connect_fdc"
         },
         {
-          "text": "펌프차에서 계단으로 끌어올린다",
+          "text": "익숙한 대로 펌프차에서 계단으로 끌어올려",
           "grade": "오답",
           "effect": "hold"
         }
@@ -760,12 +760,12 @@
       "text": "{crew}: 장비는 어느 층에 모을까요?",
       "options": [
         {
-          "text": "화점 직하층에 활동 거점을 둔다",
+          "text": "화점 바로 아래층에 활동 거점을 둔다",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "화점층 복도에 모은다",
+          "text": "가까운 화점층 복도에다 장비를 모은다",
           "grade": "오답",
           "effect": "note"
         }
@@ -787,12 +787,12 @@
       "text": "구조대상자가 여럿입니다. 누구부터 옮길까요?",
       "options": [
         {
-          "text": "의식 없는 사람·노약자 등 자력 피난이 안 되는 사람부터",
+          "text": "자력 피난 못 하는 사람부터",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "가까운 사람부터",
+          "text": "가까운 사람부터 빨리 많이 옮긴다",
           "grade": "오답",
           "effect": "note"
         }
@@ -815,12 +815,12 @@
       "text": "{crew}: {room} 검색을 마쳤습니다. 표시는 어떻게 할까요?",
       "options": [
         {
-          "text": "약속한 표시(리본·락카)를 하고 무전으로 전파",
+          "text": "약속한 표시 하고 무전으로 알려",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "표시하지 않고 다음 방으로",
+          "text": "시간 아깝다, 표시 없이 다음 방으로",
           "grade": "오답",
           "effect": "note"
         }
@@ -844,32 +844,32 @@
       "text": "{crew}: {done}. 공기 {air}. 다음 지시 바랍니다.",
       "options": [
         {"text": "{next}", "grade": "최선", "effect": "next_task"},
-        {"text": "밖으로 나와 공기 보충·대기", "grade": "허용", "effect": "withdraw"},
-        {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+        {"text": "밖으로 나와 공기 채우고 대기", "grade": "허용", "effect": "withdraw"},
+        {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
       ],
       "variants": [
         {
           "if": {"air_low": true},
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기 (교대조 투입)", "grade": "최선", "effect": "withdraw"},
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
             {"text": "{next}", "grade": "오답", "effect": "next_task"},
-            {"text": "현 위치에서 대기", "grade": "오답", "effect": "stand_by"}
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "오답", "effect": "stand_by"}
           ]
         },
         {
           "if": {"has_next": false},
           "text": "{crew}: {done}. 공기 {air}. 더 할 일이 보이지 않습니다. 다음 지시 바랍니다.",
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기", "grade": "최선", "effect": "withdraw"},
-            {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
           ]
         },
         {
           "if": {"has_next": false, "air_low": true},
           "text": "{crew}: {done}. 공기 {air}. 더 할 일이 보이지 않습니다. 다음 지시 바랍니다.",
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기", "grade": "최선", "effect": "withdraw"},
-            {"text": "현 위치에서 대기", "grade": "오답", "effect": "stand_by"}
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "오답", "effect": "stand_by"}
           ]
         },
         {
@@ -877,7 +877,7 @@
           "text": "{crew}: {done}. 다음 지시 바랍니다.",
           "options": [
             {"text": "{next}", "grade": "최선", "effect": "next_task"},
-            {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
           ]
         }
       ],
@@ -896,12 +896,12 @@
       "text": "불꽃이 보이지 않습니다. 완진을 선언할까요?",
       "options": [
         {
-          "text": "발화층·직상층·각 진압 구역을 확인하고 출동대와 무전 확인 후 선언",
+          "text": "각 구역 확인 보고 다 받은 뒤 선언",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "불꽃이 안 보이니 바로 선언",
+          "text": "불꽃도 연기도 없다, 지금 바로 선언",
           "grade": "오답",
           "effect": "note"
         }
@@ -923,12 +923,12 @@
       "text": "더 할 일이 없어 보입니다. 복귀 전에 무엇을 할까요?",
       "options": [
         {
-          "text": "각 대별 대원 신체·장비 이상을 점검하고 재발화 감시를 정한 뒤 복귀",
+          "text": "대원·장비 점검하고 재발화 감시 정해 복귀",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "바로 복귀",
+          "text": "다음 출동에 대비해 서둘러 장비 싣고 복귀",
           "grade": "오답",
           "effect": "note"
         }
@@ -957,17 +957,17 @@
           },
           "options": [
             {
-              "text": "화재실 문을 닫아 연소를 늦추고 화점 위치를 보고한 뒤 검색 계속",
+              "text": "문 닫고 위치 보고한 뒤 검색 계속",
               "grade": "최선",
               "effect": "close_then_resume"
             },
             {
-              "text": "수관으로 즉시 진압",
+              "text": "수관 있으니 그 불부터 바로 진압해",
               "grade": "허용",
               "effect": "attack_found"
             },
             {
-              "text": "검색을 멈추고 그 자리에서 진압대를 기다림",
+              "text": "검색 멈추고 그 자리서 진압대 기다려",
               "grade": "오답",
               "effect": "halt_here"
             }
@@ -976,17 +976,17 @@
       ],
       "options": [
         {
-          "text": "화재실 문을 닫아 연소를 늦추고 화점 위치를 보고한 뒤 검색 계속",
+          "text": "문 닫고 위치 보고한 뒤 검색 계속",
           "grade": "최선",
           "effect": "close_then_resume"
         },
         {
-          "text": "검색을 멈추고 그 자리에서 진압대를 기다림",
+          "text": "검색 멈추고 그 자리서 진압대 기다려",
           "grade": "오답",
           "effect": "halt_here"
         },
         {
-          "text": "문을 열어 둔 채 검색 계속",
+          "text": "연기 빠지게 문 열어 둔 채 검색 계속",
           "grade": "오답",
           "effect": "resume"
         }
@@ -1013,17 +1013,17 @@
       "text": "진입 준비 끝났습니다. 바로 들어갈까요?",
       "options": [
         {
-          "text": "짝과 서로 잔압·경보기·면체 밀착을 확인하고 진입 보고 후 들어간다",
+          "text": "짝과 잔압·경보기·면체 서로 확인",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "잔압만 보고 들어간다",
+          "text": "잔압 게이지만 보고 바로 들어간다",
           "grade": "허용",
           "effect": "note"
         },
         {
-          "text": "시간이 없으니 바로 들어간다",
+          "text": "출동 전에 점검했으니 바로 들어간다",
           "grade": "오답",
           "effect": "note"
         }
@@ -1047,17 +1047,17 @@
       "text": "주차장 차량 화재가 공동현관 쪽을 막고 있습니다. 어떻게 할까요?",
       "options": [
         {
-          "text": "출입구 방향 연소를 먼저 막고(방수), 외부 방향으로 진압한 뒤 현관으로 진입",
+          "text": "현관 쪽 불부터 막고 바깥으로 밀며 진압",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "구조대는 사다리로 창 진입, 진압대는 차량 화재만 진압",
+          "text": "구조대는 사다리로 창 진입, 진압대는 차량",
           "grade": "허용",
           "effect": "note"
         },
         {
-          "text": "화염 옆으로 바로 현관 진입",
+          "text": "화염 옆으로 빠르게 지나 현관으로 진입",
           "grade": "치명",
           "effect": "note"
         }
@@ -1081,17 +1081,17 @@
       "text": "시장 진입로가 불법주차로 좁습니다. 후착대 배치를 어떻게 할까요?",
       "options": [
         {
-          "text": "선착대는 화점 진입, 후착대는 반대편 입구·측면 골목으로 돌아 포위 배치",
+          "text": "후착대는 반대편·측면 골목으로 돌아 포위",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "모든 차량을 정면 입구에 모은다",
+          "text": "지휘 편하게 모든 차량을 정면 입구에",
           "grade": "오답",
           "effect": "note"
         },
         {
-          "text": "불법주차 차량을 견인한 뒤 진입",
+          "text": "불법주차 차량부터 견인하고 진입시켜",
           "grade": "허용",
           "effect": "note"
         }
@@ -1115,17 +1115,17 @@
       "text": "지하로 내려가는 계단이 두 곳입니다. 어디로 들어갈까요?",
       "options": [
         {
-          "text": "바람이 들어가는 서쪽(급기측) 계단으로, 라이트라인을 깔며 진입. 동쪽은 배기측으로 열어 둔다",
+          "text": "서쪽(급기측)으로 라이트라인 깔며 진입",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "가까운 동쪽 계단으로 바로 진입",
+          "text": "가까운 동쪽(배기측) 계단으로 빨리 진입",
           "grade": "치명",
           "effect": "note"
         },
         {
-          "text": "배연이 될 때까지 진입 대기",
+          "text": "배연으로 연기 빠질 때까지 진입 대기",
           "grade": "허용",
           "effect": "note"
         }
@@ -1149,17 +1149,17 @@
       "text": "검은 연기가 지붕 틈으로 나오고 외벽 패널이 휘었습니다. 내부로 들어갈까요?",
       "options": [
         {
-          "text": "내부 진입 보류 — 방어(병행) 전략, 방수포·외부 방수, 붕괴 반경 1.5배 밖 배치",
+          "text": "진입 보류, 붕괴 반경 밖에서 외부 방수",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "하역장 입구에서만 짧게 진입해 방수",
+          "text": "하역장 입구에서만 짧게 들어가 방수",
           "grade": "허용",
           "effect": "note"
         },
         {
-          "text": "안쪽 랙까지 들어가 직접 진압",
+          "text": "랙 안쪽 화점까지 들어가 직접 진압",
           "grade": "치명",
           "effect": "note"
         }
@@ -1184,17 +1184,17 @@
       "text": "33·34층 근무자를 어디로 대피시킬까요?",
       "options": [
         {
-          "text": "30층 피난안전구역으로 유도하고 방재실 비상방송으로 층별 순차 대피",
+          "text": "30층 피난안전구역으로 순차 유도",
           "grade": "최선",
           "effect": "note"
         },
         {
-          "text": "모두 1층까지 계단으로 내려가게 한다",
+          "text": "모두 계단으로 1층 밖까지 내려보낸다",
           "grade": "오답",
           "effect": "note"
         },
         {
-          "text": "승강기로 바로 내려보낸다",
+          "text": "빨리 빼게 승강기로 바로 내려보낸다",
           "grade": "치명",
           "effect": "note"
         }
@@ -1215,7 +1215,7 @@
       "text": "{crew}: 입구 앞 도착. 공기 {air}, {hose}. 확인된 위험: {risk}. 진입 허가 요청합니다.",
       "options": [
         {
-          "text": "진입 허가 — 진입하라",
+          "text": "진입 허가 — 바로 진입하라",
           "effect": "entry_grant",
           "grade": "최선"
         },
@@ -1225,7 +1225,7 @@
           "grade": "허용"
         },
         {
-          "text": "진입 금지 — 건물 밖에서 대기하라",
+          "text": "진입 금지 — 건물 밖으로 물러나라",
           "effect": "entry_deny",
           "grade": "오답"
         }
@@ -1237,7 +1237,7 @@
           },
           "options": [
             {
-              "text": "진입 허가 — 진입하라",
+              "text": "진입 허가 — 바로 진입하라",
               "effect": "entry_grant",
               "grade": "최선"
             },
@@ -1247,7 +1247,7 @@
               "grade": "허용"
             },
             {
-              "text": "진입 금지 — 건물 밖에서 대기하라",
+              "text": "진입 금지 — 건물 밖으로 물러나라",
               "effect": "entry_deny",
               "grade": "오답"
             }
@@ -1259,7 +1259,7 @@
           },
           "options": [
             {
-              "text": "진입 허가 — 진입하라",
+              "text": "진입 허가 — 바로 진입하라",
               "effect": "entry_grant",
               "grade": "오답"
             },
@@ -1269,7 +1269,7 @@
               "grade": "최선"
             },
             {
-              "text": "진입 금지 — 건물 밖에서 대기하라",
+              "text": "진입 금지 — 건물 밖으로 물러나라",
               "effect": "entry_deny",
               "grade": "허용"
             }
@@ -1281,7 +1281,7 @@
           },
           "options": [
             {
-              "text": "진입 허가 — 진입하라",
+              "text": "진입 허가 — 바로 진입하라",
               "effect": "entry_grant",
               "grade": "오답"
             },
@@ -1291,7 +1291,7 @@
               "grade": "허용"
             },
             {
-              "text": "진입 금지 — 건물 밖에서 대기하라",
+              "text": "진입 금지 — 건물 밖으로 물러나라",
               "effect": "entry_deny",
               "grade": "최선"
             }
@@ -1323,17 +1323,17 @@
           "grade": "최선"
         },
         {
-          "text": "응급(황색)",
+          "text": "응급(황색) — 긴급 다음 이송",
           "effect": "tag_emergent",
           "grade": "오답"
         },
         {
-          "text": "비응급(녹색)",
+          "text": "비응급(녹색) — 나중에 이송",
           "effect": "tag_minor",
           "grade": "오답"
         },
         {
-          "text": "지연(흑색) — 처치하지 않음",
+          "text": "지연(흑색) — 처치·이송 보류",
           "effect": "tag_delayed",
           "grade": "치명"
         }
@@ -1350,17 +1350,17 @@
               "grade": "최선"
             },
             {
-              "text": "응급(황색)",
+              "text": "응급(황색) — 긴급 다음 이송",
               "effect": "tag_emergent",
               "grade": "오답"
             },
             {
-              "text": "비응급(녹색)",
+              "text": "비응급(녹색) — 나중에 이송",
               "effect": "tag_minor",
               "grade": "오답"
             },
             {
-              "text": "지연(흑색) — 처치하지 않음",
+              "text": "지연(흑색) — 처치·이송 보류",
               "effect": "tag_delayed",
               "grade": "치명"
             }
@@ -1377,17 +1377,17 @@
               "grade": "허용"
             },
             {
-              "text": "응급(황색)",
+              "text": "응급(황색) — 긴급 다음 이송",
               "effect": "tag_emergent",
               "grade": "최선"
             },
             {
-              "text": "비응급(녹색)",
+              "text": "비응급(녹색) — 나중에 이송",
               "effect": "tag_minor",
               "grade": "오답"
             },
             {
-              "text": "지연(흑색) — 처치하지 않음",
+              "text": "지연(흑색) — 처치·이송 보류",
               "effect": "tag_delayed",
               "grade": "치명"
             }
@@ -1404,17 +1404,17 @@
               "grade": "허용"
             },
             {
-              "text": "응급(황색)",
+              "text": "응급(황색) — 긴급 다음 이송",
               "effect": "tag_emergent",
               "grade": "오답"
             },
             {
-              "text": "비응급(녹색)",
+              "text": "비응급(녹색) — 나중에 이송",
               "effect": "tag_minor",
               "grade": "오답"
             },
             {
-              "text": "지연(흑색) — 처치하지 않음",
+              "text": "지연(흑색) — 처치·이송 보류",
               "effect": "tag_delayed",
               "grade": "최선"
             }
@@ -1437,12 +1437,12 @@
       "text": "{crew}: {who} 업고 입구 밖으로 나왔습니다. 환자 집결지가 없습니다. 어디에 둘까요?",
       "options": [
         {
-          "text": "안전구역에 환자 집결지를 지정한다",
+          "text": "안전구역에 환자 집결지 정해 눕혀",
           "effect": "dropoff_wait",
           "grade": "최선"
         },
         {
-          "text": "입구에 두고 복귀한다",
+          "text": "입구 앞에 눕혀 두고 다시 들어가",
           "effect": "dropoff_entrance",
           "grade": "오답"
         }
@@ -1454,17 +1454,17 @@
           },
           "options": [
             {
-              "text": "안전구역에 환자 집결지를 지정한다",
+              "text": "안전구역에 환자 집결지 정해 눕혀",
               "effect": "dropoff_wait",
               "grade": "최선"
             },
             {
-              "text": "구급차 옆에 둔다",
+              "text": "구급차 옆에 눕혀 두고 인계해",
               "effect": "dropoff_ambulance",
               "grade": "허용"
             },
             {
-              "text": "입구에 두고 복귀한다",
+              "text": "입구 앞에 눕혀 두고 다시 들어가",
               "effect": "dropoff_entrance",
               "grade": "오답"
             }
@@ -1500,7 +1500,7 @@
           "grade": "허용"
         },
         {
-          "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+          "text": "3D 주수 — 펄싱·펜슬링·페인팅",
           "effect": "nozzle_3d",
           "grade": "허용"
         },
@@ -1527,7 +1527,7 @@
               "grade": "허용"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "허용"
             },
@@ -1554,7 +1554,7 @@
               "grade": "오답"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "허용"
             },
@@ -1581,7 +1581,7 @@
               "grade": "허용"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "최선"
             },
@@ -1608,7 +1608,7 @@
               "grade": "오답"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "최선"
             },
@@ -1635,7 +1635,7 @@
               "grade": "허용"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "최선"
             },
@@ -1662,7 +1662,7 @@
               "grade": "오답"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "최선"
             },
@@ -1689,7 +1689,7 @@
               "grade": "허용"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "허용"
             },
@@ -1716,7 +1716,7 @@
               "grade": "오답"
             },
             {
-              "text": "3D 주수 — 펄싱으로 가스층, 펜슬링으로 화점, 페인팅으로 벽·천장",
+              "text": "3D 주수 — 펄싱·펜슬링·페인팅",
               "effect": "nozzle_3d",
               "grade": "허용"
             },
@@ -1748,17 +1748,17 @@
       "text": "{crew}: {item}가 없습니다. 가지러 갈까요?",
       "options": [
         {
-          "text": "차량에 가서 가져온다 (왕복 + 꺼내는 시간)",
+          "text": "차량까지 가서 가져온다 (왕복)",
           "effect": "fetch_equipment",
           "grade": "최선"
         },
         {
-          "text": "파괴기를 가진 구조대에 맡긴다",
+          "text": "파괴기를 가진 구조대에 문을 맡긴다",
           "effect": "hold",
           "grade": "허용"
         },
         {
-          "text": "다른 진입구를 찾는다",
+          "text": "그 사이 다른 진입구를 찾아본다",
           "effect": "hold",
           "grade": "허용"
         }
@@ -1780,7 +1780,7 @@
       "text": "{vehicle} 도착했습니다. 무엇부터 할까요?",
       "options": [
         {
-          "text": "펌프차에 급수 연결하고 가까운 소화전을 점령한다",
+          "text": "펌프차에 급수 연결, 소화전 점령",
           "grade": "최선",
           "effect": "tanker_supply"
         },
@@ -1790,7 +1790,7 @@
           "effect": "tanker_hydrant"
         },
         {
-          "text": "물탱크차에서 직접 방수한다",
+          "text": "물 많은 물탱크차로 직접 방수한다",
           "grade": "오답",
           "effect": "tanker_idle"
         }
@@ -1811,17 +1811,17 @@
       "text": "{floor} 화재입니다. 주민 대피 안내를 어느 세대부터 할까요?",
       "options": [
         {
-          "text": "발화세대 → 발화층·직상층 → 노약자 세대 순",
+          "text": "발화세대, 발화층·직상층, 노약자 순",
           "grade": "최선",
           "effect": "evac_fire_first"
         },
         {
-          "text": "1층부터 차례로 올라가며",
+          "text": "1층부터 차례로 올라가며 빠짐없이",
           "grade": "오답",
           "effect": "evac_bottom_up"
         },
         {
-          "text": "방송만 하고 세대 안내는 하지 않는다",
+          "text": "방송으로 한 번에 알리고 세대는 생략",
           "grade": "오답",
           "effect": "hold"
         }
@@ -1844,17 +1844,17 @@
       "text": "{crew}: {minutes}분째 화점을 못 찾았습니다. 앞이 전혀 안 보입니다. 공기 {air}.",
       "options": [
         {
-          "text": "철수시키고(진입 금지) 교대조를 투입한다",
+          "text": "철수시키고 교대조를 투입한다",
           "grade": "최선",
           "effect": "withdraw"
         },
         {
-          "text": "그 자리에서 대기하며 열화상으로 다시 살핀다",
+          "text": "그 자리서 열화상으로 다시 살펴본다",
           "grade": "허용",
           "effect": "halt_here"
         },
         {
-          "text": "계속 탐색하라",
+          "text": "공기 남았으면 조금 더 탐색해 본다",
           "grade": "오답",
           "effect": "hold"
         }
@@ -1877,32 +1877,32 @@
       "text": "{crew}: {floor} 화점을 찾지 못했습니다. 공기 {air}. 지시 바랍니다.",
       "options": [
         {"text": "{next}", "grade": "최선", "effect": "next_task"},
-        {"text": "밖으로 나와 공기 보충·대기", "grade": "허용", "effect": "withdraw"},
-        {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+        {"text": "밖으로 나와 공기 채우고 대기", "grade": "허용", "effect": "withdraw"},
+        {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
       ],
       "variants": [
         {
           "if": {"air_low": true},
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기 (교대조 투입)", "grade": "최선", "effect": "withdraw"},
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
             {"text": "{next}", "grade": "오답", "effect": "next_task"},
-            {"text": "현 위치에서 대기", "grade": "오답", "effect": "stand_by"}
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "오답", "effect": "stand_by"}
           ]
         },
         {
           "if": {"has_next": false},
           "text": "{crew}: {floor} 화점을 찾지 못했습니다. 공기 {air}. 다른 곳에도 불이 보이지 않습니다. 지시 바랍니다.",
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기", "grade": "최선", "effect": "withdraw"},
-            {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
           ]
         },
         {
           "if": {"has_next": false, "air_low": true},
           "text": "{crew}: {floor} 화점을 찾지 못했습니다. 공기 {air}. 다른 곳에도 불이 보이지 않습니다. 지시 바랍니다.",
           "options": [
-            {"text": "밖으로 나와 공기 보충·대기", "grade": "최선", "effect": "withdraw"},
-            {"text": "현 위치에서 대기", "grade": "오답", "effect": "stand_by"}
+            {"text": "밖으로 나와 공기 채우고 대기", "grade": "최선", "effect": "withdraw"},
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "오답", "effect": "stand_by"}
           ]
         },
         {
@@ -1910,7 +1910,7 @@
           "text": "{crew}: {floor} 화점을 찾지 못했습니다. 지시 바랍니다.",
           "options": [
             {"text": "{next}", "grade": "최선", "effect": "next_task"},
-            {"text": "현 위치에서 대기", "grade": "허용", "effect": "stand_by"}
+            {"text": "그 자리에서 다음 지시 기다린다", "grade": "허용", "effect": "stand_by"}
           ]
         }
       ],
@@ -1929,12 +1929,12 @@
       "text": "{crew} 수관 연장이 힘듭니다. 대기 중인 RIT({rit})에게 호스 연장을 돕게 할까요?",
       "options": [
         {
-          "text": "돕지 않는다 — RIT는 대기 임무만",
+          "text": "안 된다, RIT는 대기 임무만 한다",
           "grade": "최선",
           "effect": "hold"
         },
         {
-          "text": "돕게 한다",
+          "text": "잠깐이니 RIT가 호스 연장 돕게 해",
           "grade": "오답",
           "effect": "rit_help"
         }
@@ -1957,17 +1957,17 @@
       "text": "{crew}: 송풍기를 놓았는데 배기구(열린 창)가 없습니다. 가동할까요?",
       "options": [
         {
-          "text": "화점 쪽 창(발코니)을 먼저 열어 배기구를 확보한 뒤 급기",
+          "text": "화점 쪽 창부터 열어 배기구 만들고 급기",
           "grade": "최선",
           "effect": "ppv_exhaust"
         },
         {
-          "text": "송풍기를 끄고 자연배연",
+          "text": "송풍기 끄고 자연배연으로 바꾼다",
           "grade": "허용",
           "effect": "ppv_stop"
         },
         {
-          "text": "그대로 가동",
+          "text": "바람 넣으면 연기가 밀린다, 그대로 가동",
           "grade": "오답",
           "effect": "ppv_force"
         }
@@ -1988,12 +1988,12 @@
       "text": "{vehicle}: {room}에 방수포를 쏠까요? 그 안에 진입대가 있습니다.",
       "options": [
         {
-          "text": "사용 보류 — 진입대와 정보를 나누고 결정",
+          "text": "보류, 진입대와 교신하고 결정한다",
           "grade": "최선",
           "effect": "hold"
         },
         {
-          "text": "즉시 방수",
+          "text": "불길이 세다, 진입대 엄호로 바로 쏜다",
           "grade": "오답",
           "effect": "monitor_now"
         }
@@ -2014,12 +2014,12 @@
       "text": "지휘소가 건물에서 {distance_m}m입니다. 낙하물 위험반경({danger_m}m) 안입니다. 옮길까요?",
       "options": [
         {
-          "text": "위험반경 밖, 현장이 보이는 곳으로 지휘소를 옮긴다",
+          "text": "위험반경 밖, 현장 보이는 곳으로 옮긴다",
           "grade": "최선",
           "effect": "post_move_safe"
         },
         {
-          "text": "그대로 둔다",
+          "text": "현장이 잘 보이는 지금 자리에 그대로 둔다",
           "grade": "오답",
           "effect": "hold"
         }

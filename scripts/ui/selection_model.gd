@@ -4,6 +4,8 @@ extends RefCounted
 ##   - 대원 이름 대신 "대원1·2·3" + 임무(관창수·관창보조 / 구조대원 / 주처치자·보조처치자). 팀장은 "팀장". 실제 이름은 툴팁에만
 ##   - 상태 글 대신 칩(위치·지금 하는 일)·막대(공기·열·수관·작업 진행)·빨간 경고. 숫자는 툴팁에
 ##   - 운전원은 "운전원 · 차량 종류"
+## 2026-12-07 사용자: 아직도 지저분하다(공기호흡기 용량까지 늘 보임) → 칩은 위치·하는 일 둘만, 수관 길이·주수 방법·휴대 장비·개성은 툴팁,
+##   대원 줄의 공기·열 막대는 경고(air_warn·heat_warn) 아래로 떨어진 사람만. 평소에는 "대원1 관창수" 한 줄
 
 var sim: SimWorld
 var style: SidePanelStyle
@@ -111,7 +113,10 @@ func _crew_chips(m: Dictionary, c: Crew) -> void:
 	# 지금 하는 일
 	var hose := sim.water.hose_of_crew(c.id)
 	if hose and hose.held() and hose.flowing:
-		m.chips.append({"icon": "water", "text": "방수 중 · %s" % hose.pattern_name(), "color": SidePanelStyle.WATER, "tip": "관창을 열어 방수하고 있습니다"})
+		var cell_m := sim.building.cell_size_m
+		m.chips.append({"icon": "water", "text": "방수 중", "color": SidePanelStyle.WATER,
+			"tip": "%s
+수관 %.0f / %.0fm" % [hose.pattern_name(), hose.length_cells() * cell_m, hose.max_cells * cell_m]})
 	else:
 		var cmd := sim.crew_command(c.id)
 		if cmd != "":
@@ -139,18 +144,11 @@ func _crew_chips(m: Dictionary, c: Crew) -> void:
 		m.chips.append({"icon": "tool", "text": "장비 가지러 감", "color": SidePanelStyle.DIM, "tip": "장비를 가지러 차량으로 가는 중"})
 	if lead.aboard:
 		m.chips.append({"icon": "transport", "text": "차량 이동 중", "color": SidePanelStyle.DIM, "tip": "차량을 타고 오는 중"})
-	if c.has_item("fire_door_breaker"):
-		m.chips.append({"icon": "tool", "text": "방화문 파괴기", "color": SidePanelStyle.DIM, "tip": "휴대 장비: 방화문 파괴기"})
 
 
 func _crew_bars(m: Dictionary, c: Crew) -> void:
 	var cell := sim.building.cell_size_m
-	var hose := sim.water.hose_of_crew(c.id)
-	if hose and hose.held():
-		var len_m := hose.length_cells() * cell
-		var max_m := hose.max_cells * cell
-		m.bars.append({"icon": "hose", "label": "수관", "value": len_m / maxf(1.0, max_m), "text": "%.0f/%.0fm" % [len_m, max_m],
-			"color": SidePanelStyle.WATER, "tip": "깐 수관 길이 / 가진 수관 길이"})
+	# 수관 길이는 '방수 중' 칩 툴팁으로 (늘 보이던 막대는 뺐다, 2026-12-07). 한계에 닿으면 빨간 경고
 	var task := sim.doors.task_of_crew(c.id)
 	if task and not task.stacked(c.id):
 		var what := "문 파괴" if task.opening.locked else ("문 개방" if task.open else "문 폐쇄")
@@ -195,31 +193,43 @@ func _member(ff: Firefighter, c: Crew) -> Dictionary:
 	var heat_tip := "열 스트레스 %d%%" % roundi(ff.heat_stress * 100.0)
 	if ff.heat_flux >= 0.05:
 		heat_tip += "\n복사열 %.1fkW/㎡" % ff.heat_flux
+	# 아이콘은 위급한 것만 (행동 불능·강한 복사열). 낮은 자세·열화상·개성은 이름 툴팁으로
 	var icons: Array = []
 	if ff.incapacitated:
 		icons.append({"icon": "down", "color": SidePanelStyle.DANGER, "tip": "행동 불능"})
-	if ff.crouched:
-		icons.append({"icon": "crouch", "color": SidePanelStyle.DIM, "tip": "낮은 자세 (연기·열 때문에)"})
 	if ff.heat_flux >= style.flux_show_kw:
 		icons.append({"icon": "flame", "color": SidePanelStyle.HEAT, "tip": "복사열 %.1fkW/㎡" % ff.heat_flux})
+	var extra: PackedStringArray = []
+	if ff.crouched:
+		extra.append("낮은 자세")
 	if c.thermal_camera and ff == c.leader:
-		icons.append({"icon": "thermal", "color": SidePanelStyle.DIM, "tip": "열화상카메라"})
+		extra.append("열화상카메라")
+	if c.has_item("fire_door_breaker") and ff == c.leader:
+		extra.append("방화문 파괴기")
 	var traits: PackedStringArray = []
 	if ff.grade != "":
 		traits.append(ff.grade)
 	traits.append_array(ff.traits)
 	if not traits.is_empty():
-		icons.append({"icon": "veteran", "color": Color("fcd34d") if not "신참" in traits else SidePanelStyle.DIM, "tip": "개성: " + ", ".join(traits)})
-	return {"num": lab[0], "role": lab[1], "air": ff.air_ratio(), "need": need, "heat": ff.heat_stress, "down": ff.incapacitated,
-		"icons": icons, "air_tip": air_tip, "heat_tip": heat_tip,
-		"tip": "%s %s%s" % [ff.rank, ff.name, " · " + ff.role if ff.role != "" else ""]}
+		extra.append("개성: " + ", ".join(traits))
+	var tip := "%s %s%s" % [ff.rank, ff.name, " · " + ff.role if ff.role != "" else ""]
+	tip += "
+공기 %s" % air_tip
+	if not extra.is_empty():
+		tip += "
+" + " · ".join(extra)
+	var air := ff.air_ratio()
+	var show_air := air <= style.air_warn or (ff.exit_air_l > 0.0 and ff.air_l <= ff.exit_air_l * 1.5)
+	return {"num": lab[0], "role": lab[1], "air": air if show_air and not ff.incapacitated else -1.0, "need": need,
+		"heat": ff.heat_stress if ff.heat_stress >= style.heat_show else -1.0, "down": ff.incapacitated,
+		"icons": icons, "air_tip": air_tip, "heat_tip": heat_tip, "tip": tip}
 
 
 func _compact(c: Crew) -> Dictionary:
 	var air := 1.0
 	for ff in c.members():
 		air = minf(air, ff.air_ratio())
-	return {"name": "%s · %d조" % [sim.units.squads[c.squad_id].name, c.number], "air": air, "state": _doing_text(c),
+	return {"name": "%s · %d조" % [sim.units.squads[c.squad_id].name, c.number], "air": air if air <= style.air_warn else -1.0, "state": _doing_text(c),
 		"tip": "가장 낮은 공기 %d%%" % roundi(air * 100.0)}
 
 

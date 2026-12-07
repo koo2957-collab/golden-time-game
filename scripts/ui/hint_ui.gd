@@ -141,7 +141,7 @@ func _trigger(id: String) -> void:
 func _show(h: Dictionary) -> void:
 	_title.text = "교육 — %s" % h.get("title", "")
 	_body.text = "[color=#a5b4fc]SOP %s「%s」[/color]\n[color=#94a3b8]왜? %s[/color]\n[color=#86efac]→ %s[/color]" % [
-		h.get("sop", ""), h.get("text", ""), h.get("why", ""), h.get("advice", "")]
+		h.get("sop", ""), h.get("text", ""), TextLines.split(str(h.get("why", ""))), TextLines.split(str(h.get("advice", "")))]
 	_panel.visible = true
 	_panel.reset_size()
 	_panel.position = Vector2((size.x - _panel.get_combined_minimum_size().x) / 2.0, 120.0).floor()

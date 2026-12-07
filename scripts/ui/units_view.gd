@@ -294,8 +294,11 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	# 팀장(분대 지휘관): 공기 막대 위 ★
 	if ff.officer:
 		PlanStyle.draw_star(self, center + Vector2(0, -r - 14.0), 6.0)
-	draw_rect(bar, PlanStyle.TANK_BG)
 	var f := ff.air_ratio()
+	# 공기 막대는 고른 조이거나 잔량이 경고 아래일 때만 (2026-12-07 사용자: 지저분하다)
+	if not (ff.crew_id in selection.selected or f <= SidePanelStyle.get_default().air_warn):
+		return
+	draw_rect(bar, PlanStyle.TANK_BG)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), PlanStyle.AIR_LOW if f < 0.18 else PlanStyle.AIR_OK)
 
 

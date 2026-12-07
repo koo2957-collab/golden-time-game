@@ -71,7 +71,12 @@ func test_names_only_in_tooltip() -> void:
 	var member: Dictionary = m.groups[0].members[0]
 	assert_true(not str(member.num).contains(c.leader.name) and not str(member.role).contains(c.leader.name), "창에 이름이 보이지 않는다")
 	assert_true(str(member.tip).contains(c.leader.name), "이름은 툴팁에")
-	assert_true(float(member.air) > 0.9, "공기 막대 값")
+	# 2026-12-07: 공기가 넉넉하면 막대를 숨긴다(-1), 툴팁에는 잔압
+	assert_true(float(member.air) < 0.0, "공기가 넉넉하면 막대 없음")
+	assert_true(str(member.tip).contains("잔압"), "잔압은 툴팁에")
+	c.leader.air_l = c.leader.air_capacity * 0.3
+	var low: Dictionary = model.build([c.id] as Array[int], [] as Array[int], false, null).groups[0].members[0]
+	assert_true(float(low.air) > 0.2 and float(low.air) < 0.4, "공기가 경고 아래면 막대가 보인다")
 
 
 func test_vehicle_driver_row() -> void:

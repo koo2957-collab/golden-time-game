@@ -186,6 +186,8 @@ func setup(p_sim: SimWorld) -> void:
 	_text = Label.new()
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text.custom_minimum_size = Vector2(TEXT_W, 0)
+	# 제목·선택지와 같이 가운데 맞춤 (2026-12-07 — 문장마다 줄을 바꾸니 왼쪽 맞춤이면 들쭉날쭉했다)
+	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.add_theme_font_size_override("font_size", 18)
 	_text.add_theme_color_override("font_color", Color(0.86, 0.88, 0.9))
 	_text.add_theme_constant_override("line_spacing", 5)
@@ -408,7 +410,7 @@ func _fill(c: CardSystem.Card) -> void:
 	_head.text = str(c.spec.get("title", ""))
 	_head.add_theme_color_override("font_color", _accent)
 	_ornament.queue_redraw()
-	_text.text = c.monologue if judgment and c.monologue != "" else spoken(c.text)
+	_text.text = TextLines.split(c.monologue if judgment and c.monologue != "" else spoken(c.text))
 	if judgment:
 		_text.add_theme_font_override("font", _italic)
 	else:
@@ -488,7 +490,7 @@ func choose(index: int) -> void:
 
 ## 훈련 방식: 고른 직후 등급과 근거를 한 줄로 (2026-11-14 사용자 결정). 실전에서는 부르지 않는다
 func _show_feedback(c: CardSystem.Card, index: int) -> void:
-	_feedback.text = feedback_text(c, index)
+	_feedback.text = TextLines.split(feedback_text(c, index))
 	_feedback.add_theme_color_override("font_color", GRADE_COLORS.get(str(c.options[index].get("grade", "")), Color.WHITE))
 	_feedback_box.modulate.a = 1.0
 	_feedback_box.visible = true

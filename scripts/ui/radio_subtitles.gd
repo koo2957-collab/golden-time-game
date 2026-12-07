@@ -130,9 +130,14 @@ func _row(m: Radio.Message, live: bool) -> Control:
 	if m.receiver != CommandSystem.COMMANDER:
 		who += " → " + m.receiver
 	row.add_child(_label(("▶ " if live else "") + who, col.lightened(0.45) if col.v < 0.85 else col, true))
-	var body := _label(m.body, Color("fecaca") if safety else Color("f1f5f9"), false)
+	# 한 문장은 한 줄 (2026-12-07 사용자) — 폭은 가장 긴 줄에 맞춘다
+	var body_text := TextLines.split(m.body)
+	var body := _label(body_text, Color("fecaca") if safety else Color("f1f5f9"), false)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var w := get_theme_default_font().get_string_size(m.body, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x
+	var w := 0.0
+	for line in body_text.split("
+"):
+		w = maxf(w, get_theme_default_font().get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x)
 	body.custom_minimum_size = Vector2(minf(w + 4.0, 620.0), 0)
 	row.add_child(body)
 	return panel

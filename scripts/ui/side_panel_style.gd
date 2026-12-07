@@ -18,6 +18,8 @@ var air_danger := 0.25
 var heat_warn := 0.35
 var heat_danger := 0.7
 var flux_show_kw := 0.5
+## 대원 줄에 열 막대를 띄우는 열 스트레스 (이 아래면 숨김)
+var heat_show := 0.5
 var bar_full_bar := 300.0
 var officer_label := "팀장"
 var roles: Dictionary = {}
@@ -68,6 +70,7 @@ func _load(path: String) -> void:
 	heat_warn = float(_value(data, "heat_warn", heat_warn))
 	heat_danger = float(_value(data, "heat_danger", heat_danger))
 	flux_show_kw = float(_value(data, "flux_show_kw", flux_show_kw))
+	heat_show = float(_value(data, "heat_show", heat_show))
 	bar_full_bar = float(_value(data, "bar_full_bar", bar_full_bar))
 	officer_label = str(_value(data, "officer_label", officer_label))
 	roles = _value(data, "roles", roles)

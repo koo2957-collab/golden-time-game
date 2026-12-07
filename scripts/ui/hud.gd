@@ -32,7 +32,7 @@ const NOTICE_TYPES: Array[String] = [
 	"face_seen", "site_info_found", "clue_found", "witness_arrived", "statement", "ask_too_far", "ask_cancelled",
 	"command_post", "report_updated", "overhaul_start",
 	"emergency_cleared", "evacuation_ordered", "par_done", "par_no_response", "role_assigned", "role_reserved", "rit_deployed", "rit_more_needed", "rit_more_assigned", "squad_split", "squad_merged", "regroup_rejected", "solo_sent", "solo_done", "solo_back", "solo_rejected", "solo_order_rejected", "work_helped",
-	"entry_factors", "order_unseen", "exit_air_low", "indoor_hydrant_empty", "command_unit_arrived", "command_transferred", "lifeline_laid", "crew_disoriented", "crew_reoriented", "victim_refuge", "elevator_ride", "elevator_arrived", "elevator_far", "elevator_too_high", "monitor_start", "monitor_no_target", "monitor_too_far", "monitor_crew_inside", "ppv_start", "ppv_no_door", "ppv_no_exhaust", "ppv_fire_push", "ppv_exhaust_order", "ppv_exhaust_none", "command_post_set", "post_danger", "forward_set", "command_mode", "zone_install_go", "zone_no_crew", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_debris", "aerial_out_of_reach", "aerial_no_target", "aerial_no_window", "aerial_busy", "aerial_rescue_start", "aerial_no_feed", "fire_not_found", "evac_priority", "rit_misused", "tanker_idle", "hose_to_outlet", "plan_acquired", "panel_fire_floor", "plan_diff_found",
+	"entry_factors", "order_unseen", "exit_air_low", "indoor_hydrant_empty", "command_unit_arrived", "chief_declared", "command_transferred", "lifeline_laid", "crew_disoriented", "crew_reoriented", "victim_refuge", "elevator_ride", "elevator_arrived", "elevator_far", "elevator_too_high", "monitor_start", "monitor_no_target", "monitor_too_far", "monitor_crew_inside", "ppv_start", "ppv_no_door", "ppv_no_exhaust", "ppv_fire_push", "ppv_exhaust_order", "ppv_exhaust_none", "command_post_set", "post_danger", "forward_set", "command_mode", "zone_install_go", "zone_no_crew", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_debris", "aerial_out_of_reach", "aerial_no_target", "aerial_no_window", "aerial_busy", "aerial_rescue_start", "aerial_no_feed", "fire_not_found", "evac_priority", "rit_misused", "tanker_idle", "hose_to_outlet", "plan_acquired", "panel_fire_floor", "plan_diff_found",
 ]
 const DEBUG_EVENT_LINES := 8
 const DEBUG_COLUMNS: Array[String] = ["구획", "단계", "상부℃", "하부℃", "연기층m", "O2%", "가스%", "열방출kW", "시야m", "FO℃"]
@@ -100,7 +100,7 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	_build_top_bar()
 	_mode_label = Label.new()
 	_mode_label.position = Vector2(16, 12)
-	_mode_label.custom_minimum_size = Vector2(420, 0)
+	_mode_label.custom_minimum_size = Vector2(560, 0)
 	_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mode_label.add_theme_font_size_override("font_size", 14)
@@ -175,7 +175,7 @@ func _process(delta: float) -> void:
 		return
 	# 시계(신고 후 경과, 기획안 4-4)·전략·단계·바람·배속(5-8)은 상단 바(TopBar)가 스스로 그린다 (2026-11-30)
 	# 화면 모드·조작 안내는 왼쪽 위에 작게
-	_mode_label.text = "[%s]" % mode_text if mode_text != "" else ""
+	_mode_label.text = mode_text
 	if notice_feed:
 		# 알림은 상단 바의 왼쪽 끝에 맞춰 왼쪽 맞춤으로 쌓는다 (2026-11-30 사용자 — 화면 가운데 상단 바와 같은 줄)
 		notice_feed.reset_size()

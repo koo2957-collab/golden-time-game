@@ -13,7 +13,8 @@
   "air_danger": {"value": 0.25, "source": "화면 설정", "note": "공기 막대가 빨강이 되는 잔량 비율"},
   "heat_warn": {"value": 0.35, "source": "화면 설정", "note": "열 막대(열 스트레스)가 주황이 되는 비율"},
   "heat_danger": {"value": 0.7, "source": "화면 설정", "note": "열 막대가 빨강이 되는 비율"},
-  "flux_show_kw": {"value": 0.5, "source": "화면 설정", "note": "대원 줄에 복사열 불꽃 아이콘을 띄우는 복사열(kW/㎡)"},
+  "flux_show_kw": {"value": 2.5, "source": "화면 설정", "note": "대원 줄에 복사열 불꽃 아이콘을 띄우는 복사열(kW/㎡) — 2026-12-07 위급할 때만(통증 한계쯤)으로 올림"},
+  "heat_show": {"value": 0.5, "source": "화면 설정", "note": "대원 줄에 열 막대를 띄우는 열 스트레스 비율 (2026-12-07 — 평소에는 숨김)"},
   "bar_full_bar": {"value": 300, "source": "공학 표준 — 공기호흡기 충전 압력 300bar", "note": "공기 막대 툴팁의 잔압 환산(bar)"},
 
   "officer_label": {"value": "팀장", "source": "게임 설정값", "note": "팀장(분대 지휘관)은 번호 없이 이 이름"},

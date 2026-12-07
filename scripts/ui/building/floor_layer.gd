@@ -2634,7 +2634,9 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	# 할 일 없이 서 있는 분대: 앞사람 머리 위 '대기' (임무 완료 뒤 다음 지시를 기다림, 2026-11-17)
 	if ff == crew.leader and not crew.solo and not sim.ems.is_ems_crew(crew.id) and sim.squad_idle(crew.id):
 		draw_string(PlanStyle.font(), label + Vector2(-30, -32), "대기", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, IDLE_TAG)
-	_draw_air_bar(label + Vector2(0, 4), ff)
+	# 공기 막대는 고른 분대이거나 잔량이 경고(air_warn) 아래일 때만 (2026-12-07 사용자: 늘 보이니 지저분하다 — 스타크래프트처럼 필요할 때만)
+	if crew.id in selection.selected or ff.air_ratio() <= SidePanelStyle.get_default().air_warn:
+		_draw_air_bar(label + Vector2(0, 4), ff)
 
 
 ## 헤드랜턴 빛 (2026-12-07 사용자 결정 — 대원은 헬멧에 단 헤드랜턴을 쓴다): 헬멧 높이에서 고개가 향한 쪽 앞 바닥으로 떨어지는 빛줄기 +
@@ -6825,10 +6827,12 @@ func _draw_badges() -> void:
 			ci.draw_circle(at, 13.5, Color(0.06, 0.07, 0.09, 0.9))
 			ci.draw_circle(at, 11.5, col)
 			_badge_icon(ci, at, _badge_kind(str(it.anim)), Color.WHITE if col.get_luminance() < 0.6 else Color(0.08, 0.09, 0.11))
-			# 공기 잔량
+			# 공기 잔량 — 고른 조이거나 경고 아래일 때만 (2026-12-07)
+			var f := ff.air_ratio()
+			if not (c.id in selection.selected or f <= SidePanelStyle.get_default().air_warn):
+				continue
 			var bar := Rect2(at.x - 12.0, at.y - 21.0, 24.0, 4.0)
 			ci.draw_rect(bar.grow(1.0), Color(0.06, 0.07, 0.09, 0.9))
-			var f := ff.air_ratio()
 			ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), PlanStyle.AIR_LOW if f < 0.18 else PlanStyle.AIR_OK)
 
 

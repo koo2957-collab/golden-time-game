@@ -265,7 +265,7 @@ func _add_tab(title: String, bbcode: String) -> void:
 func _rich(bbcode: String, size: int, scroll: bool) -> RichTextLabel:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true
-	l.text = "[color=#%s]%s[/color]" % [TEXT, bbcode]
+	l.text = "[color=#%s]%s[/color]" % [TEXT, TextLines.split(bbcode)]
 	l.add_theme_font_size_override("normal_font_size", size)
 	l.add_theme_font_size_override("bold_font_size", size + 1)
 	l.fit_content = not scroll

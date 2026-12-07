@@ -124,9 +124,9 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	command_ui = CommandUi.new()
 	add_child(command_ui)
 	command_ui.setup(sim)
-	# 출동 중 장면은 튜토리얼 안내판 아래에서 시작한다
-	command_ui.dispatch.top_inset = func() -> float:
-		return tutorial_ui._panel.position.y + tutorial_ui._panel.size.y + 8.0 if tutorial_ui and tutorial_ui.visible and not tutorial_ui.finished else 0.0
+	# 튜토리얼 안내판(왼쪽 위)이 떠 있으면 왼쪽 출동 준비판은 그 아래에서 시작한다 (2026-12-07)
+	command_ui.dispatch.prep_inset = func() -> float:
+		return tutorial_ui.bottom() + 8.0 if tutorial_ui and tutorial_ui.bottom() > 0.0 else 0.0
 	_build_console()
 	board.setup(sim, command_ui)
 	# 예전 오른쪽 상황판(무전+요약)은 숨기고 무전 기록 전용 패널로
@@ -596,7 +596,11 @@ func urgent_text() -> String:
 func _notice_left(w: float) -> float:
 	var x: float = top_bar.position.x if top_bar else size.x * 0.5 - w * 0.5
 	x = minf(x, _notice_right() - w)
-	return maxf(x, maxf(command_ui.side_panel_right(), 0.0) + 8.0)
+	# 왼쪽 옆 패널 창과 튜토리얼 안내판(창 옆으로 비켜 있으면 상단 바 아래까지 온다, 2026-12-07)은 피한다
+	var left := maxf(command_ui.side_panel_right(), 0.0)
+	if tutorial_ui:
+		left = maxf(left, tutorial_ui.right())
+	return maxf(x, left + 8.0)
 
 
 ## 알림이 넘지 않을 오른쪽 끝 x (오른쪽 정보 창·무전 기록 자리 앞)
@@ -1102,6 +1106,8 @@ func _refresh_board() -> void:
 
 ## 왼쪽 열(층 막대)이 올라갈 수 있는 맨 위 (시계는 위 가운데로 옮겨 왼쪽 위는 비어 있다)
 const LEFT_TOP := 24.0
+## 튜토리얼 안내판 위 끝 (왼쪽 위 화면 모드 글 아래)
+const TUTORIAL_TOP := 40.0
 
 
 ## 아래 바·위 가운데 시계·오른쪽 자리(정보 창·무전 기록)·왼쪽 열(층 막대·구조대상자·열화상 범례) 자리 잡기
@@ -1114,11 +1120,9 @@ func _layout_console() -> void:
 	if top_bar:
 		top_bar.size = top_bar.custom_minimum_size
 		top_bar.position = Vector2(roundf((size.x - top_bar.size.x) * 0.5), top_bar.top)
-	# 오른쪽 자리: 고른 것의 정보 창, 그 아래 (무전 단추를 켰으면) 무전 기록. 튜토리얼 안내판이 떠 있으면 그 아래부터
+	# 오른쪽 자리: 고른 것의 정보 창, 그 아래 (무전 단추를 켰으면) 무전 기록 (튜토리얼 안내판은 2026-12-07부터 왼쪽)
 	var rx := size.x - SidePanelStyle.get_default().panel_w - 8.0
 	var ry := 16.0
-	if tutorial_ui and tutorial_ui.visible and not tutorial_ui.finished:
-		ry = tutorial_ui._panel.position.y + tutorial_ui._panel.size.y + 8.0
 	if side_panel:
 		side_panel.size = side_panel.get_combined_minimum_size()
 		side_panel.position = Vector2(rx, ry)
@@ -1140,10 +1144,21 @@ func _layout_console() -> void:
 		team_strip.size = team_strip.custom_minimum_size
 	command_ui.board_bottom = console.position.y - 8.0
 	_place_flyout()
+	# 왼쪽 열 x: 왼쪽 옆 패널 창(지휘권 선언 등)이 열려 있으면 그 오른쪽 — 보며 내부·층을 바꿀 수 있게 (2026-11-27)
+	if _floor_tabs_x0 < 0.0:
+		_floor_tabs_x0 = floor_tabs.position.x
+	var side_right := command_ui.side_panel_right()
+	var col_x := side_right + 10.0 if side_right > 0.0 else _floor_tabs_x0
+	# 튜토리얼 안내판은 왼쪽 열 맨 위 (2026-12-07 사용자 결정), 층 막대는 그 아래에서
+	var left_top := LEFT_TOP
+	if tutorial_ui and tutorial_ui.visible:
+		tutorial_ui.place(Vector2(col_x if side_right > 0.0 else 16.0, TUTORIAL_TOP))
+		if tutorial_ui.bottom() > 0.0:
+			left_top = maxf(left_top, tutorial_ui.bottom() + 8.0)
 	# 층 막대는 콘솔 위 공간의 60%까지 (아래에 구조대상자 현황·범례 자리)
 	var bottom := console.position.y - 8.0
 	if floor_bar:
-		var max_h := (bottom - LEFT_TOP) * 0.6
+		var max_h := (bottom - left_top) * 0.6
 		if absf(max_h - _floor_bar_fit_h) > 4.0:
 			_floor_bar_fit_h = max_h
 			floor_bar.fit(max_h)
@@ -1157,13 +1172,9 @@ func _layout_console() -> void:
 	if _legend and _legend.visible:
 		below += _legend.size.y + 8.0
 	var bar_h := floor_bar.size.y if floor_bar else floor_tabs.size.y
-	var y0 := clampf((LEFT_TOP + bottom - bar_h) * 0.5, LEFT_TOP, maxf(LEFT_TOP, bottom - floor_tabs.size.y - below))
+	var y0 := clampf((LEFT_TOP + bottom - bar_h) * 0.5, left_top, maxf(left_top, bottom - floor_tabs.size.y - below))
 	floor_tabs.position.y = y0
-	# 왼쪽 옆 패널 창(지휘권 선언 등)이 열려 있으면 층 막대를 그 오른쪽으로 비킨다 — 보며 내부·층을 바꿀 수 있게 (2026-11-27)
-	if _floor_tabs_x0 < 0.0:
-		_floor_tabs_x0 = floor_tabs.position.x
-	var side_right := command_ui.side_panel_right()
-	floor_tabs.position.x = side_right + 10.0 if side_right > 0.0 else _floor_tabs_x0
+	floor_tabs.position.x = col_x
 	var y := y0 + floor_tabs.size.y + 8.0
 	if _victim_panel:
 		_victim_panel.position = Vector2(16.0, y)

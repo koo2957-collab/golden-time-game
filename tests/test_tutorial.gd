@@ -51,3 +51,38 @@ func test_completed_steps_skip_and_finish() -> void:
 	assert_true(not ui.finished, "아직 끝나지 않음")
 	ui.selection.free()
 	ui.free()
+
+
+## 2026-12-07 사용자 결정: 한 줄에 한 문장, 짧게 (할 일 4줄·참고 3줄까지, 한 줄 26자 이내)
+func test_step_lines_short() -> void:
+	var data: Dictionary = JsonData.load_file("res://data/tutorial/basics.json")
+	const MAX_CHARS := 26
+	for s: Dictionary in data.steps:
+		var title := str(s.title)
+		assert_true(not s.has("text"), "%s: 긴 문단(text) 대신 do 줄" % title)
+		var todo: Array = s.get("do", [])
+		var note: Array = s.get("note", [])
+		assert_true(todo.size() >= 1 and todo.size() <= 4, "%s: 할 일 1~4줄 (%d)" % [title, todo.size()])
+		assert_true(note.size() <= 3, "%s: 참고 3줄까지 (%d)" % [title, note.size()])
+		for line: Variant in todo + note:
+			assert_true(str(line).length() <= MAX_CHARS, "%s: '%s' %d자 > %d" % [title, line, str(line).length(), MAX_CHARS])
+		if s.has("why"):
+			assert_true(str(s.why).length() <= MAX_CHARS, "%s: 근거 '%s' 짧게" % [title, s.why])
+	# 안내판 글: 할 일마다 한 줄, 여러 줄이면 ①② 번호
+	var text := TutorialUi.step_text(data.steps[2], 3, data.steps.size())
+	assert_true(text.contains("① ") and text.contains("③ "), "할 일 번호")
+	assert_true(text.split("\n").size() >= 3 + (data.steps[2].do as Array).size(), "한 줄에 한 문장")
+
+
+## 안내판 자리는 Hud 가 정한다 (왼쪽 열 맨 위) — place()로 옮기고 bottom()으로 아래 끝을 알린다
+func test_place_and_bottom() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var ui := _ui(sim)
+	ui.place(Vector2(16.0, 40.0))
+	assert_eq(ui._panel.position, Vector2(16.0, 40.0), "왼쪽 위")
+	assert_eq(ui._panel.custom_minimum_size.x, TutorialUi.WIDTH, "폭")
+	assert_true(ui.bottom() >= 40.0, "아래 끝은 위 끝보다 아래")
+	ui.visible = false
+	assert_eq(ui.bottom(), 0.0, "숨기면 자리를 차지하지 않음")
+	ui.selection.free()
+	ui.free()

@@ -44,6 +44,8 @@ var active := false
 var skipping := false
 ## 장면의 위쪽 한계를 알려 주는 함수 (튜토리얼 안내판 아래로 내리기 — HUD가 넣는다). 없으면 0
 var top_inset := Callable()
+## 왼쪽 출동 준비판 위 끝의 최소 y (튜토리얼 안내판 아래 — Hud 가 정한다, 2026-12-07)
+var prep_inset := Callable()
 var _gap := 0.0
 var _skip_rate := 1.0
 var _shown := -2
@@ -628,7 +630,10 @@ func _place() -> void:
 		y = maxf(y, float(top_inset.call()) - num("text_y", 78) * k * 0.5)
 	_scene.position = Vector2(size.x - sw * k - num("scene_right_px", 0), minf(y, maxf(20.0, size.y - sh * k - 60.0)))
 	_prep.reset_size()
-	_prep.position = Vector2(12.0, num("prep_top_px", 76))
+	var prep_y := num("prep_top_px", 76)
+	if prep_inset.is_valid():
+		prep_y = maxf(prep_y, float(prep_inset.call()))
+	_prep.position = Vector2(12.0, prep_y)
 
 
 ## 장면·준비판 내용을 지금 상태로 맞춘다

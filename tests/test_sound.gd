@@ -328,3 +328,18 @@ func test_fire_sound_follows_visible_fire() -> void:
 	sim.perception.visible_now.fill(0)
 	assert_eq(sd.fire_loudness(), 0.0, "보이지 않는 불은 소리 없음")
 	sd.free()
+
+
+## 무전 잡음 (2026-12-07): 목소리 송신 동안(시작음~끝음) 쉬— 잡음을 깔고, 끝나면 끈다
+func test_radio_static_under_voice() -> void:
+	var w := SoundSynth.make("radio_static", {"dur_s": 1.0, "fade_s": 0.1}, 22050)
+	assert_eq(w.loop_mode, AudioStreamWAV.LOOP_FORWARD, "잡음은 반복")
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	assert_true(sd.say(["sachil"], 0.0), "사칠 차례에 넣음")
+	sd._step_voice(0.01)
+	assert_true(sd.static_on, "송신 시작 → 잡음")
+	sd._step_voice(30.0)
+	assert_true(not sd.static_on, "송신 끝 → 잡음 끔")
+	sd.free()

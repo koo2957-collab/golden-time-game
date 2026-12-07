@@ -39,6 +39,11 @@
       "params": {"noise_s": 0.05, "beep_hz": 1250, "beep_s": 0.07},
       "source": "게임 설정값 — 임시 합성음(송신 시작: 잡음 짧게 + 삑). 무전기 송신음 녹음으로 바꿀 것"
     },
+    "radio_static": {
+      "gen": "radio_static", "bus": "Radio", "loop": true, "volume_db": -16.0,
+      "params": {"dur_s": 2.0, "fade_s": 0.2, "hiss_amp": 0.35, "crackle_rate": 6.0, "crackle_amp": 0.5, "seed": 47},
+      "source": "게임 설정값 — 코드로 만든 무전 잡음(쉬— + 가끔 지직, 2026-12-07 사용자: 무전 목소리에 잡음이 있어야 실제 무전 같다). 목소리 송신 동안(시작음~끝음) 깐다"
+    },
     "radio_end": {
       "gen": "radio_tail", "bus": "Radio", "volume_db": -12.0,
       "params": {"noise_s": 0.16},
@@ -72,9 +77,9 @@
     "card_asked": "card_ping"
   },
   "bus_effects": {
-    "note": "갈래에 거는 효과 (AudioSettings). 무전 갈래: 낮은 음·높은 음을 깎고 살짝 찌그러뜨려 무전기 소리로 — 송신음·목소리 모두. 게임 설정값",
+    "note": "갈래에 거는 효과 (AudioSettings). 무전 갈래: 낮은 음·높은 음을 깎고 살짝 찌그러뜨리고(overdrive) 비트를 깎아(lofi — 디지털 무전기처럼 거칠게) 무전기 소리로 — 송신음·목소리·잡음 모두. 게임 설정값",
     "source": "게임 설정값",
-    "Radio": [{"type": "highpass", "cutoff_hz": 350}, {"type": "lowpass", "cutoff_hz": 3200}, {"type": "distortion", "drive": 0.25, "post_gain_db": -2.0}]
+    "Radio": [{"type": "highpass", "cutoff_hz": 350}, {"type": "lowpass", "cutoff_hz": 3200}, {"type": "distortion", "drive": 0.25, "post_gain_db": -2.0}, {"type": "distortion", "mode": "lofi", "drive": 0.3, "post_gain_db": 0.0}]
   },
   "voice_lines": {
     "note": "무전 목소리 (2026-12-07 사용자 결정 — 무전 내용은 자막, 짧은 무전 약어만 목소리). 지휘관 지시: CommandOrder action → orders(그 목소리들) 또는 ack_orders(\"사칠\"), 대원 지시(이동·임무·장비): actions[action] 뒤에 \"사칠\" (건물 안 조는 복명복창 무전이 나올 때 \"사칠\"). emergency_started: 긴급탈출 상황이 되면. SOP 500 3.1.2 (현장 도착 뒤 교신은 간단하게)",

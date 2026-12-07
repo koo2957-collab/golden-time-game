@@ -84,6 +84,25 @@ func _run() -> void:
 	sim.perception.enabled = false
 	sim.step_ticks(1)
 	await _snap(out, "fog_3_fog_off")
+	sim.perception.enabled = true
+	# 급수 호스 굽이: 펌프차가 가까운 소화전을 점령하고 외부 화면으로
+	for v in sim.units.vehicles:
+		if v.is_pump() and not v.away and v.hydrant < 0:
+			var best := -1
+			var bd := INF
+			for k in sim.building.hydrants.size():
+				var d := v.pos.distance_to(Vector2(sim.building.hydrants[k]))
+				if d < bd:
+					bd = d
+					best = k
+			if best >= 0:
+				sim.water.connect_hydrant(v.id, best, sim.clock.tick)
+			break
+	for i in 120:
+		sim.step_ticks(10)
+		await process_frame
+	world._set_interior(false)
+	await _snap(out, "fog_4_supply_hose")
 	quit()
 
 

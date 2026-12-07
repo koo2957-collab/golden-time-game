@@ -88,7 +88,8 @@ static func _add_effects(i: int, bus: String) -> void:
 				fx = l
 			"distortion":
 				var d := AudioEffectDistortion.new()
-				d.mode = AudioEffectDistortion.MODE_OVERDRIVE
+				# lofi = 비트를 깎아 디지털 무전기처럼 거칠게 (2026-12-07)
+				d.mode = AudioEffectDistortion.MODE_LOFI if str(e.get("mode", "")) == "lofi" else AudioEffectDistortion.MODE_OVERDRIVE
 				d.drive = float(e.get("drive", 0.2))
 				d.post_gain = float(e.get("post_gain_db", 0.0))
 				fx = d

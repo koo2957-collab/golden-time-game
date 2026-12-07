@@ -335,10 +335,10 @@ static func supply_lines(p_sim: SimWorld) -> Array[PackedVector2Array]:
 	for v in p_sim.units.vehicles:
 		if v.hydrant >= 0:
 			var h := Vector2(p_sim.building.hydrants[v.hydrant]) + Vector2(0.5, 0.5)
-			lines.append(HoseDraw.supply_route(v, h, cell_m))
+			lines.append(HoseDraw.supply_wavy(HoseDraw.supply_route(v, h, cell_m), cell_m, v.id))
 		if v.supply_to >= 0:
 			var p := p_sim.units.get_vehicle(v.supply_to)
-			lines.append(HoseDraw.supply_between(v, p, cell_m))
+			lines.append(HoseDraw.supply_wavy(HoseDraw.supply_between(v, p, cell_m), cell_m, v.id))
 	return lines
 
 

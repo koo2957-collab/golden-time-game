@@ -59,6 +59,9 @@ var view_fn: Callable
 var fire_target := 0.0
 var fire_gain := 0.0
 var _fire: AudioStreamPlayer
+## 무전 잡음 (목소리 송신 동안 깐다, 2026-12-07)
+var _static: AudioStreamPlayer
+var static_on := false
 var _fire_check := 0.0
 
 
@@ -78,6 +81,9 @@ func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
 	_siren.bus = _sound("siren").get("bus", "Ambience")
 	add_child(_siren)
 	_siren_db = float(_sound("siren").get("volume_db", 0.0))
+	_static = AudioStreamPlayer.new()
+	_static.bus = _sound("radio_static").get("bus", "Radio")
+	add_child(_static)
 	_fire = AudioStreamPlayer.new()
 	_fire.bus = _sound("fire").get("bus", "Ambience")
 	add_child(_fire)
@@ -164,8 +170,23 @@ func _step_voice(now: float) -> void:
 		if id in ["radio_start", "radio_end"]:
 			if not _on_air:
 				play(id, true)
+			_set_static(id == "radio_start")
 		else:
 			play(id, true)
+
+
+## 무전 잡음 켜고 끄기 (목소리 송신 시작음 ~ 끝음)
+func _set_static(on: bool) -> void:
+	static_on = on
+	if not on:
+		_static.stop()
+		return
+	var s := stream_of("radio_static")
+	if s == null:
+		return
+	_static.stream = s
+	_static.volume_db = float(_sound("radio_static").get("volume_db", -16.0))
+	_static.play()
 
 
 ## 목소리 여러 개를 이어서 낸다 (앞뒤로 무전 시작·끝 소리). 쉬는 중인 목소리는 뺀다. 넣었으면 true

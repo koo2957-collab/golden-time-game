@@ -503,6 +503,32 @@ static func supply_between(src: Vehicle, dst: Vehicle, cell_m: float) -> PackedV
 	return out
 
 
+## 급수 호스를 바닥에 놓인 모양으로 (2026-12-07 사용자: 소화전·급수 호스가 너무 곧아 어색하다 — 조금 구불거려야):
+## 전체에 걸쳐 완만하게 휘고, 양 끝(소화전·차 결합부 옆)에는 조금 더 큰 여유 굽이. 그림만 — 길이·물 계산은 그대로.
+## seed 로 호스마다 휘는 쪽을 달리한다. 값은 hose_style.json supply_wave_*
+static func supply_wavy(route: PackedVector2Array, cell_m: float, seed := 0) -> PackedVector2Array:
+	if route.size() < 2:
+		return route
+	var st := style()
+	var dist := _lengths(route)
+	var total := dist[dist.size() - 1]
+	var amp := float(st.get("supply_wave_amp_m", 0.25)) / cell_m
+	var wave := float(st.get("supply_wave_len_m", 3.0)) / cell_m
+	if total < wave * 0.6:
+		return route
+	var end_len := minf(float(st.get("supply_end_len_m", 1.6)) / cell_m, total * 0.3)
+	var end_k := float(st.get("supply_end_ratio", 1.6))
+	# 호스마다 휘는 쪽 (+/−)
+	var sgn := 1.0 if posmod(seed, 2) == 0 else -1.0
+	var windows: Array = []
+	if total > end_len * 2.0 + wave * 0.5:
+		windows = [[0.0, end_len, end_k * sgn], [end_len, total - end_len, sgn], [total - end_len, total, -end_k * sgn]]
+	else:
+		windows = [[0.0, total, sgn]]
+	var run := with_slack({"pts": route, "dist": dist}, windows, amp, wave, float(st.get("slack_step_m", 0.25)) / cell_m)
+	return run.pts
+
+
 ## 길의 앞부분만 (전체 길이의 f, 0~1) — 호스를 굴려 펴는 중인 모습
 static func cut(pts: PackedVector2Array, f: float) -> PackedVector2Array:
 	var geo := _lengths(pts)

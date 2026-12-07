@@ -7,10 +7,12 @@ extends RefCounted
 ##   radio_tail  송신 끝: 줄어드는 잡음 noise_s
 ##   beeps       삑 반복: hz, on_s, off_s, count
 ##   pass_alarm  오르는 고음 반복: low_hz → high_hz 를 sweep_s 동안, count 번
+##   radio_static 무전 잡음 (반복 재생용, 2026-12-07 사용자: 무전 목소리에 잡음이 있어야 실제 무전 같다): 쉬— 하는 거른 잡음이
+##               천천히 출렁이고(hiss_amp) 가끔 지직(crackle_rate·crackle_amp). 목소리 송신 동안 깐다
 ##   fire        불타는 소리 (반복 재생용, 2026-12-07): 낮게 우르릉거리는 바람 소리(거른 잡음이 천천히 출렁임) +
 ##               타닥타닥 튀는 소리(짧게 줄어드는 딸깍, 초당 crackle_rate 번). 끝과 처음을 겹쳐 이음매가 없다
 
-const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm", "fire"]
+const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm", "fire", "radio_static"]
 
 
 static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
@@ -35,6 +37,9 @@ static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
 				s.append_array(_silence(0.06, rate))
 		"fire":
 			s = _fire(p, rate)
+			loop = true
+		"radio_static":
+			s = _radio_static(p, rate)
 			loop = true
 		_:
 			push_error("SoundSynth: 모르는 소리 종류 %s" % kind)
@@ -149,6 +154,52 @@ static func _fire(p: Dictionary, rate: int) -> PackedFloat32Array:
 				break
 			prev = prev * (1.0 - bright) + rng.randf_range(-1.0, 1.0) * bright
 			raw[at + j] += prev * amp * exp(-5.0 * float(j) / len)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var v := raw[i]
+		if i < f:
+			var w := float(i) / f
+			v = raw[i] * w + raw[n + i] * (1.0 - w)
+		out[i] = clampf(v, -1.0, 1.0)
+	return out
+
+
+## 무전 잡음: 흰 잡음을 띠로 거르고(낮은 웅웅·높은 쉿을 덜어 무전기 쉬— 소리) 천천히 출렁이게, 가끔 지직.
+## 반복 이음매는 불 소리처럼 끝을 처음에 겹친다
+static func _radio_static(p: Dictionary, rate: int) -> PackedFloat32Array:
+	var n := int(float(p.get("dur_s", 2.0)) * rate)
+	var f := int(float(p.get("fade_s", 0.2)) * rate)
+	var total := n + f
+	var raw := PackedFloat32Array()
+	raw.resize(total)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p.get("seed", 47))
+	var hiss := float(p.get("hiss_amp", 0.35))
+	var lo := 0.0
+	var hi := 0.0
+	for i in total:
+		var x := rng.randf_range(-1.0, 1.0)
+		hi += 0.55 * (x - hi)
+		lo += 0.06 * (hi - lo)
+		var t := float(i) / rate
+		var flutter := 0.75 + 0.25 * sin(TAU * 3.1 * t) * sin(TAU * 0.7 * t + 0.4)
+		raw[i] = (hi - lo) * hiss * flutter
+	var count := int(float(p.get("crackle_rate", 6.0)) * total / rate)
+	var camp := float(p.get("crackle_amp", 0.5))
+	for k in count:
+		var at := rng.randi_range(0, total - 1)
+		var len := int(rng.randf_range(0.004, 0.04) * rate)
+		var amp := camp * rng.randf_range(0.3, 1.0)
+		for j in len:
+			if at + j >= total:
+				break
+			raw[at + j] += rng.randf_range(-1.0, 1.0) * amp * (1.0 - float(j) / len)
+	return _loop_join(raw, n, f)
+
+
+## 반복 이음매: total(= n + f) 표본에서 끝 f 를 처음 f 에 겹쳐 n 표본으로
+static func _loop_join(raw: PackedFloat32Array, n: int, f: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in n:

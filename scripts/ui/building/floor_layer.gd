@@ -2637,7 +2637,8 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	_draw_air_bar(label + Vector2(0, 4), ff)
 
 
-## 랜턴 빛 (2026-12-07 사용자 결정): 건물 안 대원이 바라보는 쪽 바닥에 부채꼴 빛. 그 자리 연기가 옅으면 길고 넓게,
+## 헤드랜턴 빛 (2026-12-07 사용자 결정 — 대원은 헬멧에 단 헤드랜턴을 쓴다): 헬멧 높이에서 고개가 향한 쪽 앞 바닥으로 떨어지는 빛줄기 +
+## 바닥에 닿는 자리의 둥근 빛. 건물 안 대원만. 그 자리 연기가 옅으면 길고 넓게,
 ## 짙으면 짧고 좁게 (길이 = 그 자리 연기 속 가시거리). 그림만 — 시야 계산은 Perception 그대로. 값은 data/art.json lantern
 func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 	var cfg: Dictionary = SpriteArt.config().get("lantern", {})
@@ -2656,18 +2657,32 @@ func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 	var rgb: Array = cfg.get("color", [1.0, 0.95, 0.75])
 	var a := lerpf(float(cfg.get("smoke_alpha", 0.32)), float(cfg.get("alpha", 0.22)), k)
 	var near := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), a)
-	var far := Color(near, 0.0)
-	var start := float(cfg.get("start_m", 0.25)) / cell
+	var far := Color(near, a * float(cfg.get("floor_ratio", 0.35)))
+	var start := float(cfg.get("start_m", 0.15)) / cell
 	var r := len_m / cell
 	var n := maxi(3, int(cfg.get("segments", 9)))
-	var hm := float(cfg.get("height_m", 0.9)) * (CROUCH_SCALE if ff.crouched else 1.0)
-	var pts := PackedVector2Array([proj.to_screen(p + Vector2.from_angle(ang) * start, hm)])
+	# 헬멧 높이 (낮은 자세면 낮게) — 빛은 거기서 나와 앞 바닥에 닿는다
+	var hm := float(cfg.get("height_m", 1.7)) * (CROUCH_SCALE if ff.crouched else 1.0)
+	var dir := Vector2.from_angle(ang)
+	var pts := PackedVector2Array([proj.to_screen(p + dir * start, hm)])
 	var cols := PackedColorArray([near])
 	for j in n + 1:
 		var t := ang - half + 2.0 * half * j / n
-		pts.append(proj.to_screen(p + Vector2.from_angle(t) * r, hm * 0.5))
+		pts.append(proj.to_screen(p + Vector2.from_angle(t) * r, 0.02))
 		cols.append(far)
 	_lanterns.append([pts, cols])
+	# 바닥에 닿는 둥근 빛 (빛줄기 끝 쪽)
+	var spot_r := r * sin(half) * float(cfg.get("spot_ratio", 1.0))
+	var c0 := p + dir * r * 0.82
+	var ring := PackedVector2Array()
+	var rc := PackedColorArray()
+	ring.append(proj.to_screen(c0, 0.02))
+	rc.append(Color(near, a * float(cfg.get("spot_alpha", 0.6))))
+	for j in 13:
+		var t := TAU * j / 12.0
+		ring.append(proj.to_screen(c0 + Vector2(cos(t), sin(t)) * spot_r, 0.02))
+		rc.append(Color(near, 0.0))
+	_lanterns.append([ring, rc])
 
 
 ## 모은 랜턴 빛을 그린다 (연기 위 — 짙은 연기 속에서도 빛줄기가 보인다). 외부 화면은 외벽이 가리므로 그리지 않는다
@@ -3215,6 +3230,8 @@ func _driver_layout(v: Vehicle) -> Dictionary:
 	if roll.size() == 2 and prog >= float(roll[0]):
 		# 소화전 급수는 소화전에서 차 쪽으로, 물탱크차 급수는 물탱크차에서 펌프차 쪽으로 편다 (차 몸통에 걸리면 돌아가는 길 — HoseDraw.supply_route·supply_between)
 		var route: PackedVector2Array = HoseDraw.supply_route(v, b, sim.building.cell_size_m) if kind == "hydrant" else HoseDraw.supply_between(v, other_v, sim.building.cell_size_m)
+		# 바닥에 놓인 호스는 조금 구불거린다 (2026-12-07)
+		route = HoseDraw.supply_wavy(route, sim.building.cell_size_m, v.id)
 		var f := clampf((prog - float(roll[0])) / maxf(0.001, float(roll[1]) - float(roll[0])), 0.0, 1.0)
 		out.hose = HoseDraw.cut(route, f)
 	return out

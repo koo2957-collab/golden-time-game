@@ -531,3 +531,18 @@ func test_hose_carry3_art_baked() -> void:
 	var b := float(art.stand("hose_carry3_b").get("fwd_m", 0.0))
 	var c := float(art.stand("hose_carry3_c").get("fwd_m", 0.0))
 	assert_true(b < -0.5 and c < b - 0.5, "2번은 1번 뒤, 3번은 2번 뒤 (%.2f, %.2f)" % [b, c])
+
+
+## 급수 호스 굽이 (2026-12-07 사용자: 너무 곧아 어색하다): 양 끝은 그대로, 가운데는 옆으로 조금 휜다 (휘는 폭 안에서)
+func test_supply_hose_is_wavy() -> void:
+	var straight := PackedVector2Array([Vector2(0, 0), Vector2(30, 0)])
+	var wavy := HoseDraw.supply_wavy(straight, 0.5, 1)
+	assert_eq(wavy[0], straight[0], "소화전 쪽 끝 그대로")
+	assert_true(wavy[wavy.size() - 1].distance_to(straight[1]) < 0.001, "차 쪽 끝 그대로")
+	var most := 0.0
+	for p in wavy:
+		most = maxf(most, absf(p.y))
+	var amp := float(HoseDraw.style().get("supply_wave_amp_m", 0.25)) / 0.5 * float(HoseDraw.style().get("supply_end_ratio", 1.6))
+	assert_true(most > 0.1, "휘어 있다 (%.2f칸)" % most)
+	assert_true(most <= amp + 0.01, "휘는 폭 안 (%.2f ≤ %.2f칸)" % [most, amp])
+	assert_eq(HoseDraw.supply_wavy(PackedVector2Array([Vector2.ZERO, Vector2(1, 0)]), 0.5), PackedVector2Array([Vector2.ZERO, Vector2(1, 0)]), "아주 짧으면 곧게")

@@ -106,3 +106,36 @@ func test_chief_declares_if_first_due_did_not() -> void:
 	sim2.transfer.arrive_tick = 20
 	sim2.step_ticks(21)
 	assert_eq(sim2.events.of_type("chief_declared").size(), 0, "선언했으면 지휘대장이 따로 선언하지 않는다")
+
+
+## 대면 인수인계 (SOP 112-2.1.2, 2026-12-08 A8): 지휘관이 건물 안에 있거나 지휘소에서 멀면 이양하지 못한다
+func test_transfer_needs_face_to_face() -> void:
+	var sim := _sim()
+	sim.command.command_tick = 0
+	sim.transfer.arrive_tick = 1
+	sim.step_ticks(2)
+	var cmd := sim.command.commander
+	cmd.aboard = false
+	# 건물 안 (1층 실내 칸)
+	var inside := Vector2i(-1, -1)
+	var b := sim.building
+	var lv: int = b.levels()[0]
+	for y in b.height:
+		for x in b.width:
+			if inside.x < 0 and b.cell(lv, x, y) == BuildingData.Cell.FLOOR:
+				inside = Vector2i(x, y)
+	cmd.level = lv
+	cmd.pos = Vector2(inside) + Vector2(0.5, 0.5)
+	assert_true(not sim.transfer.can_meet(), "건물 안에서는 대면 못 함")
+	var truth := sim.transfer.options()
+	var answers := {}
+	for k in CommandTransfer.ITEMS:
+		answers[k] = truth[k][0]
+	assert_true(not sim.transfer.transfer(answers, sim.clock.tick), "이양 안 됨")
+	assert_eq(sim.events.of_type("transfer_not_met").size(), 1, "대면하라는 무전")
+	# 밖, 지휘소 곁
+	var out := Vector2i(1, 1)
+	sim.command.post.set_post(out, sim.clock.tick, "점검")
+	cmd.pos = Vector2(out) + Vector2(0.5, 0.5)
+	assert_true(sim.transfer.can_meet(), "지휘소 곁이면 대면")
+	assert_true(sim.transfer.transfer(answers, sim.clock.tick), "이양")

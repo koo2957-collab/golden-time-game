@@ -21,6 +21,8 @@ var transferred_tick := -1
 var chief_declared_tick := -1
 ## 브리핑 정확도 (0~1)와 항목별 결과 [{item, answer, correct}]
 var accuracy := 0.0
+## 대면 인수인계 거리 (칸, SOP 112-2.1.2) — SimWorld 가 phase_params transfer_face_m 으로 넣는다
+var face_cells := 20.0
 var briefing: Array[Dictionary] = []
 
 
@@ -53,6 +55,21 @@ func step(tick: int) -> void:
 			var chief: Dictionary = unit.get("chief", {})
 			events.add(tick, "chief_declared", {"crew": str(unit.get("name", "지휘대")),
 				"chief": ("%s %s" % [chief.get("title", "지휘대장"), chief.get("name", "")]).strip_edges()})
+
+
+## 대면 인수인계 자리 (SOP 112-2.1.2): 지휘소를 정했으면 지휘소, 아니면 (-1, -1) = 건물 밖 어디서나
+func meet_spot() -> Vector2i:
+	var post := sim.command.post
+	return post.post if post and post.post.x >= 0 else Vector2i(-1, -1)
+
+
+## 지휘관이 지휘대장과 마주할 수 있는 곳에 있나 — 건물 밖, 지휘소가 있으면 그 곁
+func can_meet() -> bool:
+	var c := sim.command.commander
+	if c.level != sim.fire.building.levels()[0] and not c.aboard or (not c.aboard and sim.command._indoor(c.level, c.pos)):
+		return false
+	var spot := meet_spot()
+	return spot.x < 0 or c.pos.distance_to(Vector2(spot) + Vector2(0.5, 0.5)) <= face_cells
 
 
 ## 브리핑 보기: 항목마다 [보기…], 첫 번째가 지금 아는 사실 (화면에서는 섞는다 — 시드)
@@ -112,6 +129,9 @@ func _room_seen_burning(c: Compartment) -> bool:
 ## 이양 (CommandOrder "transfer"): answers {item: 고른 보기 문장}. 지금 아는 사실과 맞는 항목 비율을 기록
 func transfer(answers: Dictionary, tick: int) -> bool:
 	if not arrived() or transferred():
+		return false
+	if not can_meet():
+		events.add(tick, "transfer_not_met", {"crew": sim.command.commander_title})
 		return false
 	var truth := options()
 	briefing.clear()

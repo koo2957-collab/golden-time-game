@@ -186,3 +186,42 @@ func test_safe_zone_guide_distance() -> void:
 	assert_true(not sim.zones.safe_warning(far).contains("SOP 213"), "안내선 밖이면 거리 경고 없음")
 	var windy := _sim("res://data/scenarios/sop213_5_15f_winter_high.json")
 	assert_true(windy.zones.guide_reason.contains("건물 높이"), "강풍(7m/s)이면 건물 높이 기준: %s" % windy.zones.guide_reason)
+
+
+## 고층 대피 범위 (SOP 222-2.2, 2026-12-08 B7): 대피 순서를 정하면 고층은 대피 범위를 묻고,
+## '화재층 위아래 3개 층만'을 고르면 그 범위 주민만 나서고 먼 층 주민은 세대 안에서 기다린다
+func test_high_rise_evac_range() -> void:
+	var sim := _sim(APT15)
+	var lv := sim.fire_floor_reported()
+	sim.evac.set_priority("fire_first", lv, 1)
+	sim.cards.step(0.1, 2)
+	var c := _card(sim, "EVAC-RANGE-01")
+	assert_true(c != null, "15층: 대피 순서 뒤 대피 범위 카드")
+	_answer(sim, c, "최선")
+	assert_eq(sim.evac.instruction, "zone", "범위 대피 안내")
+	assert_true(not sim.events.of_type("evac_zone").is_empty(), "범위 무전")
+	var near := Victim.new()
+	near.self_evac = true
+	near.alert_s = 9999.0
+	near.level = lv + 2
+	near.state = Victim.State.CONSCIOUS
+	var far := Victim.new()
+	far.self_evac = true
+	far.alert_s = 0.0
+	far.level = lv + 8
+	far.state = Victim.State.CONSCIOUS
+	var b := sim.building.footprint(lv + 2)
+	near.pos = Vector2(b.get_center())
+	far.pos = Vector2(b.get_center())
+	near.id = 9001
+	far.id = 9002
+	sim.rescue.victims.append(near)
+	sim.rescue.victims.append(far)
+	sim.evac.step(0.1, 10)
+	assert_true(not sim.evac.paths.has(far.id) and not sim.evac.trapped.has(far.id), "먼 층 주민은 세대 안에서 기다린다")
+	assert_true(sim.evac.paths.has(near.id) or sim.evac.trapped.has(near.id), "가까운 층 주민은 바로 나선다")
+	# 저층(3층) 아파트는 묻지 않는다
+	var low := _sim(APT3)
+	low.evac.set_priority("fire_first", 1, 1)
+	low.cards.step(0.1, 2)
+	assert_true(_card(low, "EVAC-RANGE-01") == null, "고층이 아니면 묻지 않음")

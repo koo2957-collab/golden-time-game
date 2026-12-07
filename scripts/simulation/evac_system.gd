@@ -15,6 +15,7 @@ var paths: Dictionary = {}
 var trapped: Dictionary = {}
 var escaped: Dictionary = {}
 ## 지휘관의 주민 대피 방송 (SOP 213-2.4.2): "" 없음 / "shelter" 세대 안 대기·문 닫기 / "evacuate" 지금 바로 대피
+##   / "zone" 고층 대피 범위 — 화재층 위아래 _zone_floors 층 안만 지금 대피, 나머지는 세대 안 대기 (SOP 222-2.2)
 var instruction := ""
 ## 갇힌 사람의 119 신고 대기 [{victim, due}] — 신고가 상황실을 거쳐 무전으로 들어온다
 var calls: Array[Dictionary] = []
@@ -35,6 +36,7 @@ var priority := ""
 var priority_tick := -1
 var fire_level := -1
 var _floor_guide_ticks := 450
+var _zone_floors := 3
 
 
 func _init(p_fire: FireSim, p_rescue: RescueSystem, p_pathfinder: Pathfinder, params: ParamTable, walk_speed_cells: float, p_events: SimEventLog) -> void:
@@ -51,6 +53,7 @@ func _init(p_fire: FireSim, p_rescue: RescueSystem, p_pathfinder: Pathfinder, pa
 	_o2_factor = params.value("o2_slow_factor")
 	_call_ticks = roundi(params.value("evac_call_delay_s") / SimClock.TICK_DT)
 	_floor_guide_ticks = roundi(params.value("evac_floor_guide_s") / SimClock.TICK_DT)
+	_zone_floors = int(params.value("evac_zone_floors"))
 
 
 ## 대피 안내 순서를 정한다. 발화층·직상층 먼저면 그 층 주민이 곧바로 나서고,
@@ -90,6 +93,11 @@ func step(dt: float, tick: int) -> void:
 		# 세대 안 대기 안내를 받으면 아직 나서지 않은 사람은 그 자리에서 기다린다
 		if instruction == "shelter" and not paths.has(v.id):
 			continue
+		# 고층 대피 범위: 화재층 가까운 층만 지금 나서고 먼 층은 세대 안에서 기다린다 (SOP 222-2.2)
+		if instruction == "zone" and not paths.has(v.id):
+			if fire_level >= 0 and absi(v.level - fire_level) > _zone_floors:
+				continue
+			alert = 0
 		if tick < alert or trapped.has(v.id) and not paths.has(v.id):
 			continue
 		if not paths.has(v.id):
@@ -207,3 +215,11 @@ func o2_percent(v: Victim) -> float:
 	if c == null:
 		return 20.9
 	return 20.9 * c.y_o2 / Compartment.O2_AMBIENT_MASS
+
+
+## 고층 대피 범위 안내 (EVAC-RANGE-01): 화재층 위아래 정해진 층수 안만 지금 대피
+func set_zone(p_fire_level: int, tick: int) -> void:
+	instruction = "zone"
+	if p_fire_level >= 0:
+		fire_level = p_fire_level
+	events.add(tick, "evac_zone", {"from": fire_level - _zone_floors, "to": fire_level + _zone_floors})

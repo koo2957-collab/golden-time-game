@@ -35,6 +35,18 @@ var arrived_at: Dictionary = {}
 var _roster: Dictionary = {}  # squad key -> 편성 데이터
 var _support: Dictionary = {}  # 지원 수준 -> {squads, delay_s}
 var _lanes: Array[Dictionary] = []  # {y, x_min}
+## 대기2단계 = 자원대기소 (SOP 103-2.2·103-3, 2026-12-08 B1): 시나리오 staging2 {name} — 현장 인근 넓은 곳(지도 밖).
+## 지정하면 이후 도착하는 출동대는 자원대기소에서 기다리고(reserve), 대기1단계에 기다리는 출동대가 staging_long_squads 아래로
+## 줄면 한 대씩 대기1단계로 온다 (도로 혼잡을 막는다). 자원대기소장은 그때 대기 중인 출동대 가운데 먼저 도착한 출동대장 (103-3 미임명 시)
+var staging2: Dictionary = {}
+## 자원대기소에서 기다리는 출동대 (도착표 항목 {tick, key, reason})
+var reserve: Array[Dictionary] = []
+var staging2_tick := -1
+var staging2_lead := ""
+## 대기1단계가 길어졌다고 묻는 기준 (게임 설정값 — SimWorld 가 phase_params 로 넣는다)
+var staging_long_squads := 3
+var staging_long_ticks := 1200
+var _long_asked := false
 var _gap := 1.0
 var _schedule: Array[Dictionary] = []  # {tick, key, reason} (시각 순)
 var _queue: Array[Dictionary] = []  # 도착 시각이 지났지만 대기 장소에 자리가 없어 기다리는 출동대
@@ -120,6 +132,7 @@ func apply_scenario(data: Dictionary) -> void:
 	_gap = float(staging.get("gap_cells", _gap))
 	for lane: Dictionary in staging.get("lanes", []):
 		_lanes.append({"y": int(lane.get("y", 0)), "x_min": float(lane.get("x_min", 0))})
+	staging2 = data.get("staging2", {})
 	for level: String in data.get("support", {}):
 		var entry: Variant = data.support[level]
 		if entry is Dictionary:
@@ -315,6 +328,9 @@ func upcoming(tick: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var pending: Array[Dictionary] = _queue.duplicate()
 	pending.append_array(_schedule)
+	for r in reserve:
+		var rd: Dictionary = _roster.get(r.key, {})
+		out.append({"name": str(rd.get("name", r.key)), "eta_s": 0.0, "reason": "%s 대기" % str(staging2.get("name", "자원대기소"))})
 	for s in pending:
 		var data: Dictionary = _roster.get(s.key, {})
 		out.append({"name": str(data.get("name", s.key)), "eta_s": maxf(0.0, (s.tick - tick) * SimClock.TICK_DT), "reason": s.reason})
@@ -728,7 +744,19 @@ func _late_pending(squad_id: int) -> bool:
 func step(tick: int) -> void:
 	_step_arrival(tick)
 	while not _schedule.is_empty() and _schedule[0].tick <= tick:
-		_queue.append(_schedule.pop_front())
+		var due: Dictionary = _schedule.pop_front()
+		if staging2_tick >= 0:
+			# 자원대기소 지정 뒤 도착: 자원대기소에서 기다린다 (SOP 103-2.2)
+			reserve.append(due)
+			events.add(tick, "squad_to_staging2", {"squad": str(_roster.get(due.key, {}).get("name", due.key)), "place": str(staging2.get("name", "자원대기소"))})
+		else:
+			_queue.append(due)
+	# 자원대기소장이 대기1단계에 자리가 나면 한 대씩 앞으로 보낸다
+	if not reserve.is_empty() and _queue.is_empty() and staged_squads().size() < staging_long_squads:
+		var go: Dictionary = reserve.pop_front()
+		go["reason"] = "자원대기소에서"
+		_queue.append(go)
+		events.add(tick, "staging2_release", {"squad": str(_roster.get(go.key, {}).get("name", go.key)), "place": str(staging2.get("name", "자원대기소"))})
 	while not _queue.is_empty():
 		if not _try_enter(_queue[0], tick):
 			break
@@ -736,6 +764,50 @@ func step(tick: int) -> void:
 	for squad in units.squads:
 		if state_of(squad.id) == State.EN_ROUTE and _all_stopped(squad.id):
 			_dismount(squad, tick)
+	_check_staging_long(tick)
+
+
+## 대기1단계가 길어졌는가: 대기 중인 출동대가 staging_long_squads 이상이고 가장 먼저 온 출동대가 staging_long_ticks 넘게
+## 기다렸으면 한 번 알린다 → 자원대기소 지정 카드 (SOP 103-2.2 "대기1단계가 장기화될 경우")
+func _check_staging_long(tick: int) -> void:
+	if _long_asked or staging2.is_empty() or staging2_tick >= 0:
+		return
+	var waiting := staged_squads()
+	if waiting.size() < staging_long_squads:
+		return
+	var first := tick
+	for id in waiting:
+		first = mini(first, int(arrived_at.get(id, tick)))
+	if tick - first < staging_long_ticks:
+		return
+	_long_asked = true
+	events.add(tick, "staging_long", {"count": waiting.size(), "place": staging_name, "crew": "상황실"})
+
+
+## 대기 중(대기1단계)인 출동대 id (도착 순서)
+func staged_squads() -> Array[int]:
+	var out: Array[int] = []
+	for squad in units.squads:
+		if state_of(squad.id) == State.STAGED:
+			out.append(squad.id)
+	out.sort_custom(func(a: int, b: int) -> bool: return int(arrived_at.get(a, 0)) < int(arrived_at.get(b, 0)))
+	return out
+
+
+## 자원대기소 지정 (대기2단계): 이후 도착하는 출동대는 staging2 차로에 선다. 지정했으면 true
+func set_staging2(tick: int) -> bool:
+	if staging2.is_empty() or staging2_tick >= 0:
+		return false
+	staging2_tick = tick
+	# 자리가 없어 길에서 기다리던 출동대도 자원대기소로
+	for q in _queue:
+		reserve.append(q)
+		events.add(tick, "squad_to_staging2", {"squad": str(_roster.get(q.key, {}).get("name", q.key)), "place": str(staging2.get("name", "자원대기소"))})
+	_queue.clear()
+	var waiting := staged_squads()
+	staging2_lead = units.squads[waiting[0]].name if not waiting.is_empty() else "다음 도착 출동대"
+	events.add(tick, "staging2_set", {"place": str(staging2.get("name", "자원대기소")), "lead": staging2_lead, "crew": "현장지휘관"})
+	return true
 
 
 # --- 내부 ---

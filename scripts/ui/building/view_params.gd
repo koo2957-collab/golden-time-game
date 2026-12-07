@@ -23,6 +23,9 @@ var front_wall := "glass"
 var front_wall_alpha := 0.15
 ## 내부 화면에서 낮게 자른 앞벽의 문 진하기 (2026-11-27)
 var cut_door_alpha := 0.6
+## 다시 그리기 간격 (실제 ms, 2026-12-08 성능): 지금 층 흑백 바탕 / 함께 보이는 이웃 층
+var base_redraw_ms := 200
+var neighbor_redraw_ms := 200
 ## 문 그림 (view_params.json door_look, 2026-11-30): 종류별 그림 폭(m)·문짝 두께·문틀 폭·열린 각도
 var door_widths := {"wood": 0.9, "steel": 0.9, "fire": 1.0}
 var door_leaf_m := 0.05
@@ -159,6 +162,8 @@ func apply(data: Dictionary) -> void:
 	front_wall = str(_value(data, "front_wall", front_wall))
 	front_wall_alpha = float(_value(data, "front_wall_alpha", front_wall_alpha))
 	cut_door_alpha = float(_value(data, "cut_door_alpha", cut_door_alpha))
+	base_redraw_ms = int(_value(data, "base_redraw_ms", base_redraw_ms))
+	neighbor_redraw_ms = int(_value(data, "neighbor_redraw_ms", neighbor_redraw_ms))
 	var dl: Dictionary = data.get("door_look", {})
 	for k: String in door_widths.keys():
 		door_widths[k] = float(_value(dl, "width_%s_m" % k, door_widths[k]))

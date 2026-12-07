@@ -482,6 +482,28 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s %d분째 화점 못 찾음, 시계 0 (%s, 공기 %s)" % [e.crew, e.minutes, e.room, e.air]
 		"evac_priority":
 			text = "대피 안내 순서 — %s" % e.order
+		"staging_long":
+			text = "대기1단계 장기화 — %s에 출동대 %d개 대기" % [e.place, int(e.count)]
+		"staging2_set":
+			text = "자원대기소(대기2단계) 지정 — %s, 자원대기소장 %s (SOP 103-2.2·103-3)" % [e.place, e.lead]
+		"squad_to_staging2":
+			text = "%s 도착 — %s(자원대기소)에서 대기" % [e.squad, e.place]
+		"staging2_release":
+			text = "%s — %s(자원대기소)에서 현장으로 출발" % [e.squad, e.place]
+		"transfer_not_met":
+			text = "지휘권 이양 못 함 — 지휘대장과 대면 인수인계 (SOP 112-2.1.2), 지휘소로"
+		"rehab_rest":
+			text = "열 스트레스 — 공기 교체 뒤 바깥에서 휴식 (SOP 201-3.5) — %s" % e.crew
+		"rehab_checked":
+			text = "휴식 %d초 · 건강 확인 끝 — 재진입 가능 — %s" % [int(e.s), e.crew]
+		"foam_start":
+			text = "%s 급기구로 고발포 주입 시작 — 약 %d초 뒤 질식 소화 (SOP 217-2.6)" % [e.floor, int(e.s)]
+		"foam_done":
+			text = "%s 고발포 충만 — 불길 잡힘" % e.floor
+		"foam_victim":
+			text = "%s 거품 속에 %s — 구조 전 고발포 주입 (SOP 217-2.7)" % [e.floor, e.victim]
+		"evac_zone":
+			text = "대피 범위 — %d~%d층만 대피, 나머지 세대 안 대기 (SOP 222-2.2)" % [maxi(1, int(e["from"])), int(e.to)]
 		"rit_misused":
 			text = "RIT(%s)를 %s 호스 연장에 투입 — 대기 RIT 없음 (SSG 9)" % [e.crew, e.helping]
 		"tanker_idle":

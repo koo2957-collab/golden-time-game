@@ -50,6 +50,8 @@ const REPORT_PRIORITY := {
 	"withdraw_resume": Radio.Priority.SAFETY,
 	"door_close_failed": Radio.Priority.TACTICS,
 	"air_swap_done": Radio.Priority.TACTICS,
+	"rehab_rest": Radio.Priority.TACTICS,
+	"rehab_checked": Radio.Priority.TACTICS,
 	"hose_takeover": Radio.Priority.TACTICS,
 	"steam_mix": Radio.Priority.SAFETY,
 	"firebrand_ignition": Radio.Priority.KEY_FACTOR,
@@ -903,8 +905,13 @@ func set_watch(value: String, tick: int) -> void:
 var knockdown_seen_fire := Callable()
 
 
-## 진입 금지 판단 요소 중 지금 해당하는 것 (SOP 102-4.1): ② ④ ⑥ ⑧ ⑨ ⑩. 진입 명령 때 알리고 기록한다
-## (① 숨겨진 공간 화재 ③ 시계 0 ⑤ 지원 요청 ⑦ 바람은 해당 시스템이 없어 아직 넣지 않았다 — docs/sop2025_gap.md A7)
+## 바람 (시나리오 wind.speed_mps)과 강풍 기준 — 진입 금지 판단 요소 ⑦ (SimWorld 가 넣는다)
+var wind_mps := 0.0
+var strong_wind_mps := 0.0
+
+
+## 진입 금지 판단 요소 중 지금 해당하는 것 (SOP 102-4.1 ①~⑩, 무전으로 들어온 정보·지휘관이 본 것만). 진입 명령 때 알리고 기록한다
+## ① 샤프트(PS) 화염·연기 보고 ⑤ 고립·수관 한계·열 스트레스 교대 요청 ⑦ 강풍 속 화재 (2026-12-08 A7 마무리)
 func entry_factors(tick: int) -> PackedStringArray:
 	var out: PackedStringArray = []
 	var signs: PackedStringArray = []
@@ -953,7 +960,44 @@ func entry_factors(tick: int) -> PackedStringArray:
 	# ⑥ 건물 안의 출동대가 '초진'을 보고했는데도 밖에서 여전히 진행 중인 화재가 보이는 경우
 	if knockdown_seen_fire.is_valid() and bool(knockdown_seen_fire.call()):
 		out.append("⑥ 초진 보고 뒤에도 화재가 보임")
+	# ① 숨겨진 공간 내에 화재 — 샤프트(PS)로 화염·연기가 번진다는 최근 보고
+	for t in ["shaft_heat", "shaft_smoke", "shaft_ignition"]:
+		var found := ""
+		for e in events.of_type(t):
+			if tick - int(e.tick) <= safety.factor_recent_ticks:
+				found = str(e.get("floor", e.get("room", "샤프트")))
+		if found != "":
+			out.append("① 숨겨진 공간 화재 (%s 샤프트)" % found)
+			break
+	# ⑤ 화재진압 중인 출동대가 지원을 요청 — 고립(엄호·구조 요청)·수관 길이 한계·열 스트레스 교대 요청·긴급탈출
+	var asks: PackedStringArray = []
+	for t in ["crew_trapped", "hose_limit", "heat_stress_high", "mayday"]:
+		for e in events.of_type(t):
+			var who := str(e.get("crew", ""))
+			if tick - int(e.tick) <= safety.factor_recent_ticks and who != "" and not who in asks:
+				asks.append(who)
+	if not asks.is_empty():
+		out.append("⑤ 지원 요청 (%s)" % ", ".join(asks))
+	# ⑦ 바람을 타고 빠르게 번지는 화재 — 강풍(기준 풍속 이상) 속에 지휘관이 본 불이 있다
+	if strong_wind_mps > 0.0 and wind_mps >= strong_wind_mps and _any_seen_burning():
+		out.append("⑦ 강풍 속 화재 (풍속 %d m/s)" % roundi(wind_mps))
 	return out
+
+
+## 테스트용: 지휘관이 본 불이 있다고 친다
+var _seen_burning_any_for_test := false
+
+
+func _any_seen_burning() -> bool:
+	if _seen_burning_any_for_test:
+		return true
+	var b := fire.building
+	for level in b.levels():
+		for y in b.height:
+			for x in b.width:
+				if _seen_burning(level, x, y):
+					return true
+	return false
 
 
 ## 주요 의사결정과 그때 알던 정보를 기록한다 (SOP 111-2.2 주요 의사결정 근거)
@@ -1599,6 +1643,24 @@ func _step_air_swaps(tick: int) -> void:
 					full = false
 			if not full:
 				continue
+			# 휴식·건강 확인 (SOP 201-3.5 휴식처, 111-1.5 건강 확인 뒤 재진입): 열 스트레스가 높은 조원이 있으면 바깥에서 식힌다
+			var hot := false
+			for ff in c.members():
+				if not ff.incapacitated and ff.heat_stress > safety.rehab_stress_ratio:
+					hot = true
+			if hot:
+				if not s.has("rest_tick"):
+					s["rest_tick"] = tick
+					events.add(tick, "rehab_rest", {"crew": _crew_name(c), "crew_id": id})
+				continue
+			if s.has("rest_tick"):
+				if not s.has("check_tick"):
+					s["check_tick"] = tick
+				if tick - int(s.check_tick) < safety.rehab_check_ticks:
+					continue
+				if not s.has("checked"):
+					s["checked"] = true
+					events.add(tick, "rehab_checked", {"crew": _crew_name(c), "crew_id": id, "s": roundi((tick - int(s.rest_tick)) * SimClock.TICK_DT)})
 			if h == null or not h.dropped:
 				events.add(tick, "air_swap_done", {"crew": _crew_name(c), "crew_id": id, "text": "교대조가 관창 인수 — 밖에서 대기"})
 				safety.air_swaps.erase(id)

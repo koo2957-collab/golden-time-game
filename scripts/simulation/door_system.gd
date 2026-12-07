@@ -47,6 +47,8 @@ var window_break_s := 5.0
 var _open_s: float
 var _force_s: float
 var _force_people: int
+## 잠긴 실내 목재문 파괴 시간 배율 (철문 1.0, 방화문은 _fire_door_factor)
+var _wood_door_factor := 1.0
 var _fire_door_factor: float
 ## 기다리는 분대가 서는 거리 (칸)
 var _stack_cells: float
@@ -73,6 +75,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, stats
 	_force_s = stats.value("forcible_entry_s")
 	_force_people = int(stats.value("forcible_entry_min_people"))
 	_fire_door_factor = stats.value("fire_door_force_factor")
+	_wood_door_factor = stats.value("wood_door_force_factor")
 	var cm := maxf(0.01, units.cell_size_m)
 	_stack_cells = stats.value("door_stack_m") / cm
 	_near_extra = stats.value("door_near_extra_m") / cm
@@ -149,6 +152,8 @@ func request(crew_id: int, door_cell: Vector3i, open: bool, tick: int) -> bool:
 				return false
 			if open and o.locked and fire.building.is_fire_door(o.cells[0]):
 				t.required *= _fire_door_factor * fire_door_factor_scale  # 방화문: 파괴기·동력절단기로 더 오래 (SOP 213-2.3)
+			elif open and o.locked and fire.building.door_kind(o.cells, o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE) == "wood":
+				t.required *= _wood_door_factor  # 실내 목재문: 얇아 빨리 (게임 설정값)
 		tasks.append(t)
 		if open and o.kind == Opening.Kind.DOOR and on_door_approach.is_valid():
 			on_door_approach.call(o, tick)

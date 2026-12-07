@@ -78,6 +78,8 @@ var _event_index := 0
 var _done_watch: Dictionary = {}
 var _done_confirm_ticks := 30
 var _air_low_ratio := 0.5
+## 대피 범위 카드(EVAC-RANGE-01)를 묻는 고층 기준 층수
+var _high_rise_levels := 11
 ## 화재실 문을 닫고 잇기(close_then_resume)에서 문이 닫히기를 기다리는 최대 틱 — 넘으면 알리고 하던 일을 잇는다
 var _close_wait_ticks := 300
 var _next_uid := 1
@@ -111,6 +113,7 @@ func _init(p_units: UnitSystem, p_tactical: TacticalSystem, p_doors: DoorSystem,
 	_queue_max = int(params.value("queue_max"))
 	_done_confirm_ticks = roundi(params.value("mission_done_confirm_s") / SimClock.TICK_DT)
 	_air_low_ratio = params.value("mission_done_air_low_ratio")
+	_high_rise_levels = int(params.value("high_rise_levels")) if params.params.has("high_rise_levels") else 11
 	_close_wait_ticks = roundi((params.value("close_door_wait_s") if params.params.has("close_door_wait_s") else 30.0) / SimClock.TICK_DT)
 
 
@@ -344,6 +347,14 @@ func _trigger_of(e: Dictionary) -> String:
 			if sim and fire.building.levels().size() >= 5 and rescue.victims.any(func(v: Victim) -> bool: return v.self_evac):
 				return "evac_order"
 			return ""
+		"staging_long":
+			return "staging_long"
+		"heat_blocked", "heat_retreat":
+			# 지하층에서 열기에 막히면 끄는 방법을 묻는다 (SOP 217-2.6·2.7 — 카드의 stages 로 지하 스테이지만)
+			return "basement_hard" if sim and fire.building.basement_level() != -9999 else ""
+		"evac_priority":
+			# 고층이면 대피 안내 순서를 정한 뒤 대피 범위를 묻는다 (SOP 222-2.2)
+			return "evac_range" if sim and fire.building.levels().size() >= _high_rise_levels else ""
 		"hose_limit", "hose_resupply":
 			# 수관 연장이 힘들 때 대기 중인 RIT가 있으면 "RIT에게 돕게 할까요?" (SSG 9: RIT는 다른 임무 금지)
 			return "rit_help" if sim and not _idle_rit().is_empty() else ""
@@ -494,7 +505,11 @@ func _resolve(c: Card) -> void:
 		c.crew_id = _nearest_crew(near, room.level if room else -1)
 	# 카드 글에 쓰는 값 (P9)
 	match str(c.spec.get("trigger", "")):
-		"evac_order":
+		"basement_hard":
+			# 지휘관이 아는 검색 상태: 지하층에 검색 끝 보고가 없는 방이 남았나
+			var low := fire.building.basement_level()
+			c.ctx["searched"] = "아직" if sim.phases.search_targets().any(func(r: Compartment) -> bool: return r.level == low and r.searched_tick < 0) else "끝"
+		"evac_order", "evac_range":
 			c.ctx["floor"] = fire.building.floor_name(sim.fire_floor_reported())
 		"rit_help":
 			var rits := _idle_rit()
@@ -546,7 +561,7 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 	var crew := units.get_crew(c.crew_id)
 	# 조가 없어도 되는 행동 (차량·대피 방송·안전구역·RIT 등)
 	const NO_CREW := ["entry_grant", "entry_wait", "entry_deny", "dropoff_wait", "dropoff_ambulance", "dropoff_entrance",
-		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
+		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "evac_zone", "foam_inject", "staging2", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
 		"tanker_supply", "tanker_hydrant", "tanker_idle", "evac_fire_first", "evac_bottom_up", "rit_help", "monitor_now", "aerial_rescue", "post_move_safe"]
 	if crew == null and not effect in NO_CREW:
 		return
@@ -793,6 +808,12 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 			sim.evac.instruction = "shelter"
 		"evacuate_now":
 			sim.evac.instruction = "evacuate"
+		"evac_zone":
+			sim.evac.set_zone(sim.fire_floor_reported(), tick)
+		"staging2":
+			sim.command.resources.set_staging2(tick)
+		"foam_inject":
+			sim.foam.start(fire.building.basement_level(), tick)
 		"hold", "note", "":
 			pass
 

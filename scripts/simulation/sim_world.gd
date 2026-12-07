@@ -46,6 +46,7 @@ var exposure: ExposureSystem
 var gas: GasSystem
 ## 전기 차단 (SOP 200-3.2.1, 206-2.7 — 2026-12-08 B4)
 var power: PowerSystem
+var foam: FoamSystem
 var collapse: CollapseSystem
 var ems: EmsSystem
 var falls: FallSystem
@@ -180,6 +181,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.exposure = ExposureSystem.new(sim.fire, sim.water, hazard_params, sim.events)
 	sim.gas = GasSystem.new(sim.fire, sim.units, sim.pathfinder, hazard_params, sim.events)
 	sim.power = PowerSystem.new(sim.units, sim.pathfinder, hazard_params, sim.events, building.cell_size_m)
+	sim.foam = FoamSystem.new(sim.fire, sim.rescue, hazard_params, sim.events)
 	sim.collapse = CollapseSystem.new(sim.fire, sim.units, sim.rescue, hazard_params, sim.events)
 	sim._phase_params = ParamTable.from_dict(phase_data)
 	sim.phases = PhaseSystem.new(sim.fire, sim.units, sim.water, sim.rescue, sim.rekindle, sim.perception, ParamTable.from_dict(phase_data), sim.events)
@@ -198,6 +200,9 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.resources.commander = sim.command.commander
 	sim.command.resources.water = sim.water
 	sim.command.resources.declared_fn = sim.command.declared
+	if sim._phase_params.params.has("staging_long_squads"):
+		sim.command.resources.staging_long_squads = int(sim._phase_params.value("staging_long_squads"))
+		sim.command.resources.staging_long_ticks = roundi(sim._phase_params.value("staging_long_s") / SimClock.TICK_DT)
 	sim.command.knockdown_seen_fire = func() -> bool: return sim.phases.knockdown_tick >= 0 and not sim.seen_burning_rooms().is_empty()
 	var safety := SafetySystem.new(sim.fire, sim.units, sim.pathfinder, sim.rescue, sim.water, sim.doors, ParamTable.from_dict(safety_data), sim.events)
 	safety.radio = sim.command.radio
@@ -261,6 +266,8 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.radio.on_delivered = deliver
 	sim.command.org.on_delivered = deliver
 	sim.transfer = CommandTransfer.new(sim)
+	if sim._phase_params.params.has("transfer_face_m"):
+		sim.transfer.face_cells = sim._phase_params.value("transfer_face_m") / building.cell_size_m
 	sim.elevator = ElevatorSystem.new(sim.fire, sim.units, sim.pathfinder, sim.events)
 	sim.lifeline = LifelineSystem.new(sim.fire, sim.units, sim.pathfinder, hazard_params, sim.events)
 	if building_data is Dictionary:
@@ -466,6 +473,8 @@ static func from_scenario(path: String, command_rules := true, seed_override := 
 		var hz := ParamTable.from_dict(JsonData.load_file(HAZARD_PARAMS_PATH))
 		sim.zones.set_guide(sim.fire_floor_reported(), sim.building.levels().max(), float(data.get("wind", {}).get("speed_mps", 0.0)),
 			hz.value("safe_zone_strong_wind_mps"), hz.value("floor_height_m"))
+		sim.command.wind_mps = float(data.get("wind", {}).get("speed_mps", 0.0))
+		sim.command.strong_wind_mps = hz.value("safe_zone_strong_wind_mps")
 		# 늦게 신고된 화재: 출동 전에 불만 먼저 진행시킨다 (시나리오 fire.preburn_s, R10). 다시 하기도 같다
 		var pre := float(data.get("fire", {}).get("preburn_s", 0.0))
 		sim.ignition_to_call_s = pre
@@ -1324,6 +1333,7 @@ func _step() -> void:
 	exposure.step(dt, clock.tick)
 	gas.step(dt, clock.tick)
 	power.step(dt, clock.tick, water.hoses)
+	foam.step(clock.tick)
 	collapse.step(dt, clock.tick)
 	shuttle.step(dt, clock.tick)
 	phases.step(dt, clock.tick, command.declared())

@@ -102,6 +102,14 @@ func floor_name(level: int) -> String:
 	return _floors[level].name if _floors.has(level) else ""
 
 
+## 지하층 번호 (층 이름이 '지하'로 시작하는 첫 층, 없으면 -9999) — 고발포 주입(SOP 217) 등
+func basement_level() -> int:
+	for lv in levels():
+		if floor_name(lv).begins_with("지하"):
+			return lv
+	return -9999
+
+
 func rooms(level: int) -> Array[Dictionary]:
 	return _floors[level].rooms if _floors.has(level) else []
 

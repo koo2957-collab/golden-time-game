@@ -267,3 +267,25 @@ func test_relief_takes_over() -> void:
 	var got := _run(sim, 12000, func() -> bool: return h.held())
 	assert_true(got, "교대조가 관창을 잡았다")
 	assert_true(sim.water.hose_of_crew(crew.id) == null, "처음 조는 이제 호스가 없다")
+
+
+## 휴식·건강 확인 (SOP 201-3.5, 111-1.5 — 2026-12-08 B3): 열 스트레스가 높은 채 공기 교체로 나오면 바깥에서 식히고 확인한 뒤 들어간다
+func test_air_swap_rests_when_hot() -> void:
+	var s := _spraying()
+	var sim: SimWorld = s[0]
+	var crew: Crew = s[1]
+	var h := sim.water.hose_of_crew(crew.id)
+	if h == null:
+		return
+	for ff in crew.members():
+		ff.air_l = ff.air_capacity * 0.3
+		ff.heat_stress = 0.45
+	sim.tactical.order("withdraw", crew.id, Vector3i.ZERO, sim.clock.tick)
+	var rested := _run(sim, 12000, func() -> bool: return not sim.events.of_type("rehab_rest").is_empty())
+	assert_true(rested, "열 스트레스가 높으면 바깥에서 쉰다")
+	var checked := _run(sim, 20000, func() -> bool: return not sim.events.of_type("rehab_checked").is_empty())
+	assert_true(checked, "식은 뒤 건강 확인")
+	for ff in crew.members():
+		assert_true(ff.heat_stress <= sim.command.safety.rehab_stress_ratio + 0.01, "식었다 (%.2f)" % ff.heat_stress)
+	var back := _run(sim, 12000, func() -> bool: return h.held() and not sim.command.safety.air_swaps.has(crew.id))
+	assert_true(back, "확인 뒤 관창으로 돌아간다")

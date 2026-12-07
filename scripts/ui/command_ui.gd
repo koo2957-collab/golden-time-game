@@ -156,6 +156,9 @@ func _process(delta: float) -> void:
 		_refresh_radio()
 		# 지휘대 도착: 처음 한 번은 브리핑 창을 연다 (R13). 이양·완진 선언 단추는 지휘관 명령 칸에 늘 있다
 		var t := sim.transfer
+		# 대면하러 가는 동안 단추 글을 맞춘다 (도착하면 '브리핑하고 이양')
+		if transfer_visible():
+			_update_transfer()
 		if t.arrived() and not t.transferred() and not _transfer_prompted and not any_dialog_open():
 			_transfer_prompted = true
 			open_transfer_dialog()
@@ -1804,6 +1807,9 @@ func _update_transfer() -> void:
 			left += 1
 	_transfer_send.disabled = left > 0
 	_transfer_send.text = "브리핑하고 이양 (무전)" if left == 0 else "브리핑하고 이양 (%d개 남음)" % left
+	# 대면 인수인계 (SOP 112-2.1.2): 지휘관이 지휘대장 곁에 없으면 먼저 그리로 간다
+	if left == 0 and not sim.transfer.can_meet():
+		_transfer_send.text = "지휘대장과 대면 — 지휘소로 가기"
 
 
 func transfer_visible() -> bool:
@@ -1812,11 +1818,26 @@ func transfer_visible() -> bool:
 
 ## 고른 내용으로 이양 (CommandOrder "transfer" — 다시 하기 기록)
 func confirm_transfer() -> void:
+	if not sim.transfer.can_meet():
+		_go_meet_chief()
+		return
 	var answers := {}
 	for k: String in _transfer_opts:
 		answers[k] = (_transfer_opts[k] as ChipGroup).selected_text()
 	order_issued.emit(CommandOrder.make("transfer", [], 0, Vector3i.ZERO, answers))
 	_close(_transfer)
+
+
+## 지휘관을 지휘대장 만날 곳(지휘소, 없으면 건물 밖 가장 가까운 차량 곁)으로 보낸다. 브리핑 창은 열어 둔다 — 도착하면 단추가 '이양'으로 바뀐다
+func _go_meet_chief() -> void:
+	var spot := sim.transfer.meet_spot()
+	if spot.x < 0:
+		var best := Vector2(-1, -1)
+		for v in sim.units.vehicles:
+			if not v.away and (best.x < 0 or v.pos.distance_to(sim.command.commander.pos) < best.distance_to(sim.command.commander.pos)):
+				best = v.pos
+		spot = Vector2i(best.floor()) + Vector2i(0, -2)
+	order_issued.emit(CommandOrder.make("commander_move", [], 0, Vector3i(spot.x, spot.y, sim.fire.building.levels()[0])))
 
 
 ## 조작 점검용: 항목마다 첫 번째(사실) 보기를 고른다

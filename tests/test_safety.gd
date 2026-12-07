@@ -158,6 +158,17 @@ func test_entry_factors_and_report_items() -> void:
 	assert_true(fs.contains("④ 화점 미발견") and fs.contains("⑥ 초진 보고 뒤에도 화재가 보임"), "진입 금지 판단 요소 ④⑥ (%s)" % fs)
 	kd[0] = false
 	assert_true(not ", ".join(sim.command.entry_factors(sim.clock.tick)).contains("⑥"), "초진 뒤 보이는 불이 없으면 ⑥ 없음")
+	# ① 샤프트 보고 · ⑤ 지원 요청 · ⑦ 강풍 속 화재 (2026-12-08 A7 마무리)
+	sim.events.add(sim.clock.tick, "shaft_smoke", {"floor": "2층"})
+	sim.events.add(sim.clock.tick, "hose_limit", {"crew": "진압1 2조"})
+	sim.command.wind_mps = 8.0
+	sim.command.strong_wind_mps = 6.0
+	sim.command._seen_burning_any_for_test = true
+	var fs2 := ", ".join(sim.command.entry_factors(sim.clock.tick))
+	assert_true(fs2.contains("① 숨겨진 공간 화재") and fs2.contains("⑤ 지원 요청 (진압1 2조)"), "①⑤ (%s)" % fs2)
+	assert_true(fs2.contains("⑦ 강풍 속 화재"), "⑦ 강풍 (%s)" % fs2)
+	sim.command.wind_mps = 2.0
+	assert_true(not ", ".join(sim.command.entry_factors(sim.clock.tick)).contains("⑦"), "약한 바람이면 ⑦ 없음")
 	var r := sim.command.grade_report({"access": "진입 불가"})
 	var last: Dictionary = r.items[-1]
 	assert_true(not last.scored, "차량 진입·회차는 2025 SOP 8항목 밖 — 채점 안 함")

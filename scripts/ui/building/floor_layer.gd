@@ -106,6 +106,7 @@ var _slab_edges: Dictionary = {}  # level -> Array[Vector3i] (x, y, 방향 비�
 var _masks: Dictionary = {}  # 그릴 칸 표 (가려지는 칸 빼기, _draw_mask)
 var _mask_now := PackedByteArray()  # 이번 그리기에 쓰는 표 (비어 있으면 모두 그린다)
 var _drawn_tick := -1  # 아래층이 마지막으로 그린 틱
+var _drawn_ms := 0
 ## 외관 묶어 그리기 (그리기 호출 수를 줄인다): 사각형은 삼각형 배열 하나, 선은 선 묶음 하나로
 var _batching := false
 var _bq_pts := PackedVector2Array()
@@ -1226,7 +1227,19 @@ func _process(_delta: float) -> void:
 		var tick := sim.clock.tick
 		if tick == _drawn_tick or (tick % 2 != depth % 2 and _drawn_tick >= 0 and tick - _drawn_tick < 2):
 			return
+		# 느린 PC에서는 프레임마다 틱이 바뀌어 매 프레임 다시 그렸다 → 실제 시간 간격도 지킨다 (2026-12-08 성능)
+		if _drawn_tick >= 0 and Time.get_ticks_msec() - _drawn_ms < stack.params.neighbor_redraw_ms:
+			return
 		_drawn_tick = tick
+		_drawn_ms = Time.get_ticks_msec()
+	elif depth == 0 and skip_live and ghost_mode == 0 and not ghost and sim != null and not _outside():
+		# 지금 층의 흑백 바탕(사람·불·연기는 색 겹이 매 프레임 따로 그린다)은 벽·문·가구뿐이라 틱이 바뀔 때만, 그리고
+		# 실제 시간 간격(base_redraw_ms)을 두고 (2026-12-08 성능 — 15층 내부 화면에서 매 프레임 16~22ms를 썼다).
+		# 층 배치·설정이 바뀌면 refresh()·setter 가 바로 다시 그린다
+		if sim.clock.tick == _drawn_tick or (_drawn_tick >= 0 and Time.get_ticks_msec() - _drawn_ms < stack.params.base_redraw_ms):
+			return
+		_drawn_tick = sim.clock.tick
+		_drawn_ms = Time.get_ticks_msec()
 	queue_redraw()
 
 
@@ -4593,7 +4606,7 @@ func _draw_smoke() -> void:
 				proj.to_screen(Vector2(r.end), CEILING_M), proj.to_screen(Vector2(r.position.x, r.end.y), CEILING_M),
 				proj.to_screen(Vector2(r.end.x, r.position.y), h), proj.to_screen(Vector2(r.end), h),
 				proj.to_screen(Vector2(r.position.x, r.end.y), h)])))
-		if _draw_smoke_cloud(c, h, layer_d, a, density, fires, spread, op):
+		if _draw_smoke_cloud(c, h, layer_d, a, density, fires, spread, op, cover):
 			_draw_fires_through_smoke(c)
 			if c.rollover and p.rollover_visible(c):
 				_draw_rollover(c, h, fires, spread)
@@ -4630,7 +4643,7 @@ func _draw_smoke() -> void:
 ## 방 안쪽: 맨 아래 줄 하나만 옅게 (바닥·대원이 비친다).
 ## 덩어리는 제자리에서 천천히 아래로 흘러내리며 옅어지고 위에서 다시 생긴다 (smoke_sink_s 주기).
 ## 짙으면(가시거리 짧음) 검은 연기, 옅으면 회색 연기
-func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density: float, fires: Array[Vector2] = [], reach := Vector3(0, 0, -1), op := -1.0) -> bool:
+func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density: float, fires: Array[Vector2] = [], reach := Vector3(0, 0, -1), op := -1.0, cover := false) -> bool:
 	if FxArt.puffs == null and not FxArt.load_all():
 		return false
 	if FxArt.puffs == null:
@@ -4650,7 +4663,7 @@ func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density
 	var ny := maxi(1, ceili(r.size.y / step))
 	# 뭉게구름 방식 (2026-11-26): 흐린 판 + 매달린 덩어리 — 상자처럼 보이지 않게
 	if sp.smoke_style == "billow" and FxArt.billow != null:
-		_draw_smoke_billows(c, h, thick, density, fires, reach, op)
+		_draw_smoke_billows(c, h, thick, density, fires, reach, op, cover)
 		return true
 	# 커튼 방식: 앞면은 Blender로 구운 커튼이 맡고, 덩어리는 방 안쪽 아랫면 한 줄만
 	var curtain := sp.smoke_style == "curtain" and FxArt.curtain != null
@@ -4718,7 +4731,8 @@ func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density
 ##      아래 끝이 덩어리마다 다르고 천천히 일렁인다
 ##   ③ 방 안쪽 연기층 아랫면에 smoke_billow_under_m 마다 매달린 덩어리 — 아랫면이 울퉁불퉁
 ## 덩어리는 연기 기둥과 같은 그림(art/fx/smoke_billow.png)에 연기 읽기 색을 곱한다. 선두 원 밖(아직 연기가 없는 곳)은 그리지 않는다
-func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float, fires: Array[Vector2], reach: Vector3, op: float) -> void:
+## cover: 안 본 방 덮개 — 거의 불투명해 안쪽 덩어리가 보이지 않으니 천장 판과 앞 가장자리만 (2026-12-08 성능: 15층 한 층에 방이 스물 넘어 연기만 매 프레임 20ms)
+func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float, fires: Array[Vector2], reach: Vector3, op: float, cover := false) -> void:
 	var sp := stack.params
 	var r := c.rect
 	var cell := sim.building.cell_size_m
@@ -4727,7 +4741,8 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 	if op < 0.0:
 		op = sp.smoke_max_opacity
 	if FxArt.sheet != null:
-		_draw_smoke_sheet(r, CEILING_M, Color(col, op), c.index, _spread_dir(r, fires), reach, sp.smoke_sheet_feather_m / cell)
+		# 덮개 방은 가장자리 흐림 없이 (흐림은 판을 작은 조각으로 나눠 그려 무겁다)
+		_draw_smoke_sheet(r, CEILING_M, Color(col, op), c.index, _spread_dir(r, fires), reach, 0.0 if cover else sp.smoke_sheet_feather_m / cell)
 	var spread := _spread_dir(r, fires)
 	var drift := spread * fposmod(t * sp.smoke_sheet_flow_mps / cell, 1.0)
 	# 덩어리 종류: 0 = 연기층 아랫면, 1 = 잘린 앞 가장자리, 2 = 천장 가운데 (2026-11-30 사용자: 벽면에만 뭉게뭉게 — 천장 가운데에도)
@@ -4736,6 +4751,8 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 	var top_items: Array = []
 	var under := maxf(1.0, sp.smoke_billow_under_m / cell)
 	var y := float(r.position.y) + under * 0.5
+	if cover:
+		y = INF
 	while y < r.end.y - 0.2:
 		var x := float(r.position.x) + under * 0.5
 		while x < r.end.x - 0.2:
@@ -4752,7 +4769,7 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 		edge_items.append([Vector2(r.end.x - 0.35, e), 1])
 		e += edge
 	var top := maxf(1.0, sp.smoke_billow_top_m / cell)
-	y = float(r.position.y) + top * 0.5
+	y = float(r.position.y) + top * 0.5 if not cover else INF
 	while y < r.end.y - 0.3:
 		var x := float(r.position.x) + top * 0.5
 		while x < r.end.x - 0.3:

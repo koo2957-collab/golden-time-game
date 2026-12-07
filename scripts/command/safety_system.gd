@@ -58,6 +58,9 @@ var _par_response_ticks := 600
 var _air_swap_ratio := 0.5
 ## 공기호흡기 교체가 끝났다고 보는 공기 비율 (CommandSystem._step_air_swaps)
 var air_full_ratio := 0.95
+## 휴식·건강 확인 (SOP 201-3.5, 111-1.5): 이 열 스트레스 위면 쉬고, 쉰 뒤 확인 틱만큼 기다려 재진입
+var rehab_stress_ratio := 0.3
+var rehab_check_ticks := 300
 ## 공기호흡기 교체로 관창을 놓고 나온 조 {crew id: {tick, resume {action, target} 또는 {}, state "out"·"back"}}.
 ## 교체가 끝나면 CommandSystem 이 호스를 따라 다시 들여보낸다 (_step_air_swaps)
 var air_swaps: Dictionary = {}
@@ -88,6 +91,8 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_res
 	_par_response_ticks = roundi(params.value("par_response_s") / SimClock.TICK_DT)
 	_air_swap_ratio = params.value("air_swap_ratio") if params.params.has("air_swap_ratio") else 0.5
 	air_full_ratio = params.value("air_full_ratio") if params.params.has("air_full_ratio") else 0.95
+	rehab_stress_ratio = params.value("rehab_stress_ratio") if params.params.has("rehab_stress_ratio") else 0.3
+	rehab_check_ticks = roundi((params.value("rehab_check_s") if params.params.has("rehab_check_s") else 30.0) / SimClock.TICK_DT)
 
 
 func emergency() -> bool:

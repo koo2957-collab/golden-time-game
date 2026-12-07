@@ -66,5 +66,8 @@ autoload/ scripts/sim/ scripts/units/ scripts/cards/ scripts/ui/ scenes/ data/ m
   1. **묶어서 승인**: 비슷한 수정 3~5개를 한 계획으로 한 번에 승인받고, 끝까지 고친 뒤 한 번에 사용자 확인을 받는다. 수정마다 멈추지 않는다.
   2. **작업 중에는 빠른 테스트**: `powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Only cards,phases` — 지금 폴더 그대로, 지난 전체 테스트에서 60초 이상 걸린 느린 파일은 자동으로 뺀다. 그 계산(화재·방수·구조 등)을 직접 고쳤을 때만 `-WithSlow`. `-Only` 없이 돌리면 느린 파일 뺀 전체.
   3. **전체 테스트는 하루 1번**: 그날 작업 끝·푸시 전에 `powershell -ExecutionPolicy Bypass -File tools/test_bg.ps1` 을 뒤에서 (커밋 사본 _test_worktree, 4묶음 동시 약 18분, 결과 ../_test_logs/summary.txt). 커밋마다 돌리지 않고 기다리지 않는다.
+- **모듈 지도 (2026-12-07 사용자 결정):** 프로그램 구성 그림은 `docs/architecture.html`(브라우저로 열기, 상자 누르면 파일·데이터·테스트)과 `docs/architecture.md`. 둘 다 `python tools/make_architecture.py`가 `tools/modules.json`(모듈 나누기)과 코드로 만든다 — 직접 고치지 않는다.
+  1. 사용자가 "M3 방수: …"처럼 **모듈 번호로 지시하면** 그 모듈의 파일·데이터를 먼저 읽고, `tools/test_quick.ps1 -Module M3`(고친 것이 닿은 모듈도 함께, 예 `-Module M3,S1`)으로 확인한다.
+  2. 새 스크립트를 만들거나 옮기면 `tools/modules.json`에 넣고 생성기를 다시 돌려 그림을 맞춘다. `--check`는 모듈에 안 든 파일과 규칙 위반(시뮬레이션·지휘 코드가 화면 파일을 참조)을 알려 준다.
 - Godot: `C:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe` (PC마다 다름). 새로 클론하면 `--import` 먼저.
 - 점검 보고서 docs/audit.md, 교재 대조 docs/fire_textbook_check.md, 단계별 안내 docs/test_guides/.

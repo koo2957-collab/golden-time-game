@@ -5,11 +5,13 @@
 #   powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1                       # 느린 파일 뺀 전체 (약 5분)
 #   powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Only cards,phases    # 파일 이름에 그 글자가 든 것만
 #   powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Only fire -WithSlow  # 느린 파일도 넣기 (그 계산을 직접 고쳤을 때)
+#   powershell -ExecutionPolicy Bypass -File tools/test_quick.ps1 -Module M3,S2         # 모듈의 테스트만 (docs/architecture.json — tools/make_architecture.py 가 만든다)
 # 결과: 화면 + ..\_test_logs\quick\summary.txt, 실패가 있으면 끝 코드 1
 # 파일별 시간은 ..\_test_logs\times.json (전체 테스트가 적은 것)을 읽기만 한다.
 
 param(
     [string]$Only = "",
+    [string]$Module = "",
     [switch]$WithSlow,
     [double]$SlowSec = 60,
     [int]$Shards = 4,
@@ -36,9 +38,25 @@ if (Test-Path $timesPath) {
     (Get-Content $timesPath -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $times[$_.Name] = [double]$_.Value }
 }
 $files = Get-ChildItem (Join-Path $root "tests") -Filter "test_*.gd" | Where-Object { $_.Name -ne "test_suite.gd" } | ForEach-Object { $_.Name }
+# -Only(이름 일부)와 -Module(모듈 번호)을 같이 주면 둘 중 하나에 든 파일
+$pick = @{}
 if ($Only -ne "") {
     $parts = $Only.Split(",") | ForEach-Object { $_.Trim() -replace "\.gd$", "" } | Where-Object { $_ -ne "" }
-    $files = $files | Where-Object { $f = $_; ($parts | Where-Object { $f.Contains($_) }).Count -gt 0 }
+    $files | Where-Object { $f = $_; ($parts | Where-Object { $f.Contains($_) }).Count -gt 0 } | ForEach-Object { $pick[$_] = $true }
+}
+if ($Module -ne "") {
+    $archPath = Join-Path $root "docs/architecture.json"
+    if (-not (Test-Path $archPath)) { throw "docs/architecture.json 이 없다 — python tools/make_architecture.py 를 먼저 실행" }
+    $arch = Get-Content $archPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $ids = $Module.Split(",") | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ -ne "" }
+    foreach ($id in $ids) {
+        $m = $arch.modules | Where-Object { $_.id -eq $id }
+        if (-not $m) { throw "모듈 '$id' 이 없다 (docs/architecture.md 참고)" }
+        $m.tests | ForEach-Object { $pick[$_] = $true }
+    }
+}
+if ($Only -ne "" -or $Module -ne "") {
+    $files = $files | Where-Object { $pick.ContainsKey($_) }
 }
 $skipped = @()
 if (-not $WithSlow) {
@@ -47,7 +65,7 @@ if (-not $WithSlow) {
 }
 $files = @($files)
 if ($files.Count -eq 0) {
-    Write-Output "돌릴 테스트 파일이 없다 (-Only '$Only'). 느려서 뺀 것: $($skipped -join ', ')"
+    Write-Output "돌릴 테스트 파일이 없다 (-Only '$Only' -Module '$Module'). 느려서 뺀 것: $($skipped -join ', ')"
     Write-Output "느린 파일도 돌리려면 -WithSlow"
     exit 0
 }

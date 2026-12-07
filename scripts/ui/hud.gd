@@ -636,6 +636,8 @@ func _refresh_subtitles() -> void:
 
 var _emergency_button: Button
 var _vignette: Control
+## 긴급탈출 컷인 (먹물 + 말한 사람 그림 + 빨간 글자 + 흔들림, 2026-12-07)
+var cut_in: EmergencyCutIn
 
 
 ## 긴급탈출 상황: 화면 위쪽 큰 빨간 버튼(누르면 긴급탈출 지시 — 전원 철수), 화면 가장자리 붉은 비네트 (기획안 9-3)
@@ -657,6 +659,10 @@ func _build_emergency() -> void:
 	_emergency_button.pressed.connect(func() -> void: command_ui.order_issued.emit(CommandOrder.make("evacuate")))
 	_emergency_button.visible = false
 	add_child(_emergency_button)
+	cut_in = EmergencyCutIn.new()
+	cut_in.z_index = 50  # 다른 창보다 위에 (마우스는 통과)
+	add_child(cut_in)
+	cut_in.setup(sim)
 
 
 func _refresh_emergency() -> void:

@@ -7,6 +7,7 @@ var _resolution: OptionButton
 var _screen_mode: OptionButton
 var _fps: OptionButton
 var _low_spec: CheckBox
+var _shake: CheckBox
 var _status: Label
 ## 음량 갈래 이름 → 밀대
 var _volumes: Dictionary = {}
@@ -55,6 +56,10 @@ func _ready() -> void:
 	_low_spec.text = "켜기"
 	_low_spec.button_pressed = bool(s.get("low_spec", false))
 	_row(grid, "저사양 모드", _low_spec, "30프레임 고정 + 효과 축소(단면 보기에서 함께 쌓는 층 수를 줄임). 교육장 PC가 느릴 때 (기획안 9-5)")
+	_shake = CheckBox.new()
+	_shake.text = "켜기"
+	_shake.button_pressed = bool(s.get("screen_shake", true))
+	_row(grid, "화면 흔들림", _shake, "긴급탈출 같은 위급한 순간에 화면을 짧게 흔듭니다. 어지러우면 끄세요")
 
 	# 소리 음량 (2026-12-07)
 	var vol := AudioSettings.load_settings()
@@ -116,6 +121,7 @@ func collect() -> Dictionary:
 		"fullscreen": _screen_mode.selected == 1,
 		"fps": DisplaySettings.FPS_OPTIONS[_fps.selected],
 		"low_spec": _low_spec.button_pressed,
+		"screen_shake": _shake.button_pressed,
 	}
 
 
@@ -135,6 +141,7 @@ func _reset() -> void:
 	_resolution.disabled = d.fullscreen
 	_fps.select(DisplaySettings.FPS_OPTIONS.find(int(d.fps)))
 	_low_spec.button_pressed = false
+	_shake.button_pressed = bool(d.screen_shake)
 	var dv := AudioSettings.defaults()
 	for bus: String in _volumes:
 		(_volumes[bus] as HSlider).value = float(dv.get(bus, 80))

@@ -23,13 +23,15 @@ const RESOLUTION_NAMES := {
 }
 const FPS_OPTIONS: Array[int] = [60, 30]
 ## 파일이 없을 때의 값 = project.godot 기본 (창 1600×900)
-const DEFAULTS := {"resolution": "hd_plus", "fullscreen": false, "fps": 60, "low_spec": false}
+const DEFAULTS := {"resolution": "hd_plus", "fullscreen": false, "fps": 60, "low_spec": false, "screen_shake": true}
 ## 창 테두리·제목 표시줄 여유 (px). 창이 화면보다 크면 최대화한다
 const WINDOW_MARGIN := Vector2i(16, 64)
 
 static var _applied := false
 ## 저사양 모드가 켜져 있는가 (화면 코드가 효과를 줄일 때 본다)
 static var low_spec := false
+## 화면 흔들림 (긴급탈출 컷인 등 — 멀미하는 사람은 끈다)
+static var screen_shake := true
 
 
 ## 저장된 설정 (없거나 잘못된 값은 기본값으로)
@@ -44,6 +46,7 @@ static func load_settings() -> Dictionary:
 			if int(data.get("fps", 0)) in FPS_OPTIONS:
 				out.fps = int(data.fps)
 			out.low_spec = bool(data.get("low_spec", false))
+			out.screen_shake = bool(data.get("screen_shake", true))
 	return out
 
 
@@ -68,6 +71,7 @@ static func apply_once(window: Window) -> void:
 static func apply(window: Window, s: Dictionary) -> void:
 	var size: Vector2i = RESOLUTIONS[s.resolution]
 	low_spec = bool(s.get("low_spec", false))
+	screen_shake = bool(s.get("screen_shake", true))
 	Engine.max_fps = 30 if low_spec else int(s.fps)
 	if s.fullscreen:
 		window.mode = Window.MODE_FULLSCREEN

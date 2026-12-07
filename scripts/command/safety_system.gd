@@ -402,7 +402,7 @@ func _check_mayday(tick: int) -> void:
 			emergency_tick = tick
 			_silence_queue()
 		mayday_log.append({"tick": tick, "crew": c.id, "cause": "대원 쓰러짐", "silent": silent})
-		events.add(tick, "mayday", {"crew": _crew_name(c), "who": ff.name, "where": where, "silent": silent})
+		events.add(tick, "mayday", {"crew": _crew_name(c), "crew_id": c.id, "who": ff.name, "where": where, "silent": silent})
 		if silent:
 			radio.send(Radio.Priority.SAFETY, CommandSystem.COMMANDER, "전 대원",
 				"%s 무전 응답 없음, 긴급탈출 상황. 위치 %s. 전 출동대 무선 침묵." % [_crew_name(c), where], tick)

@@ -19,6 +19,23 @@ var edge_scroll := true
 var locked := false
 const EDGE_PX := 20.0
 var _dragging := false
+## 화면 흔들림 (EventBus.screen_shake_requested) — offset 만 흔들어 위치·이동 범위는 그대로
+var _shake_px := 0.0
+var _shake_s := 0.0
+var _shake_t := 0.0
+
+
+func _ready() -> void:
+	EventBus.screen_shake_requested.connect(shake)
+
+
+## 화면을 strength_px(화면 픽셀)만큼 duration_s 동안 흔든다 (점점 약하게). 화면 흔들림을 끄면 안 흔든다
+func shake(strength_px: float, duration_s: float) -> void:
+	if not DisplaySettings.screen_shake or duration_s <= 0.0:
+		return
+	_shake_px = strength_px
+	_shake_s = duration_s
+	_shake_t = duration_s
 
 
 func setup(p_bounds: Rect2, start_zoom: float) -> void:
@@ -35,6 +52,12 @@ func retarget(p_bounds: Rect2, center: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	if _shake_t > 0.0:
+		_shake_t -= delta
+		var k := maxf(_shake_t, 0.0) / _shake_s
+		offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_px * k / maxf(zoom.x, 0.01)
+		if _shake_t <= 0.0:
+			offset = Vector2.ZERO
 	if locked:
 		return
 	var dir := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")

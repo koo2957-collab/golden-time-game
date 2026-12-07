@@ -13,3 +13,5 @@ signal view_floor_changed(level: int)
 signal command_mode_changed(hint: String)
 ## 현장지휘관 선택이 바뀌었을 때
 signal commander_selection_changed(selected: bool)
+## 화면을 짧게 흔든다 (긴급탈출 컷인 등). 카메라가 받는다 — 화면·소리 설정에서 끄면 흔들지 않는다
+signal screen_shake_requested(strength_px: float, duration_s: float)

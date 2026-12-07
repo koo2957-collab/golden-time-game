@@ -38,7 +38,8 @@ func test_shuttle_cycle() -> void:
 	assert_true(sim.shuttle.available(), "원거리 수원 있음")
 	assert_true(not sim.shuttle.toggle(pump.id, 0), "펌프차는 순환보수 대상 아님")
 	sim.issue(EquipmentCommand.make("shuttle", [], tank.id))
-	sim.step_ticks(roundi(60.0 / SimClock.TICK_DT))
+	# 지도 A안(2026-12-07): 대원이 건물 앞에서 시작해 차 곁에 거들 사람이 없다 → 운전원 혼자 (시간 2배)
+	sim.step_ticks(roundi(100.0 / SimClock.TICK_DT))
 	assert_true(sim.shuttle.tankers.has(tank.id), "순환보수 지정")
 	assert_eq(tank.supply_to, pump.id, "펌프차에 급수 연결")
 	# 탱크를 거의 비우면 원거리 수원으로 떠난다

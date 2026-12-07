@@ -7,9 +7,9 @@ func test_load_house() -> void:
 	if b == null:
 		return
 	assert_eq(b.width, 72, "가로 셀 수 (동쪽 도로 = 대기1단계 장소)")
-	assert_eq(b.height, 40, "세로 셀 수")
-	assert_eq(b.road_rows(1), Vector2i(28, 39), "차도 12셀(6m)")
-	assert_eq(b.cell(1, 5, 26), BuildingData.Cell.SIDEWALK, "보도")
+	assert_eq(b.height, 72, "세로 셀 수 (지도 A안 2026-12-07: 정사각형)")
+	assert_eq(b.road_rows(1), Vector2i(40, 51), "차도 12셀(6m) — 앞마당 6m 뒤")
+	assert_eq(b.cell(1, 5, 38), BuildingData.Cell.SIDEWALK, "보도")
 	assert_eq(b.levels(), [1, 2] as Array[int], "층 목록")
 	assert_eq(b.cell(1, 8, 3), BuildingData.Cell.WALL, "외곽벽 모서리")
 	assert_eq(b.cell(1, 13, 20), BuildingData.Cell.DOOR, "현관문")

@@ -212,9 +212,13 @@ func _ready() -> void:
 		selection.begin_mode(SelectionController.Mode.POST))
 	EventBus.command_mode_changed.connect(_on_command_mode_changed)
 	camera.setup(_view_bounds(), START_ZOOM[view_mode])
-	# 지도가 도로 쪽으로 넓으므로 건물을 화면 가운데에 두고 시작한다
+	# 건물과 앞 차도 사이(앞마당)를 화면 가운데에 두고 시작한다 — 건물·대원·차량이 한 화면에 (지도 A안 2026-12-07: 앞마당 6m)
 	var house := Rect2(sim.building.footprint(sim.building.levels()[0]))
-	camera.retarget(_view_bounds(), projection().to_screen(house.get_center() + Vector2(0, 4)))
+	var look := house.get_center() + Vector2(0, 4)
+	var road := sim.building.road_rows(sim.building.levels()[0])
+	if road.x > look.y:
+		look.y = (house.get_center().y + road.x) * 0.5
+	camera.retarget(_view_bounds(), projection().to_screen(look))
 	set_view_mode(view_mode)
 	set_view_level(sim.building.levels()[0], true)
 	hud.floor_bar.floor_step.connect(_step_level)
@@ -1195,19 +1199,21 @@ func _vehicle_command(id: String) -> bool:
 	return true
 
 
+## 왼쪽 위 작은 글: 첫 줄 = 지금 보는 화면, 둘째 줄 = 우클릭 안내 (2026-12-07 사용자: 한 문장은 한 줄, 다음 문장은 아랫줄)
 func _update_mode_text() -> void:
-	var modes: PackedStringArray = ["입체" if view_mode == ViewMode.ISO else "상황판"]
+	var modes: PackedStringArray = []
 	if view_mode == ViewMode.ISO:
-		modes.append("외부 화면" if exterior_view else "내부 화면 · %s" % sim.building.floor_name(view_level))
+		modes.append("외부" if exterior_view else "내부 · %s" % sim.building.floor_name(view_level))
+	else:
+		modes.append("상황판")
 	if thermal:
 		modes.append("열화상")
 	if not sim.perception.enabled:
 		modes.append("정보 안개 꺼짐(개발용)")
 	if ignite_mode:
 		modes.append("발화: 클릭할 위치 선택")
-	if command_hint != "":
-		modes.append(command_hint)
-	hud.mode_text = " · ".join(modes)
+	hud.mode_text = " · ".join(modes) + ("
+" + command_hint if command_hint != "" else "")
 
 
 ## 층 한 칸 오르내리기 (PgUp·PgDn, 층 막대 휠). 순서는 실제 층 번호대로이고, 외부 보기는 1층 바로 아래 칸

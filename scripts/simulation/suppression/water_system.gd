@@ -67,6 +67,8 @@ var _short_reported: Dictionary = {}
 var _low_warned: Dictionary = {}
 const LOW_TANK_RATIO := 0.25
 var _hydrant_range: float
+## 송수구 연결 거리 (칸) — fire_params fdc_range_m
+var _fdc_range := 25.0
 var _supply_range: float
 ## 수관 시작점: 펌프차 후면에서 이만큼 뒤 (칸)
 var _port_behind: float
@@ -144,6 +146,7 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_advance_backoff_ticks = roundi(float(config.value("advance_backoff_max_s")) / SimClock.TICK_DT)
 	_short_ticks = roundi(config.value("flow_short_report_s") / SimClock.TICK_DT)
 	_hydrant_range = config.value("hydrant_range_m") / _cell_m
+	_fdc_range = config.value("fdc_range_m") / _cell_m
 	_supply_range = config.value("supply_range_m") / _cell_m
 	_drag_factor = config.value("hose_drag_speed_factor")
 	_recover_factor = config.value("hose_recover_speed_factor") if config.params.has("hose_recover_speed_factor") else 0.45
@@ -360,7 +363,7 @@ func connect_fdc(vehicle_id: int, tick: int) -> bool:
 	var v := units.get_vehicle(vehicle_id)
 	if v == null or not v.is_pump() or not building.has_standpipe():
 		return false
-	if v.distance_to_body(Vector2(building.fdc) + Vector2(0.5, 0.5)) > _hydrant_range * 1.5:
+	if v.distance_to_body(Vector2(building.fdc) + Vector2(0.5, 0.5)) > _fdc_range:
 		events.add(tick, "fdc_too_far", {"vehicle": _name(v), "driver": v.driver_label()})
 		return false
 	fdc_vehicle = vehicle_id

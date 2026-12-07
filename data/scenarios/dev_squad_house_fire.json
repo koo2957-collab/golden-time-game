@@ -19,7 +19,7 @@
     "reported_victims": true,
     "note": "reported_victims: 신고로 구조대상자 가능성이 알려져 있으면 최초 상황보고의 '구조대상자 있음'이 정답"
   },
-  "commander": {"name": "서정호", "rank": "소방경", "title": "선착대장", "spawn": [6, 26], "note": "가상 인물"},
+  "commander": {"name": "서정호", "rank": "소방경", "title": "선착대장", "spawn": [6, 38], "note": "가상 인물"},
   "report_truth": {
     "use": "단독주택",
     "vehicle_access": "진입 가능, 회차 불가",
@@ -81,7 +81,7 @@
     ],
     "witnesses": [
       {
-        "name": "이웃 주민", "portrait": "grandma", "source": "신고자", "pos": [2, 25], "arrive_s": 0,
+        "name": "이웃 주민", "portrait": "grandma", "source": "신고자", "pos": [2, 37], "arrive_s": 0,
         "statements": {
           "victims": {"text": "할머니랑 손자가 같이 살아요. 오늘 둘 다 나오는 걸 못 봤어요.", "reliable": true},
           "origin": {"text": "1층 거실 쪽 창문에서 검은 연기가 먼저 났어요.", "reliable": true},
@@ -90,7 +90,7 @@
         }
       },
       {
-        "name": "할머니 딸", "portrait": "woman", "source": "가족", "pos": [35, 25], "arrive_s": 150,
+        "name": "할머니 딸", "portrait": "woman", "source": "가족", "pos": [35, 37], "arrive_s": 150,
         "statements": {
           "victims": {"text": "엄마는 이 시간엔 경로당에 가세요. 아이만 1층 작은방에서 낮잠 자고 있을 거예요.", "reliable": false, "rooms": ["1F_room1"], "note": "할머니는 실제로 2층 방3에 있다 (2층 방3 실내등과 엇갈림)"},
           "origin": {"text": "모르겠어요, 저도 방금 왔어요.", "reliable": true},
@@ -112,7 +112,7 @@
   },
   "staging": {
     "name": "도로 동쪽",
-    "lanes": [{"y": 36, "x_min": 43}, {"y": 30, "x_min": 43}],
+    "lanes": [{"y": 48, "x_min": 43}, {"y": 42, "x_min": 43}],
     "gap_cells": 1,
     "note": "대기1단계 장소 (SOP 103-2.1). 후착 차량은 지도 동쪽 끝에서 서쪽을 보고 들어와 차로(y)의 x_min부터 차례로 선다. 자리가 없으면 진입로에서 기다린다"
   },

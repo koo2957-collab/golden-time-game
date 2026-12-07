@@ -48,6 +48,9 @@ func _spraying() -> Array:
 		door.locked = false
 		door.is_open = true
 		sim.doors.sync_blocking()
+	# 지도 A안(2026-12-07): 펌프차가 6m 멀어져 문 앞에 닿을 때쯤 작은 불은 문밖 방수로 바로 꺼진다 → 방 안쪽에도 불을 붙여 들어가게
+	for d in [Vector2i(-2, -4), Vector2i(0, -5), Vector2i(-3, -2)]:
+		sim.fire.ignite(Vector3i(target.x + d.x, target.y + d.y, target.z), sim.clock.tick)
 	sim.tactical.order("attack", crew.id, target, sim.clock.tick)
 	for i in 12000:
 		sim.step_ticks(1)

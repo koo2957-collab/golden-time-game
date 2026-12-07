@@ -7,8 +7,8 @@
       "type": "진압대",
       "color": "#3B82F6",
       "vehicles": [
-        {"type": "펌프차", "spawn": [10, 30], "heading": [1, 0], "driver": {"name": "김기현", "rank": "소방장"}},
-        {"type": "물탱크차", "spawn": [26, 30], "heading": [1, 0], "driver": {"name": "이상우", "rank": "소방교"}}
+        {"type": "펌프차", "spawn": [10, 42], "heading": [1, 0], "driver": {"name": "김기현", "rank": "소방장"}},
+        {"type": "물탱크차", "spawn": [26, 42], "heading": [1, 0], "driver": {"name": "이상우", "rank": "소방교"}}
       ],
       "crews": [
         {

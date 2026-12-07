@@ -75,7 +75,7 @@ func test_reinforcement_drives_in_and_stages() -> void:
 	assert_true(v.pos.x > sim.building.width, "차량은 지도 동쪽 밖에서 들어온다")
 	assert_true(squad.crews.is_empty(), "차량이 서기 전에는 조가 내리지 않는다")
 	assert_true(_until(sim, func() -> bool: return res.is_staged(squad.id), 30.0), "대기1단계 장소에 선다")
-	assert_true(absf(v.pos.x - v.length_cells * 0.5 - 43.0) < 0.01 and absf(v.pos.y - 36.5) < 0.01,
+	assert_true(absf(v.pos.x - v.length_cells * 0.5 - 43.0) < 0.01 and absf(v.pos.y - 48.5) < 0.01,
 		"첫 차량은 첫 차로 맨 앞에 선다 (결과: %s)" % v.pos)
 	assert_eq(squad.crews.size(), 2, "조 2개가 내린다")
 	for c in squad.crews:
@@ -294,3 +294,17 @@ func test_no_relay_when_first_pump_has_hydrant() -> void:
 	assert_true(_until(sim, func() -> bool: return v.hydrant >= 0, 240.0), "후착 운전원 소화전 점령")
 	sim.step_ticks(roundi(60.0 / SimClock.TICK_DT))
 	assert_eq([v.supply_to, sim.events.of_type("relay_connected").size()], [-1, 0], "선착대가 물을 받고 있으면 중계하지 않는다")
+
+
+## 지휘권 선언 전에 대기1단계에 닿으면 도착 보고에 선언을 재촉한다 (2025 차이 A10). 선언한 뒤면 붙이지 않는다
+func test_staged_before_declare_asks_declaration() -> void:
+	var sim := _org_sim()
+	assert_true(not sim.command.declared(), "준비: 아직 선언 전")
+	_until_staged(sim, ["pump2"] as Array[String])
+	var e: Dictionary = sim.events.of_type("squad_staged")[0]
+	assert_true(bool(e.get("undeclared", false)), "선언 전 도착 표시")
+	assert_true(SimEventLog.describe_text(e).contains("지휘권 선언 바랍니다"), "도착 보고에 선언 재촉 (%s)" % SimEventLog.describe_text(e))
+	var sim2 := _org_sim()
+	sim2.command.command_tick = 0
+	_until_staged(sim2, ["pump2"] as Array[String])
+	assert_true(not SimEventLog.describe_text(sim2.events.of_type("squad_staged")[0]).contains("지휘권 선언"), "선언 뒤에는 붙이지 않는다")

@@ -438,15 +438,17 @@ func _check_transfer() -> Dictionary:
 	var t := sim.transfer
 	if t == null or not t.arrived():
 		return {}
+	# 선착대장이 끝내 선언하지 않아 지휘대장이 선언했으면 점수를 반으로 하고 앞에 적는다 (SOP 101-1.2.1, 2025 차이 A8)
+	var undeclared := "선착대 지휘권 미선언 — 지휘대장이 도착해 선언 · " if t.chief_declared_tick >= 0 else ""
 	if not t.transferred():
-		return {"score": 0.0, "detail": "지휘대가 도착했지만 지휘권을 이양하지 않음"}
+		return {"score": 0.0, "detail": undeclared + "지휘대가 도착했지만 지휘권을 이양하지 않음"}
 	var delay := (t.transferred_tick - t.arrived_tick) * SimClock.TICK_DT
-	var score := 0.6 * t.accuracy + 0.4 * _linear(delay, _params.good_s, _params.bad_s)
+	var score := (0.6 * t.accuracy + 0.4 * _linear(delay, _params.good_s, _params.bad_s)) * (0.5 if undeclared != "" else 1.0)
 	var wrong: PackedStringArray = []
 	for b in t.briefing:
 		if not b.correct:
 			wrong.append(b.item)
-	return {"score": score, "detail": "브리핑 정확도 %d%% · 도착 %d초 뒤 이양%s" % [roundi(t.accuracy * 100.0), roundi(delay),
+	return {"score": score, "detail": undeclared + "브리핑 정확도 %d%% · 도착 %d초 뒤 이양%s" % [roundi(t.accuracy * 100.0), roundi(delay),
 		" · 틀린 항목: %s" % ", ".join(wrong) if not wrong.is_empty() else ""]}
 
 

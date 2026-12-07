@@ -19,6 +19,7 @@ func test_scenario_loads() -> void:
 
 func test_command_unit_arrives_and_transfer() -> void:
 	var sim := _sim()
+	sim.command.command_tick = 0  # 선착대장이 선언해 둔 상태
 	sim.transfer.arrive_tick = 20
 	sim.step_ticks(21)
 	assert_true(sim.transfer.arrived(), "지휘대 도착")
@@ -89,3 +90,19 @@ func test_elevator_rule() -> void:
 	sim.elevator.ride(c2.id, 17, sim.clock.tick)
 	assert_eq(sim.elevator.violations, 1, "화재층 2개층 아래보다 높이 = 위반 (SOP 222)")
 	assert_eq(sim.events.of_type("elevator_too_high").size(), 1, "대원 안전 무전")
+
+
+## 선착대장이 선언하지 않은 채 지휘대가 오면 지휘대장이 즉시 선언한다 (SOP 101-1.2.1, 2025 차이 A8)
+func test_chief_declares_if_first_due_did_not() -> void:
+	var sim := _sim()
+	assert_true(not sim.command.declared(), "준비: 선언 전")
+	sim.transfer.arrive_tick = 20
+	sim.step_ticks(21)
+	assert_eq(sim.events.of_type("chief_declared").size(), 1, "지휘대장 선언 무전")
+	var rule: Array = Evaluator.evaluate(sim).rules.filter(func(r: Dictionary) -> bool: return r.id == "command.transfer")
+	assert_true(not rule.is_empty() and str(rule[0].detail).contains("미선언"), "디브리핑에 남는다 (%s)" % [rule])
+	var sim2 := _sim()
+	sim2.command.command_tick = 0
+	sim2.transfer.arrive_tick = 20
+	sim2.step_ticks(21)
+	assert_eq(sim2.events.of_type("chief_declared").size(), 0, "선언했으면 지휘대장이 따로 선언하지 않는다")

@@ -17,6 +17,8 @@ var unit: Dictionary = {}
 var arrive_tick := -1
 var arrived_tick := -1
 var transferred_tick := -1
+## 선착대장이 지휘권을 선언하지 않은 채 지휘대가 도착해 지휘대장이 대신 선언한 틱 (SOP 101-1.2.1, 2025 차이 A8). -1 = 아님
+var chief_declared_tick := -1
 ## 브리핑 정확도 (0~1)와 항목별 결과 [{item, answer, correct}]
 var accuracy := 0.0
 var briefing: Array[Dictionary] = []
@@ -45,6 +47,12 @@ func step(tick: int) -> void:
 	if arrive_tick >= 0 and arrived_tick < 0 and tick >= arrive_tick:
 		arrived_tick = tick
 		events.add(tick, "command_unit_arrived", {"crew": str(unit.get("name", "지휘대")), "unit": str(unit.get("name", "지휘대"))})
+		# 선착대장이 선언하지 않았으면 도착한 지휘대장이 즉시 지휘권을 선언한다 (SOP 101-1.2.1) — 디브리핑에 남는다
+		if not sim.command.declared():
+			chief_declared_tick = tick
+			var chief: Dictionary = unit.get("chief", {})
+			events.add(tick, "chief_declared", {"crew": str(unit.get("name", "지휘대")),
+				"chief": ("%s %s" % [chief.get("title", "지휘대장"), chief.get("name", "")]).strip_edges()})
 
 
 ## 브리핑 보기: 항목마다 [보기…], 첫 번째가 지금 아는 사실 (화면에서는 섞는다 — 시드)

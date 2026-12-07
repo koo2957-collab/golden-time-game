@@ -223,6 +223,9 @@ static func describe_text(e: Dictionary) -> String:
 				text = "현장 도착 (2착, 인원 %d명, %s) — 임무 주십시오 — %s" % [e.people, e.vehicles, e.squad]
 			else:
 				text = "대기1단계 장소 도착 (%s, 인원 %d명, %s) — %s" % [e.place, e.people, e.vehicles, e.squad]
+			if bool(e.get("undeclared", false)):
+				# 지휘권 선언 전 도착 (2025 차이 A10, 용어 '대기1단계': 지휘권 선언 후 대기)
+				text += " · 현장지휘관 지휘권 선언 바랍니다"
 		"rit_more_needed":
 			text = "RIT 투입 — 추가 RIT 를 지정하세요 (SSG 9 3.1.4)"
 		"rit_more_assigned":
@@ -397,6 +400,8 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s 피난안전구역(%s) 도착" % [e.who, e.floor]
 		"command_unit_arrived":
 			text = "%s 도착 — 지휘권 이양 브리핑 바람 (SOP 112)" % e.unit
+		"chief_declared":
+			text = "선착대 지휘권 선언 없음 — %s 현장지휘 선언 (SOP 101-1.2.1)" % e.chief
 		"command_transferred":
 			text = "지휘권 이양 완료 — 지금부터 %s 지휘 (브리핑 정확도 %d%%)" % [e.crew, int(e.accuracy)]
 		"card_delegated":

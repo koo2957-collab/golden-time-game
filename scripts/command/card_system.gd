@@ -30,6 +30,8 @@ class Card:
 	var deadline_tick := -1
 	## 다음에 다시 부를 틱 (답을 기다리는 동안)
 	var recall_tick := 0
+	## 답이 없으면 묻던 대원이 SOP대로(최선) 스스로 하는 틱 (card_params auto_after_s, 2025 차이 A3). -1 = 기다린다
+	var auto_tick := -1
 	## 조장의 판단 장면이면 그 속말 (spec.scene == "judgment"). 지휘관에게 오는 무전이면 ""
 	var monologue := ""
 
@@ -68,6 +70,8 @@ var _seconds: Dictionary = {}
 ## 제한 시간을 쓰는가 (card_params time_limit_enabled, 2026-11-14 기본 끔)
 var timed := false
 var _recall_s := 20.0
+## 카드 id → 답이 없을 때 대원이 스스로 하기까지 현장 초 (card_params auto_after_s)
+var _auto_after: Dictionary = {}
 var _queue_max := 3
 var _event_index := 0
 ## 임무 완료를 보고한 분대 {조 id: {tick, text}} — 잠시 뒤에도 할 일이 없으면 다음 지시를 묻는다 (MISSION-DONE-01, 2026-11-17)
@@ -101,6 +105,9 @@ func _init(p_units: UnitSystem, p_tactical: TacticalSystem, p_doors: DoorSystem,
 	_seconds = {"긴급": params.value("urgent_s"), "중요": params.value("important_s"), "일반": params.value("normal_s")}
 	timed = params.value("time_limit_enabled") > 0.0
 	_recall_s = params.value("recall_s")
+	if params.params.has("auto_after_s"):
+		var aa: Variant = params.params.auto_after_s.get("value", {})
+		_auto_after = aa if aa is Dictionary else {}
 	_queue_max = int(params.value("queue_max"))
 	_done_confirm_ticks = roundi(params.value("mission_done_confirm_s") / SimClock.TICK_DT)
 	_air_low_ratio = params.value("mission_done_air_low_ratio")
@@ -142,6 +149,16 @@ func step(_dt: float, tick: int) -> void:
 		events.add(tick, "radio_recall", {"crew": _crew_name(front.crew_id) if front.crew_id >= 0 else str(front.spec.get("asker", "무전")),
 			"title": str(front.spec.get("title", front.id)), "waited_s": roundi((tick - front.asked_tick) * SimClock.TICK_DT / maxf(clock_scale, 0.01))})
 	for c in queue.duplicate():
+		# 답을 오래 기다린 카드: 묻던 대원이 SOP대로 스스로 한다 (예: 물탱크차 운전원은 도착 즉시 급수 — SOP 200-3.1.1.2)
+		if c.auto_tick >= 0 and tick >= c.auto_tick:
+			queue.erase(c)
+			var sop := _best_option(c.options)
+			_log(c, tick, sop, "crew_auto")
+			events.add(tick, "crew_decided", {"crew": _crew_name(c.crew_id) if c.crew_id >= 0 else str(c.spec.get("asker", "")),
+				"title": str(c.spec.get("title", c.id)), "option": str(sop.get("text", "")), "auto": true, "late": true})
+			if not sop.is_empty():
+				_apply(str(sop.get("effect", "")), c, tick)
+			continue
 		if c.deadline_tick >= 0 and tick >= c.deadline_tick:
 			queue.erase(c)
 			_log(c, tick, null, "timeout")
@@ -425,6 +442,8 @@ func _raise(spec: Dictionary, e: Dictionary, tick: int) -> void:
 	if timed:
 		c.deadline_tick = tick + roundi(float(spec.get("time_limit_sec", _seconds.get(c.urgency, 20.0))) * time_factor * clock_scale / SimClock.TICK_DT)
 	c.recall_tick = tick + roundi(_recall_s * clock_scale / SimClock.TICK_DT)
+	if _auto_after.has(c.id):
+		c.auto_tick = tick + roundi(float(_auto_after[c.id]) / SimClock.TICK_DT)
 	queue.append(c)
 	queue.sort_custom(func(a: Card, b: Card) -> bool:
 		var ua: int = URGENCY_ORDER.get(a.urgency, 2)
@@ -929,3 +948,11 @@ func _log(c: Card, tick: int, opt: Variant, result: String) -> void:
 func _crew_name(crew_id: int) -> String:
 	var c := units.get_crew(crew_id)
 	return units.crew_name(c) if c else "현장 대원"
+
+
+## 선택지 가운데 최선 (없으면 빈 사전)
+static func _best_option(opts: Array) -> Dictionary:
+	for o: Dictionary in opts:
+		if str(o.get("grade", "")) == "최선":
+			return o
+	return {}

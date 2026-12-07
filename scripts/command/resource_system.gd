@@ -23,6 +23,8 @@ var staging_name := "대기1단계 장소"
 var _second_due: Dictionary = {}
 ## 물·소화전 (SimWorld 가 넣는다): 후착 펌프차 운전원이 도착 즉시 소화전을 점령한다 (SOP 200-3.1.2.2)
 var water: WaterSystem
+## 현장지휘관이 지휘권을 선언했는가 (CommandSystem.declared — SimWorld 가 잇는다). 비어 있으면 선언한 것으로 본다
+var declared_fn: Callable
 ## 요청한 지원 수준 (보기 글자). 요청 전이면 빈 문자열
 var support_level := ""
 var support_tick := -1
@@ -882,6 +884,8 @@ func _dismount(squad: Squad, tick: int) -> void:
 		"vehicles": "·".join(kinds) if not kinds.is_empty() else "차량 없음",
 		"place": staging_name,
 		"direct": direct,
+		# SOP 용어 '대기1단계' — 현장지휘관이 지휘권을 선언한 뒤의 대기다. 선언 전에 도착하면 선언을 재촉한다 (2025 차이 A10)
+		"undeclared": declared_fn.is_valid() and not bool(declared_fn.call()),
 	})
 	_driver_takes_hydrant(squad, tick)
 

@@ -54,6 +54,19 @@ func test_tanker_first_action() -> void:
 	assert_eq(tk2.supply_to, -1, "오답이면 급수 연결 없음")
 	assert_eq(sim2.events.of_type("tanker_idle").size(), 1, "대기 기록")
 
+	# 답하지 않으면 30초(card_params auto_after_s) 뒤 운전원이 SOP대로 스스로 급수 (2025 차이 A3)
+	var sim3 := _sim(APT15)
+	var tk3 := _tanker(sim3)
+	sim3.events.add(1, "vehicle_arrived", {"vehicle": tk3.display_name(sim3.units.squads[tk3.squad_id].name), "driver": "", "squad": ""})
+	sim3.cards.step(0.1, 1)
+	assert_true(_card(sim3, "TANKER-FIRST-01") != null, "준비: 카드가 떴다")
+	sim3.step_ticks(roundi(25.0 / SimClock.TICK_DT))
+	assert_true(_card(sim3, "TANKER-FIRST-01") != null, "30초 전에는 답을 기다린다")
+	sim3.step_ticks(roundi(100.0 / SimClock.TICK_DT))
+	assert_true(_card(sim3, "TANKER-FIRST-01") == null, "답이 없으면 카드가 닫힌다")
+	assert_true(sim3.events.of_type("crew_decided").any(func(e: Dictionary) -> bool: return bool(e.get("late", false))), "스스로 판단 기록")
+	assert_true(tk3.supply_to >= 0 or tk3.pending_supply >= 0 or not tk3.work.is_empty(), "운전원이 스스로 급수 연결")
+
 
 func test_evac_order_card_and_effect() -> void:
 	var sim := _sim(APT15)

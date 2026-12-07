@@ -25,6 +25,11 @@
     "source": "추정",
     "note": "훈련 난이도 카드 제한시간 배율 — time_limit_enabled가 1일 때만 쓴다"
   },
+  "auto_after_s": {
+    "value": {"TANKER-FIRST-01": 30},
+    "source": "게임 설정값",
+    "note": "카드 id → 답이 없으면 묻던 대원이 SOP대로(최선) 스스로 하기까지 현장 초. 2025 차이 A3: 물탱크차 운전원은 도착 즉시 펌프차 급수·소화전 점령(SOP 200-3.1.1.2) — 교육용으로 묻되 30초 안에 답이 없으면 스스로 한다. 30초는 훈련 설정"
+  },
   "time_limit_enabled": {
     "value": 0,
     "source": "게임 설정값",

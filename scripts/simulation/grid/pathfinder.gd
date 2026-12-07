@@ -23,6 +23,10 @@ func _init(building: BuildingData) -> void:
 		grid.region = Rect2i(0, 0, building.width, building.height)
 		grid.cell_size = Vector2.ONE
 		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		# 대각 거리(옥타일)로 재면 같은 길이의 길 가운데 대각·직선이 번갈아 나오는 지그재그가 줄어든다
+		# (2026-12-07 사용자: 대원 움직임 — 주택 견본 5길에서 방향 바뀜 36 → 16번, 길 길이는 같다)
+		grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 		grid.update()
 		for y in building.height:
 			for x in building.width:
@@ -91,6 +95,8 @@ func find_path_outdoors(start: Vector3i, goal: Vector3i) -> Array[Vector3i]:
 		g.region = Rect2i(0, 0, _building.width, _building.height)
 		g.cell_size = Vector2.ONE
 		g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		g.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 		g.update()
 		for y in _building.height:
 			for x in _building.width:

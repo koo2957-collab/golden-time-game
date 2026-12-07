@@ -107,6 +107,7 @@ const REPORT_PRIORITY := {
 	"exit_air_low": Radio.Priority.SAFETY,
 	"monitor_crew_inside": Radio.Priority.SAFETY,
 	"command_unit_arrived": Radio.Priority.KEY_FACTOR,
+	"chief_declared": Radio.Priority.KEY_FACTOR,
 	"command_transferred": Radio.Priority.KEY_FACTOR,
 	"elevator_too_high": Radio.Priority.SAFETY,
 	"crew_disoriented": Radio.Priority.SAFETY,
@@ -933,6 +934,13 @@ func entry_factors(tick: int) -> PackedStringArray:
 		out.append("⑨ 붕괴 징후 (%s)" % ", ".join(collapse))
 	if _victim_truth() == "있음":
 		out.append("⑩ 구조대상자 내부 존재")
+	# ③ 시계(視界)가 0인 경우 — 건물 안 대원이 짙은 연기로 방향을 잃었다고 최근 보고했다 (무전으로 들어온 정보만, 2025 차이 A7)
+	var dark: PackedStringArray = []
+	for e in events.of_type("crew_disoriented"):
+		if tick - int(e.tick) <= safety.factor_recent_ticks and not str(e.get("room", "")) in dark:
+			dark.append(str(e.get("room", "")))
+	if not dark.is_empty():
+		out.append("③ 시계 0 (%s)" % ", ".join(dark))
 	# ④ 통상적인 소요 시간이 지났는데도 화점을 발견할 수 없는 경우 (화점 못 찾음 보고가 최근에 있었다)
 	for e in events.of_type("fire_not_found"):
 		if tick - int(e.tick) <= safety.factor_recent_ticks:

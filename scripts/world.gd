@@ -296,8 +296,9 @@ func _process(delta: float) -> void:
 	_step_glide()
 	var t0 := Time.get_ticks_usec()
 	_process_sim(delta)
+	# 시뮬레이션 시간은 늘 잰다 (성능 점검 ui_cutaway 가 읽는다 — 표시를 끈 채로 재면 0이었다, 2026-12-08)
+	_sim_ms = lerpf(_sim_ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.1)
 	if hud.perf_visible():
-		_sim_ms = lerpf(_sim_ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.1)
 		hud.update_perf(_sim_ms)
 
 

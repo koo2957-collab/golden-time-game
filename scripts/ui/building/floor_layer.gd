@@ -2218,6 +2218,10 @@ func _draw_door_shape(o: Opening, g: Dictionary, h: float) -> void:
 	# 문짝: 한 짝(경첩 = 서·북 끝) 또는 양여닫이 두 짝
 	var u0 := a0 + fw
 	var u1 := a1 - fw
+	if kind == "shutter":
+		_draw_shutter(o, g, u0, u1, lh, lt)
+		_slab(rect.call(a0, a1, v0, v1), lh, h, frame, open_top)
+		return
 	var leaves: Array = [[u0, u1, 1]]
 	if bool(g.double):
 		var mid := (u0 + u1) * 0.5
@@ -2256,6 +2260,35 @@ func _draw_door_shape(o: Opening, g: Dictionary, h: float) -> void:
 			_door_leaf_marks(pt, lh, kind, ln * cm)
 	# 윗틀 (문짝 위를 덮는다)
 	_slab(rect.call(a0, a1, v0, v1), lh, h, frame, open_top)
+
+
+## 셔터 (2026-12-08 — 창고 하역장·시장 아케이드 입구): 문짝 대신 벽 가운데를 내려오는 강판.
+## 닫힘 = 바닥까지 내려온 강판과 가로 살, 열림 = 윗틀 밑에 감아 올린 통만, 파괴 = 동력절단기로 아래를 잘라 낸 구멍 위에 남은 강판
+func _draw_shutter(o: Opening, g: Dictionary, u0: float, u1: float, lh: float, lt: float) -> void:
+	var steel := _structure_color(skin.color("door_shutter", Color("8e969f")))
+	steel.a *= _door_fade
+	var vm := (float(g.v0) + float(g.v1)) * 0.5
+	var box := func(r0: float, r1: float, w0: float, w1: float) -> PackedVector2Array:
+		return PackedVector2Array([_door_uv(g, Vector2(r0, w0)), _door_uv(g, Vector2(r1, w0)), _door_uv(g, Vector2(r1, w1)), _door_uv(g, Vector2(r0, w1))])
+	if o.is_open and not (o.forced or o.broken):
+		_slab(box.call(u0, u1, vm - lt * 2.0, vm + lt * 2.0), lh - 0.35, lh, steel.darkened(0.2))
+		return
+	var bottom := 0.0
+	if o.forced or o.broken:
+		bottom = minf(lh - 0.3, 1.7)
+	_slab(box.call(u0, u1, vm - lt * 0.5, vm + lt * 0.5), bottom, lh, steel)
+	if thermal:
+		return
+	# 가로 살 (보이는 남·동 면)
+	var line := Color(steel.darkened(0.45), 0.8 * _door_fade)
+	var face := vm + lt * 0.5
+	var hh := bottom + 0.15
+	while hh < lh - 0.05:
+		_wall_line(proj.to_screen(_door_uv(g, Vector2(u0, face)), hh), proj.to_screen(_door_uv(g, Vector2(u1, face)), hh), line)
+		hh += 0.15
+	if bottom > 0.0:
+		# 잘라 낸 아래 끝
+		_wall_line(proj.to_screen(_door_uv(g, Vector2(u0, face)), bottom), proj.to_screen(_door_uv(g, Vector2(u1, face)), bottom), Color(0.1, 0.08, 0.06, 0.9 * _door_fade))
 
 
 ## 문짝 꾸밈 (보이는 면). pt(s, 높이) = 문짝 면의 화면 점 (s: 경첩 0 → 끝 1), width_m = 문짝 폭.

@@ -11,6 +11,7 @@
   "C": "north",
   "D": "east"
  },
+ "door_kinds": [[30, 21, "shutter"], [31, 21, "shutter"], [32, 21, "shutter"], [33, 21, "shutter"], [50, 21, "shutter"], [51, 21, "shutter"], [52, 21, "shutter"], [53, 21, "shutter"]],
  "structures": [
   {
    "id": "main",

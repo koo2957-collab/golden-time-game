@@ -28,3 +28,9 @@ __pycache__/
 
 # 대원 참고 사진(사용자 제공, 실사형 모델을 만들 때 쓴다 — docs/decisions.md 2026-11-24). 출처·사용 허락을 확인하기 전까지 이 PC에만 둔다
 /art_source/character_refs/
+
+# 2026-12-07: Godot MCP 애드온(개발 도구 — 게임에 넣지 않는다, 이 PC에만), 바로가기, 옛 사본
+/addons/godot_mcp/
+/*.lnk
+/docs/references/art/*.webp
+/docs/references/old/

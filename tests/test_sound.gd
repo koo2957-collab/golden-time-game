@@ -18,7 +18,11 @@ func test_data_valid() -> void:
 		assert_true(str(s.get("source", "")) != "", "%s 출처(사용 허락) 적음" % id)
 		assert_true(buses.has(str(s.get("bus", ""))), "%s 갈래 %s 있음" % [id, s.get("bus", "")])
 		var file := str(s.get("file", ""))
-		assert_true((file != "" and ResourceLoader.exists(file)) or str(s.get("gen", "")) in SoundSynth.KINDS, "%s 파일이 있거나 만들 수 있다" % id)
+		if s.has("files"):
+			for f: String in s.files:
+				assert_true(ResourceLoader.exists(f), "%s 파일 %s" % [id, f])
+		else:
+			assert_true((file != "" and ResourceLoader.exists(file)) or str(s.get("gen", "")) in SoundSynth.KINDS, "%s 파일이 있거나 만들 수 있다" % id)
 	for t: String in d.events:
 		if t != "note":
 			assert_true(d.sounds.has(str(d.events[t])), "사건 %s → 있는 소리 %s" % [t, d.events[t]])
@@ -215,3 +219,65 @@ func test_director_music_states() -> void:
 	assert_eq(sd.music_state, "knockdown", "지휘관이 놓친 보고로는 바뀌지 않는다")
 	sd.free()
 	dispatch.free()
+
+
+## 무전 목소리 (2026-12-07): 목소리 규칙의 소리가 있고, 무전 갈래에 무전기 효과
+func test_voice_data_and_radio_effects() -> void:
+	var d := AudioSettings.data()
+	var lines: Dictionary = d.voice_lines
+	var ids: Array = ["sachil"]
+	for k: String in lines.orders:
+		ids.append_array(lines.orders[k])
+	for k: String in lines.actions:
+		ids.append_array(lines.actions[k])
+	ids.append_array(lines.emergency_started)
+	for id: String in ids:
+		assert_true(d.sounds.has(id), "목소리 %s 있음" % id)
+		assert_eq(str(d.sounds[id].get("bus", "")), "Radio", "%s 는 무전 갈래" % id)
+	for a: String in lines.ack_orders:
+		assert_true(CommandOrder.make(a) != null, "지시 %s" % a)
+	AudioSettings.ensure_buses()
+	var i := AudioServer.get_bus_index("Radio")
+	assert_eq(AudioServer.get_bus_effect_count(i), (d.bus_effects.Radio as Array).size(), "무전기 효과 %d개" % AudioServer.get_bus_effect_count(i))
+	AudioSettings.ensure_buses()
+	assert_eq(AudioServer.get_bus_effect_count(i), (d.bus_effects.Radio as Array).size(), "다시 불러도 겹쳐 걸지 않는다")
+
+
+## 지휘관 지시 → "사칠", 철수 → "철수"+"사칠", 긴급탈출 → "긴급탈출"+"사륙"+"사칠", 복명복창 무전 → "사칠"
+func test_voice_lines_follow_orders() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var crew: int = sim.units.crews[0].id
+	assert_eq(sd.order_voice(TacticalCommand.make("attack", [crew] as Array[int])), ["sachil"], "밖의 조에 지시 → 사칠")
+	assert_eq(sd.order_voice(TacticalCommand.make("withdraw", [crew] as Array[int])), ["cheolsu", "sachil"], "철수 지시 → 철수! 사칠")
+	assert_eq(sd.order_voice(CommandOrder.make("evacuate")), ["emergency_exit", "saryuk", "sachil"], "긴급탈출 지시")
+	assert_eq(sd.order_voice(CommandOrder.make("par")), [], "인원점검은 목소리 없음")
+	assert_eq(sd.order_voice(CommandOrder.make("recall", [0] as Array[int])), ["sachil"], "복귀 지시 → 사칠")
+	# 지시를 내리면 차례에 넣고, 때가 되면 무전 시작음 → 목소리 → 끝음
+	sim.issue(TacticalCommand.make("withdraw", [crew] as Array[int]))
+	sd._step_voice(10.0)
+	sd._step_voice(20.0)
+	var i := sd.played.find("cheolsu")
+	assert_true(i > 0 and sd.played[i - 1] == "radio_start", "철수 앞에 무전 시작음 (%s)" % [sd.played])
+	assert_true(sd.played.find("sachil") > i, "철수 다음 사칠")
+	assert_true(sd.played.rfind("radio_end") > sd.played.find("sachil"), "끝에 무전 끝음")
+	# 바로 이어 지시해도 사칠을 겹쳐 내지 않는다 (쉬는 시간)
+	sd.played.clear()
+	sim.issue(TacticalCommand.make("attack", [crew] as Array[int]))
+	sim.issue(TacticalCommand.make("attack", [crew] as Array[int]))
+	sd._step_voice(30.0)
+	sd._step_voice(40.0)
+	assert_eq(sd.played.count("sachil"), 1, "한꺼번에 내린 지시는 사칠 한 번")
+	# 복명복창 무전 → 사칠 (놓친 무전은 빼고)
+	sd.played.clear()
+	var m := sim.command.radio.send_ack(Radio.Priority.TACTICS, "진압1", "현장지휘관", "내부 진입 명령 수신, 진입하겠음.", sim.clock.tick)
+	assert_true(m.ack, "send_ack 무전은 응답 표시")
+	for k in 400:
+		sim.step_ticks(1)
+		sd._step_voice(50.0 + k)
+		if m.end_tick >= 0:
+			break
+	sd._step_voice(500.0)
+	assert_eq(sd.played.count("sachil"), 1, "복명복창 무전에 사칠 한 번 (%s)" % [sd.played])
+	sd.free()

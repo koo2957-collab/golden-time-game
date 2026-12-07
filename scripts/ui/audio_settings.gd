@@ -61,12 +61,39 @@ static func save_settings(s: Dictionary) -> bool:
 ## 갈래가 없으면 만든다 (Master 아래에 붙인다)
 static func ensure_buses() -> void:
 	for k: String in bus_names():
-		if AudioServer.get_bus_index(k) >= 0:
-			continue
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, k)
-		AudioServer.set_bus_send(i, "Master")
+		var i := AudioServer.get_bus_index(k)
+		if i < 0:
+			AudioServer.add_bus()
+			i = AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, k)
+			AudioServer.set_bus_send(i, "Master")
+		_add_effects(i, k)
+
+
+## 갈래 효과 (sounds.json bus_effects — 무전 갈래는 좁은 음역 + 약한 찌그러짐으로 무전기 소리). 이미 있으면 그대로
+static func _add_effects(i: int, bus: String) -> void:
+	var list: Variant = data().get("bus_effects", {}).get(bus, [])
+	if not (list is Array) or AudioServer.get_bus_effect_count(i) > 0:
+		return
+	for e: Dictionary in list:
+		var fx: AudioEffect = null
+		match str(e.get("type", "")):
+			"highpass":
+				var h := AudioEffectHighPassFilter.new()
+				h.cutoff_hz = float(e.get("cutoff_hz", 300.0))
+				fx = h
+			"lowpass":
+				var l := AudioEffectLowPassFilter.new()
+				l.cutoff_hz = float(e.get("cutoff_hz", 3400.0))
+				fx = l
+			"distortion":
+				var d := AudioEffectDistortion.new()
+				d.mode = AudioEffectDistortion.MODE_OVERDRIVE
+				d.drive = float(e.get("drive", 0.2))
+				d.post_gain = float(e.get("post_gain_db", 0.0))
+				fx = d
+		if fx != null:
+			AudioServer.add_bus_effect(i, fx)
 
 
 ## 0~100(%) → dB. 0 이면 끈다

@@ -47,7 +47,11 @@
       "gen": "beeps", "bus": "SFX", "volume_db": -16.0, "cooldown_s": 1.0,
       "params": {"hz": 880, "on_s": 0.06, "off_s": 0.05, "count": 2},
       "source": "게임 설정값 — 임시 합성음(대원이 판단을 물어 옴)"
-    }
+    },
+    "sachil": {"files": ["res://assets/audio/voice/sachil_1.wav", "res://assets/audio/voice/sachil_2.wav", "res://assets/audio/voice/sachil_3.wav"], "bus": "Radio", "volume_db": -2.0, "cooldown_s": 0.8, "say": "사칠 (무전 약어: 알았다)", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 50c6bf21-e836-4e56-bb87-af9e12f7326c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '사칠' 확인"},
+    "saryuk": {"file": "res://assets/audio/voice/saryuk.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 2.0, "say": "사륙? (무전 약어: 알았나)", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '사륙' 확인"},
+    "cheolsu": {"file": "res://assets/audio/voice/cheolsu.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 2.0, "say": "철수!", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '철수' 확인"},
+    "emergency_exit": {"file": "res://assets/audio/voice/emergency_exit.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 20.0, "say": "긴급탈출! 긴급탈출! 긴급탈출!", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '긴급탈출' 확인"}
   },
   "events": {
     "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다",
@@ -55,6 +59,21 @@
     "mayday": "mayday",
     "ff_down": "mayday",
     "card_asked": "card_ping"
+  },
+  "bus_effects": {
+    "note": "갈래에 거는 효과 (AudioSettings). 무전 갈래: 낮은 음·높은 음을 깎고 살짝 찌그러뜨려 무전기 소리로 — 송신음·목소리 모두. 게임 설정값",
+    "source": "게임 설정값",
+    "Radio": [{"type": "highpass", "cutoff_hz": 350}, {"type": "lowpass", "cutoff_hz": 3200}, {"type": "distortion", "drive": 0.25, "post_gain_db": -2.0}]
+  },
+  "voice_lines": {
+    "note": "무전 목소리 (2026-12-07 사용자 결정 — 무전 내용은 자막, 짧은 무전 약어만 목소리). 지휘관 지시: CommandOrder action → orders(그 목소리들) 또는 ack_orders(\"사칠\"), 대원 지시(이동·임무·장비): actions[action] 뒤에 \"사칠\" (건물 안 조는 복명복창 무전이 나올 때 \"사칠\"). emergency_started: 긴급탈출 상황이 되면. SOP 500 3.1.2 (현장 도착 뒤 교신은 간단하게)",
+    "source": "게임 설정값",
+    "orders": {"evacuate": ["emergency_exit", "saryuk", "sachil"]},
+    "ack_orders": ["approach", "floor", "floor_mission", "solo", "recall", "role", "stair"],
+    "actions": {"withdraw": ["cheolsu"]},
+    "emergency_started": ["emergency_exit"],
+    "lead_s": 0.12,
+    "gap_s": 0.35
   },
   "music": {
     "note": "상황별 배경음악 (2026-12-07 소리 3단계 — MusicPlayer). 반복은 loop_at_s(끝 페이드 시작)에서 loop_from_s 로 겹쳐 다시 튼다. volume_db 는 곡마다 보정. file 이 비어 있으면 틀지 않는다",

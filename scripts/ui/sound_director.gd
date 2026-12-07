@@ -9,6 +9,10 @@ extends Node
 ##     위기 보고(music_triggers.crisis_reports)를 들었거나 긴급탈출 중이면 crisis(crisis_hold_s 동안), 끝나면 debrief.
 ##     보고는 지휘관이 들은 무전(송신이 끝나고 놓치지 않은 것)만 본다 — 지휘관이 모르는 위험을 음악이 먼저 알리지 않게.
 ##     무전이 나오는 동안 radio_duck_db 만큼 줄인다
+##   - 무전 목소리 (2026-12-07 사용자 결정 — 짧은 무전 약어만 목소리로, 나머지는 자막):
+##     지휘관이 분대에 지시하면 "사칠"(알았다) — 밖의 조는 지시하는 순간, 건물 안 조는 복명복창 무전(Radio.Message.ack)이 나올 때.
+##     철수 지시는 "철수!" → "사칠", 긴급탈출 지시는 "긴급탈출×3" → "사륙?"(알았나) → "사칠", 긴급탈출 상황이 되면 "긴급탈출×3".
+##     무엇을 낼지는 sounds.json voice_lines. 앞뒤로 무전 시작·끝 소리 (이미 무전 중이면 그 소리)
 ## 같은 소리는 한 번 만들어(또는 읽어) 둔다. 한꺼번에 내는 효과음은 max_voices 까지.
 
 var sim: SimWorld
@@ -37,6 +41,18 @@ var _knockdown := false
 var _crisis_until := -1.0
 ## 무전망(인스턴스 id) → 이미 읽은 송신 기록 수
 var _heard: Dictionary = {}
+## 무전 목소리 차례 [{id, at}] (실제 시각 초, 시간 순)
+var _say_queue: Array[Dictionary] = []
+## 목소리 id → 차례에 넣은 시각 (쉬는 시간 cooldown_s 확인)
+var _said_at: Dictionary = {}
+var _issued_seen := 0
+## 목소리를 낸 응답 무전 (Message → true)
+var _voiced: Dictionary = {}
+## 무전망(인스턴스 id) → 응답을 찾아 읽은 송신 기록 수
+var _ack_heard: Dictionary = {}
+var _was_emergency := false
+## 파일이 여러 개인 소리의 다음 순서
+var _rr: Dictionary = {}
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -44,6 +60,8 @@ func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
 	dispatch = p_dispatch
 	AudioSettings.apply(AudioSettings.load_settings())
 	_seen = sim.events.entries.size()
+	_issued_seen = sim.issued.size()
+	_was_emergency = sim.command.safety.emergency()
 	for i in int(_mix("max_voices", 16)):
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -61,20 +79,21 @@ func _process(delta: float) -> void:
 		return
 	_step_siren(delta)
 	_step_radio()
+	_step_voice(Time.get_ticks_msec() / 1000.0)
 	_step_events()
 	_step_music(Time.get_ticks_msec() / 1000.0)
 
 
 ## 소리 하나를 낸다. 없는 id 거나 아직 쉬는 중이면 false
-func play(id: String) -> bool:
+func play(id: String, ignore_cool := false) -> bool:
 	var spec := _sound(id)
 	if spec.is_empty():
 		return false
 	var now := Time.get_ticks_msec() / 1000.0
 	var cool := float(spec.get("cooldown_s", 0.0))
-	if cool > 0.0 and now < float(_cool.get(id, -1.0e9)) + cool:
+	if not ignore_cool and cool > 0.0 and now < float(_cool.get(id, -1.0e9)) + cool:
 		return false
-	var stream := stream_of(id)
+	var stream := _next_stream(id)
 	if stream == null:
 		return false
 	_cool[id] = now
@@ -89,19 +108,137 @@ func play(id: String) -> bool:
 	return true
 
 
-## 소리 id → 재생할 것 (file 이 있으면 읽고, 없으면 gen 으로 만든다). 한 번 만든 것은 둔다
+## 소리 id → 재생할 것 (file 이 있으면 읽고, 없으면 gen 으로 만든다). 한 번 만든 것은 둔다.
+## files(여러 개)면 첫 파일 — 낼 때는 _next_stream 이 차례로 돌린다
 func stream_of(id: String) -> AudioStream:
 	if _streams.has(id):
 		return _streams[id]
 	var spec := _sound(id)
 	var s: AudioStream = null
 	var file := str(spec.get("file", ""))
+	if spec.get("files", []) is Array and not (spec.get("files", []) as Array).is_empty():
+		file = str(spec.files[0])
 	if file != "" and ResourceLoader.exists(file):
 		s = load(file)
 	elif spec.has("gen"):
 		s = SoundSynth.make(str(spec.gen), spec.get("params", {}), int(_mix("sample_rate", 22050)))
 	_streams[id] = s
 	return s
+
+
+## 파일이 여러 개면 차례로 (같은 말을 매번 똑같이 하지 않게)
+func _next_stream(id: String) -> AudioStream:
+	var files: Variant = _sound(id).get("files", [])
+	if not (files is Array) or (files as Array).size() <= 1:
+		return stream_of(id)
+	var n := int(_rr.get(id, 0))
+	_rr[id] = n + 1
+	var f := str(files[n % files.size()])
+	var key := "%s#%s" % [id, f]
+	if not _streams.has(key):
+		_streams[key] = load(f) if ResourceLoader.exists(f) else null
+	return _streams[key]
+
+
+## 무전 목소리: 지휘관 지시·응답 무전·긴급탈출 상황을 듣고 차례에 넣고, 때가 된 것을 낸다 (now = 실제 시각 초)
+func _step_voice(now: float) -> void:
+	_listen_orders(now)
+	_listen_acks(now)
+	var em := sim.command.safety.emergency()
+	if em and not _was_emergency:
+		say(_lines().get("emergency_started", []), now)
+	_was_emergency = em
+	while not _say_queue.is_empty() and float(_say_queue[0].at) <= now:
+		var id := str(_say_queue.pop_front().id)
+		if id in ["radio_start", "radio_end"]:
+			if not _on_air:
+				play(id, true)
+		else:
+			play(id, true)
+
+
+## 목소리 여러 개를 이어서 낸다 (앞뒤로 무전 시작·끝 소리). 쉬는 중인 목소리는 뺀다. 넣었으면 true
+func say(ids: Array, now: float) -> bool:
+	var spec: Dictionary = _lines()
+	var gap := float(spec.get("gap_s", 0.35))
+	var lead := float(spec.get("lead_s", 0.12))
+	var t := now
+	if not _say_queue.is_empty():
+		t = maxf(t, float(_say_queue.back().at) + gap)
+	var picked: Array[String] = []
+	for id: String in ids:
+		var cool := float(_sound(id).get("cooldown_s", 0.0))
+		if cool > 0.0 and now < float(_said_at.get(id, -1.0e9)) + cool:
+			continue
+		if stream_of(id) == null:
+			continue
+		picked.append(id)
+	if picked.is_empty():
+		return false
+	_say_queue.append({"id": "radio_start", "at": t})
+	t += lead
+	for id in picked:
+		_said_at[id] = now
+		_say_queue.append({"id": id, "at": t})
+		t += stream_of(id).get_length() + gap
+	_say_queue.append({"id": "radio_end", "at": t - gap + 0.05})
+	return true
+
+
+## 지휘관 지시 → 낼 목소리 (빈 배열 = 없음)
+func order_voice(cmd: RefCounted) -> Array:
+	var lines := _lines()
+	if cmd is CommandOrder:
+		var a: String = (cmd as CommandOrder).action
+		var by_order: Dictionary = lines.get("orders", {})
+		if by_order.has(a):
+			return by_order[a]
+		return ["sachil"] if a in lines.get("ack_orders", []) else []
+	var crews := InteriorOrders.crews_of(cmd)
+	if crews.is_empty():
+		return []
+	var out: Array = []
+	var action := str(cmd.get("action")) if cmd is TacticalCommand or cmd is EquipmentCommand else ""
+	out.append_array(lines.get("actions", {}).get(action, []))
+	# 건물 안 조는 무전으로 지시를 받고 복명복창할 때 "사칠" (_listen_acks)
+	if not sim.command.interior.needs_radio(cmd):
+		out.append("sachil")
+	return out
+
+
+func _listen_orders(now: float) -> void:
+	if _issued_seen > sim.issued.size():
+		_issued_seen = sim.issued.size()
+	while _issued_seen < sim.issued.size():
+		var cmd: RefCounted = sim.issued[_issued_seen].command
+		_issued_seen += 1
+		var ids := order_voice(cmd)
+		if not ids.is_empty():
+			say(ids, now)
+
+
+## 응답 무전(복명복창): 송신이 시작될 때 "사칠" — 즉시 지시 방식이라 바로 기록된 것은 기록에서 찾는다. 놓친 무전은 빼고
+func _listen_acks(now: float) -> void:
+	var radios: Array[Radio] = [sim.command.radio]
+	radios.append_array(sim.command.org.radios())
+	for r in radios:
+		var cur: Radio.Message = r.current
+		if cur != null and cur.ack and not cur.missed and not _voiced.has(cur):
+			_voiced[cur] = true
+			_say_queue.append({"id": "sachil", "at": now + float(_lines().get("lead_s", 0.12))})
+			_say_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.at) < float(b.at))
+		var key := r.get_instance_id()
+		for i in range(int(_ack_heard.get(key, 0)), r.history.size()):
+			var m: Radio.Message = r.history[i]
+			if m.ack and not m.missed and not _voiced.has(m):
+				_voiced[m] = true
+				say(["sachil"], now)
+		_ack_heard[key] = r.history.size()
+
+
+func _lines() -> Dictionary:
+	var d: Variant = AudioSettings.data().get("voice_lines", {})
+	return d if d is Dictionary else {}
 
 
 ## 사이렌: 출동 중 장면 또는 선착대 도착 연출 중이면 켠다

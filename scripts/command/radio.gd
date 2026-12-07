@@ -27,6 +27,8 @@ class Message:
 	var mine := false
 	## 이동지휘 중이라 지휘관이 놓친 보고 (P4-4) — 상황판에 오르지 않는다
 	var missed := false
+	## 지시를 받은 쪽의 응답(복명복창·진입 허가 요청)인가 — send_ack 로 보낸 무전 (화면 쪽이 "사칠" 목소리를 낸다)
+	var ack := false
 
 	## 무전 문장: "받는 쪽, 보내는 쪽. 본문"
 	func text() -> String:
@@ -90,8 +92,11 @@ func send(priority: Priority, sender: String, receiver: String, body: String, ti
 ## 복명복창·진입 허가 요청처럼 지휘관의 결정을 기다리는 대원 무전. 즉시 지시면 바로 기록·전달, 아니면 일반 송신
 func send_ack(priority: Priority, sender: String, receiver: String, body: String, tick: int, on_sent := Callable()) -> Message:
 	if not instant_orders:
-		return send(priority, sender, receiver, body, tick, on_sent)
+		var q := send(priority, sender, receiver, body, tick, on_sent)
+		q.ack = true
+		return q
 	var m := Message.new()
+	m.ack = true
 	m.on_sent = on_sent
 	_seq += 1
 	m.seq = _seq

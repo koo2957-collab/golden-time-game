@@ -1688,11 +1688,17 @@ func _refresh_team_cards() -> void:
 			_team_buttons[c.id] = b
 		if _team_buttons.has(c.id):
 			var b: Button = _team_buttons[c.id]
-			b.text = team_text(c.id)
+			# 글·색이 바뀔 때만 넣는다 — 0.2초마다 색 덮어쓰기 5개를 다시 넣으면 테마가 바뀐 것으로 보고 버튼마다
+			# 다시 배치해 외부 화면에서 새로 고침 한 번에 18ms를 썼다 (2026-12-08 성능)
+			var text := team_text(c.id)
+			if b.text != text:
+				b.text = text
 			# 마우스를 올려도 글자색이 바뀌지 않게 (흰 판 위에서 흰 글씨가 되지 않도록)
 			var col := _team_color(c.id)
-			for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-				b.add_theme_color_override(key, col)
+			if b.get_meta("team_color", Color.TRANSPARENT) != col:
+				b.set_meta("team_color", col)
+				for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+					b.add_theme_color_override(key, col)
 
 
 ## "진압1 1조 · 1층 거실 · 층 진압 (1층 거실) · 공기 72% · 보고 12초 전" (판단 요청 대기 중이면 앞에 ?)

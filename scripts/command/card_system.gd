@@ -349,6 +349,9 @@ func _trigger_of(e: Dictionary) -> String:
 			return ""
 		"staging_long":
 			return "staging_long"
+		"command_transferred":
+			# 지휘대장이 지휘권을 받은 뒤 언론이 브리핑을 청한다 (SOP 110 — 카드의 stages 로 큰 화재 스테이지만, 2026-12-08 B10)
+			return "media"
 		"heat_blocked", "heat_retreat":
 			# 지하층에서 열기에 막히면 끄는 방법을 묻는다 (SOP 217-2.6·2.7 — 카드의 stages 로 지하 스테이지만)
 			return "basement_hard" if sim and fire.building.basement_level() != -9999 else ""

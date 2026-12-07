@@ -396,7 +396,7 @@
     },
     {
      "path": "scripts/ui/command_ui.gd",
-     "lines": 1848,
+     "lines": 1854,
      "class": "CommandUi",
      "doc": "지휘 화면 요소: 출동 중 장면 (시작 시, DispatchUi), 지휘권 선언·최초 상황보고 양식 (SOP 101-2.1), 전략 변경 창 (106-2), 방어 전략 중 진입 명령 확인 창, 무전 기록 (107), 진입 현황 (201-3.7), 조직·지원 창: 지원 요청 (103-1.2), 단위대 지정·해제 (105-3.1), 통솔범위 표시 (105) 진"
     },
@@ -533,7 +533,7 @@
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 12725,
+   "lines": 12731,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
@@ -1000,12 +1000,12 @@
    "files": [
     {
      "path": "scripts/command/card_system.gd",
-     "lines": 986,
+     "lines": 989,
      "class": "CardSystem",
      "doc": "질문 카드 (기획안 3-3, 7장, P7). 대원이 판단을 묻고 지휘관이 고르며, 결과는 시뮬레이션이 만든다. 트리거: 사건(tactical_halt 종류·air_alarm·knockdown_reported)이 생기면 data/cards/cards.json에서 맞는 카드를 만든다 대기열: 최대 queue_max장, 긴급도(긴급·중요·일반) 순, 긴급은 맨 "
     }
    ],
-   "lines": 986,
+   "lines": 989,
    "data": [],
    "tests": [
     "test_apt_cards.gd",
@@ -1013,6 +1013,7 @@
     "test_card_balance.gd",
     "test_cards.gd",
     "test_cards_r4.gd",
+    "test_media.gd",
     "test_staging2.gd"
    ],
    "screen_checks": [],

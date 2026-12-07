@@ -30,7 +30,7 @@
 
     {"id": "S4", "layer": "screen", "name": "소리",
      "does": "사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json)",
-     "files": ["ui/sound_director.gd", "ui/sound_synth.gd", "ui/audio_settings.gd"],
+     "files": ["ui/sound_director.gd", "ui/music_player.gd", "ui/sound_synth.gd", "ui/audio_settings.gd"],
      "keywords": ["sound", "audio"]},
 
     {"id": "M7", "layer": "command", "name": "지휘 명령·임무",

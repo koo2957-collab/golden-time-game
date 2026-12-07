@@ -12,6 +12,9 @@
     "radio_duck_db": {"value": -9.0, "source": "게임 설정값", "note": "무전이 나오는 동안 배경음악을 줄이는 양 (컴퍼니 오브 히어로즈처럼 말이 잘 들리게)"},
     "duck_fade_s": {"value": 0.35, "source": "게임 설정값", "note": "음악을 줄이고 되돌리는 시간"},
     "siren_fade_s": {"value": 1.5, "source": "게임 설정값", "note": "현장에 도착해 사이렌을 끌 때 줄어드는 시간"},
+    "music_xfade_s": {"value": 2.0, "source": "게임 설정값", "note": "상황이 바뀌어 곡을 넘길 때 겹치는 시간"},
+    "music_loop_xfade_s": {"value": 4.0, "source": "게임 설정값", "note": "곡 끝 페이드에서 처음으로 돌아갈 때 겹치는 시간"},
+    "crisis_hold_s": {"value": 45.0, "source": "게임 설정값", "note": "위기 보고를 들은 뒤 위기 곡을 유지하는 실제 시간(초)"},
     "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"}
   },
   "sounds": {
@@ -54,12 +57,18 @@
     "card_asked": "card_ping"
   },
   "music": {
-    "note": "상황별 배경음악 (3단계에서 연결 — Suno 연주곡, 반복 재생). file 이 비어 있으면 틀지 않는다",
-    "menu": {"file": "", "source": ""},
-    "dispatch": {"file": "", "source": ""},
-    "scene": {"file": "", "source": ""},
-    "crisis": {"file": "", "source": ""},
-    "knockdown": {"file": "", "source": ""},
-    "debrief": {"file": "", "source": ""}
+    "note": "상황별 배경음악 (2026-12-07 소리 3단계 — MusicPlayer). 반복은 loop_at_s(끝 페이드 시작)에서 loop_from_s 로 겹쳐 다시 튼다. volume_db 는 곡마다 보정. file 이 비어 있으면 틀지 않는다",
+    "menu": {"file": "res://assets/audio/music/menu.mp3", "use": "시작 화면·준비판 — 평온, 차분하고 희망적(피아노·현악·호른 72 BPM)", "loop_at_s": 139.0, "loop_from_s": 0.0, "volume_db": 0.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 867f1ff6-8bfa-4675-b767-fef81f9da382 'Golden Time - Station (Menu)'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"},
+    "dispatch": {"file": "res://assets/audio/music/dispatch.mp3", "use": "출동 중 — 급박, 몰아치는 현악·타악 135 BPM", "loop_at_s": 112.5, "loop_from_s": 0.0, "volume_db": -1.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id b5886deb-c728-42c7-87e3-04f885d2371e 'Golden Time - Dispatch'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"},
+    "scene": {"file": "res://assets/audio/music/scene.mp3", "use": "현장 — 긴장되지만 차분, 멜로디 거의 없음(무전 밑에 깔림)", "loop_at_s": 164.0, "loop_from_s": 0.6, "volume_db": -2.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 458e95bb-ce8c-4ea8-863e-5dbbd0b2cd5c 'Golden Time - On Scene'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"},
+    "crisis": {"file": "res://assets/audio/music/crisis.mp3", "use": "위기 — 위급·붕괴·백드래프트 보고, 긴급탈출 중 (140 BPM, 꽉 찬 소리라 조금 줄임)", "loop_at_s": 112.5, "loop_from_s": 0.0, "volume_db": -3.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id bb4ea2c9-2367-4c03-9dae-5018dbebd15b 'Golden Time - Crisis'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"},
+    "knockdown": {"file": "res://assets/audio/music/knockdown.mp3", "use": "초진 보고 뒤 — 안도, 따뜻함(어쿠스틱 기타·피아노)", "loop_at_s": 108.0, "loop_from_s": 0.0, "volume_db": 0.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 533d9c0c-b889-41fb-9af9-ea2583a8660a 'Golden Time - Fire Under Control'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"},
+    "debrief": {"file": "res://assets/audio/music/debrief.mp3", "use": "디브리핑 — 돌아봄, 차분함(피아노·첼로)", "loop_at_s": 142.0, "loop_from_s": 0.0, "volume_db": 0.0, "source": "Suno v6 연주곡 — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 24b37de5-384d-4ce8-8878-46991c625b2a 'Golden Time - Debrief'. loop_at_s 는 Suno 듣기 도구가 잰 끝 페이드 시작"}
+  },
+  "music_triggers": {
+    "note": "지휘관이 들은 무전 보고(송신이 끝나고 놓치지 않은 것)의 사건 종류 → 곡 바꿈. 긴급탈출(대원 위급) 중에도 crisis. 게임 설정값",
+    "crisis_reports": ["backdraft", "crew_trapped", "collapse", "gas_explosion", "victim_jumped"],
+    "knockdown_reports": ["knockdown_reported"],
+    "source": "게임 설정값"
   }
 }

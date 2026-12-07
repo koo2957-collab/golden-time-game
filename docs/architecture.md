@@ -48,6 +48,7 @@ flowchart TB
   S0 -->|3| S3
   S0 -->|3| M11
   S0 -->|2| M12
+  S0 -->|2| S4
   S0 -->|2| M10
   S1 -->|14| M0
   S1 -->|12| M1
@@ -76,7 +77,7 @@ flowchart TB
   S3 -->|11| M12
   S3 -->|4| M11
   S3 -->|4| M0
-  S4 -->|2| M0
+  S4 -->|3| M0
   M7 -->|14| M0
   M7 -->|12| M1
   M7 -->|9| M9
@@ -164,11 +165,11 @@ flowchart TB
 
 | 번호 | 모듈 | 하는 일 | 파일 | 줄 | 테스트 |
 | --- | --- | --- | --- | --- | --- |
-| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1457 | 0 |
+| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1458 | 0 |
 | S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 23 | 11943 | 14 |
 | S2 | 조작·HUD·창 | 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트 | 30 | 12397 | 9 |
 | S3 | 시작 화면·메뉴 | 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면 | 8 | 1553 | 1 |
-| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 3 | 372 | 1 |
+| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 596 | 1 |
 | M7 | 지휘 명령·임무 | 지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직 | 11 | 4296 | 15 |
 | M8 | 질문 카드 | 대원이 판단을 무전으로 묻고 지휘관이 고르는 카드 — 정답·피드백·SOP 근거 (틀린 답도 그대로 수행) | 1 | 932 | 3 |
 | M9 | 정보·무전·상황판 기록 | 대원 눈에 보이는 것(정보 안개), 무전 채널·우선순위, 보고된 정보만 쌓는 KnowledgeBoard, 도면 정보, 360° 둘러보기, 관계인 진술 | 7 | 1398 | 2 |
@@ -187,14 +188,14 @@ flowchart TB
 
 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결)
 
-- 쓰는 모듈: S1(10), S2(9), M0(7), M7(4), S3(3), M11(3), M12(2), M10(2), M8(1), M1(1), S4(1)
+- 쓰는 모듈: S1(10), S2(9), M0(7), M7(4), S3(3), M11(3), M12(2), S4(2), M10(2), M8(1), M1(1)
 - 쓰이는 곳: 없음
 - 데이터: `data/scenarios/dev_house_fire.json`
 - 테스트: 없음
 
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
-| [main.gd](../scripts/main.gd) | 67 | 진입점. 시작 화면(시나리오 선택)을 띄우고, 고른 시나리오로 게임 씬을 붙인다. 다시 시작·다시 하기는 GameManager에 값을 남기고 씬을 다시 불러와 시작 화면을 건너뛴다. F5: 같은 시나리오를 처음부터  |
+| [main.gd](../scripts/main.gd) | 68 | 진입점. 시작 화면(시나리오 선택)을 띄우고, 고른 시나리오로 게임 씬을 붙인다. 다시 시작·다시 하기는 GameManager에 값을 남기고 씬을 다시 불러와 시작 화면을 건너뛴다. F5: 같은 시나리오를 처음부터  |
 | [world.gd](../scripts/world.gd) | 1390 | 게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판:  |
 
 ## S1 건물·불·대원 그림
@@ -301,15 +302,16 @@ flowchart TB
 
 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json)
 
-- 쓰는 모듈: M0(2), M9(1), S2(1)
-- 쓰이는 곳: S0(1), S3(1)
+- 쓰는 모듈: M0(3), M9(1), S2(1)
+- 쓰이는 곳: S0(2), S3(1)
 - 데이터: `data/audio/sounds.json`
 - 테스트: `test_sound.gd`
 
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
 | [ui/audio_settings.gd](../scripts/ui/audio_settings.gd) | 85 | 소리 음량 (user://audio.json, 2026-12-07 소리 1단계). 시작 화면의 '화면·소리 설정'에서 바꾼다. 음량 갈래(버스)는 data/audio/sounds.json buses — 전체(Mast |
-| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 165 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
+| [ui/music_player.gd](../scripts/ui/music_player.gd) | 172 | 배경음악 (2026-12-07 사용자 결정 — 소리 3단계). 게임에 하나만 있고 GameManager 아래에 붙어 시작 화면 ↔ 게임 화면을 오가도(다시 하기 포함) 끊기지 않는다. 곡 목록·반복 지점·겹침 시간은 |
+| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 217 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
 | [ui/sound_synth.gd](../scripts/ui/sound_synth.gd) | 122 | 파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)· |
 
 ## M7 지휘 명령·임무
@@ -540,7 +542,7 @@ const DIRS := [`, `data/units/ems_params.json`
 EventBus·GameManager 오토로드, 고정 틱 시계, SimWorld(한 틱의 순서 — 모든 시뮬레이션 시스템을 묶는다), 다시 하기, JSON·수치 표 읽기
 
 - 쓰는 모듈: M4(9), M7(8), M9(6), M5(6), M1(6), M10(5), M3(5), M2(4), M11(3), M6(3), M12(2), M8(1)
-- 쓰이는 곳: S2(32), M7(14), M4(14), S1(14), M10(10), M11(8), S0(7), M9(7), M12(7), M1(5), M6(4), S3(4), M8(3), M5(3), M3(3), M2(2), S4(2)
+- 쓰이는 곳: S2(32), M7(14), M4(14), S1(14), M10(10), M11(8), S0(7), M9(7), M12(7), M1(5), M6(4), S3(4), M8(3), M5(3), M3(3), S4(3), M2(2)
 - 데이터: `data/cards/card_params.json`, `data/cards/cards.json`, `data/command/phase_params.json`, `data/command/radio_params.json`, `data/command/safety_params.json`, `data/command/survey_params.json`, `data/commands.json`, `data/fire/fire_params.json`, `data/fire/hazard_params.json`, `data/materials/materials.json`, `data/units/ems_params.json`, `data/units/equipment.json`, `data/units/firefighter.json`, `data/units/vehicles.json`
 - 테스트: `test_replay.gd`, `test_sim_clock.gd`, `test_time_axis.gd`
 

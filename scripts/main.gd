@@ -27,6 +27,7 @@ func _ready() -> void:
 	menu.start_requested.connect(_on_start_requested)
 	menu.quit_requested.connect(request_quit)
 	add_child(menu)
+	MusicPlayer.instance().request("menu")
 	if get_tree().current_scene == self and not Profile.has_profile():
 		menu.open_profile()
 	GameManager.change_state(GameManager.GameState.MENU)

@@ -107,3 +107,111 @@ func test_settings_screen_has_volume() -> void:
 	ui._reset()
 	assert_eq(int(ui.collect_audio().Music), int(AudioSettings.defaults().Music), "기본값으로")
 	ui.free()
+
+
+## 배경음악 (소리 3단계): 곡 파일이 있고 반복 지점이 곡 안에 있으며 출처를 적었다
+func test_music_tracks_valid() -> void:
+	var d := AudioSettings.data()
+	for k in ["menu", "dispatch", "scene", "crisis", "knockdown", "debrief"]:
+		var m: Dictionary = d.music.get(k, {})
+		var f := str(m.get("file", ""))
+		assert_true(f != "" and ResourceLoader.exists(f), "%s 곡 파일 %s" % [k, f])
+		assert_true(str(m.get("source", "")).contains("Suno"), "%s 출처(만든 곳·날짜·요금제)" % k)
+		var s: AudioStream = load(f)
+		var at := float(m.get("loop_at_s", 0.0))
+		assert_true(at > 30.0 and at < s.get_length(), "%s 반복 지점 %.1f초 < 곡 길이 %.1f초" % [k, at, s.get_length()])
+	for t: String in d.music_triggers.crisis_reports:
+		assert_true(CommandSystem.REPORT_PRIORITY.has(t), "위기 곡 사건 %s 은 무전으로 보고되는 사건" % t)
+
+
+## MusicPlayer: 곡을 겹쳐 넘기고, 반복 지점에서 다른 재생기로 다시 틀고, 무전 때 줄인다
+func test_music_player_crossfade_loop_duck() -> void:
+	var mp := MusicPlayer.instance()
+	mp.request("scene")
+	var a := mp.active_index()
+	assert_eq(str(mp.voice(a).track), "scene", "현장 곡 시작")
+	mp.step(5.0)
+	assert_eq(float(mp.voice(a).gain), 1.0, "겹침 시간이 지나면 다 켜짐")
+	mp.request("crisis")
+	var b := mp.active_index()
+	assert_true(b != a, "새 곡은 다른 재생기")
+	assert_eq(str(mp.voice(b).track), "crisis", "위기 곡")
+	assert_eq(float(mp.voice(a).target), 0.0, "앞 곡은 줄인다")
+	mp.step(1.0)
+	assert_true(float(mp.voice(a).gain) > 0.0 and float(mp.voice(b).gain) > 0.0, "넘기는 동안 두 곡이 겹친다")
+	mp.step(5.0)
+	assert_eq(float(mp.voice(a).gain), 0.0, "앞 곡은 꺼짐")
+	# 같은 곡을 다시 요청하면 그대로
+	mp.request("crisis")
+	assert_eq(mp.active_index(), b, "같은 곡은 다시 시작하지 않음")
+	# 반복 지점 전에는 그대로, 닿으면 다른 재생기로 같은 곡을 다시
+	assert_true(not mp.check_loop(10.0), "반복 지점 전")
+	assert_true(mp.check_loop(1000.0), "반복 지점에 닿음")
+	assert_true(mp.active_index() != b, "다른 재생기로")
+	assert_eq(str(mp.voice(mp.active_index()).track), "crisis", "같은 곡을 처음부터")
+	# 무전 때 줄임
+	mp.step(5.0)
+	var p: AudioStreamPlayer = mp._players[mp.active_index()]
+	var loud := p.volume_db
+	mp.set_duck(true)
+	mp.step(2.0)
+	assert_true(p.volume_db < loud - 5.0, "무전 중 줄임 (%.1f → %.1f dB)" % [loud, p.volume_db])
+	mp.set_duck(false)
+	mp.step(2.0)
+	assert_true(absf(p.volume_db - loud) < 0.1, "무전 끝나면 되돌림")
+	mp.request("")
+	mp.step(5.0)
+	assert_eq(float(mp.voice(0).gain) + float(mp.voice(1).gain), 0.0, "빈 곡 = 끔")
+
+
+## SoundDirector: 준비판=시작 곡, 출동=출동 곡, 현장 시계가 돌면 현장 곡, 들은 초진 보고=초진 곡, 들은 위기 보고=위기 곡(유지 시간 뒤 돌아감)
+func test_director_music_states() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var dispatch := DispatchUi.new()
+	var sd := SoundDirector.new()
+	sd.setup(sim, dispatch)
+	assert_eq(sd.music_want(0.0), "menu", "준비판 동안은 시작 화면 곡")
+	dispatch.active = true
+	assert_eq(sd.music_want(0.0), "dispatch", "출동 중")
+	dispatch.active = false
+	for i in 400:
+		sim.step_ticks(1)
+		if not sim.command.resources.arriving_now():
+			break
+	assert_eq(sd.music_want(0.0), "scene", "현장 시계가 돌면 현장 곡")
+	dispatch.active = true
+	assert_eq(sd.music_want(0.0), "scene", "도착한 뒤에는 출동 곡으로 돌아가지 않는다")
+	dispatch.active = false
+	# 보고를 들어야(송신이 끝나야) 바뀐다
+	var m := sim.command.radio.send(Radio.Priority.KEY_FACTOR, "진압1", "현장지휘관", "초진.", sim.clock.tick)
+	m.data = {"type": "knockdown_reported"}
+	sd._step_music(0.0)
+	assert_eq(sd.music_state, "scene", "송신 중에는 아직 현장 곡")
+	for i in 400:
+		sim.step_ticks(1)
+		if m.end_tick >= 0:
+			break
+	sd._step_music(0.0)
+	assert_eq(sd.music_state, "knockdown", "초진 보고를 들으면 초진 곡")
+	var c := sim.command.radio.send(Radio.Priority.SAFETY, "진압1", "현장지휘관", "붕괴.", sim.clock.tick)
+	c.data = {"type": "collapse"}
+	for i in 400:
+		sim.step_ticks(1)
+		if c.end_tick >= 0:
+			break
+	sd._step_music(100.0)
+	assert_eq(sd.music_state, "crisis", "위기 보고를 들으면 위기 곡")
+	sd._step_music(100.0 + float(AudioSettings.data().mix.crisis_hold_s.value) + 1.0)
+	assert_eq(sd.music_state, "knockdown", "유지 시간이 지나면 앞 곡으로")
+	# 놓친 보고는 바꾸지 않는다
+	var x := sim.command.radio.send(Radio.Priority.SAFETY, "진압1", "현장지휘관", "붕괴.", sim.clock.tick)
+	x.data = {"type": "collapse"}
+	x.missed = true
+	for i in 400:
+		sim.step_ticks(1)
+		if x.end_tick >= 0:
+			break
+	sd._step_music(500.0)
+	assert_eq(sd.music_state, "knockdown", "지휘관이 놓친 보고로는 바뀌지 않는다")
+	sd.free()
+	dispatch.free()

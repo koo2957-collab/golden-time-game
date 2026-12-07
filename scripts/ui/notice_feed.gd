@@ -233,8 +233,13 @@ func _chip(text: String, cat: String, where: Dictionary, time_text: String) -> C
 	if time_text != "":
 		var tl := _label(time_text, TIME_PX, SidePanelStyle.DIM)
 		row.add_child(tl)
-	var l := _label(text, FONT_PX, SidePanelStyle.TEXT)
-	var w := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x
+	# 한 문장은 한 줄 (2026-12-08 — 알림도 TextLines 규칙). 너비는 가장 긴 줄로
+	var shown := TextLines.split(text)
+	var l := _label(shown, FONT_PX, SidePanelStyle.TEXT)
+	var w := 0.0
+	for line in shown.split("
+"):
+		w = maxf(w, get_theme_default_font().get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x)
 	if w > TEXT_MAX_W:
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.custom_minimum_size = Vector2(TEXT_MAX_W, 0)

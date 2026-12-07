@@ -71,7 +71,7 @@ func refresh() -> void:
 
 static func text_for(list: Array[Dictionary]) -> String:
 	if list.is_empty():
-		return "아직 끝낸 판이 없습니다. 활동을 종료하면 결과가 여기에 쌓입니다."
+		return "아직 끝낸 판이 없습니다.\n활동을 종료하면 결과가 여기에 쌓입니다."
 	var lines: PackedStringArray = []
 	var weekly := InstructorSettings.weekly()
 	if not weekly.is_empty():

@@ -82,7 +82,7 @@ func show_report(p_report: Dictionary, saved_path: String) -> void:
 		if _moments.selected >= 0:
 			view_requested.emit(int(_moments.get_item_metadata(_moments.selected))))
 	view.disabled = not can_replay
-	view.tooltip_text = "명령 없이 기록대로 다시 봅니다. T로 열화상(온도), 연기는 화면에 그대로 보입니다"
+	view.tooltip_text = "명령 없이 기록대로 다시 봅니다.\nT로 열화상(온도), 연기는 화면에 그대로 보입니다"
 	row.add_child(view)
 	row.add_child(_button("보고서 저장 (인쇄·CSV)", func() -> void: export_requested.emit()))
 	row.add_child(_button("다시 시작 (F5)", func() -> void: restart_requested.emit()))

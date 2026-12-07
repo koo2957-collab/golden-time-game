@@ -178,7 +178,7 @@ func _ready() -> void:
 	_v_evac.text = "자력 대피"
 	vrow2.add_child(_v_evac)
 	right.add_child(vrow2)
-	_status = _label("원본 시나리오를 고르고 '사본 만들기'를 누르세요. 저장 위치: %s" % ProjectSettings.globalize_path(ScenarioDraft.SAVE_DIR), 14, Color("94a3b8"))
+	_status = _label("원본 시나리오를 고르고 '사본 만들기'를 누르세요.\n저장 위치: %s" % ProjectSettings.globalize_path(ScenarioDraft.SAVE_DIR), 14, Color("94a3b8"))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size = Vector2(500, 0)
 	right.add_child(_status)

@@ -737,7 +737,7 @@ func _arrive() -> void:
 
 func _build_report() -> void:
 	# 옆 패널 (2026-11-27 사용자 결정: 가운데 창이 건물을 가려 바깥을 보며 체크할 수 없다 → 출동 지령 창과 같은 왼쪽 자리, 칩으로 한 번에 고르기)
-	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 지도를 움직이며 확인할 수 있습니다. 모르면 '확인 중'.")
+	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 지도를 움직이며 확인할 수 있습니다.\n모르면 '확인 중'.")
 	var head: VBoxContainer = _side_head(_report)
 	var prog := HBoxContainer.new()
 	prog.add_theme_constant_override("separation", 10)
@@ -816,7 +816,7 @@ func _build_confirm() -> void:
 
 
 func _build_org() -> void:
-	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장 한 명이 출동대를 묶어 지휘합니다. 단위대는 통솔범위에서 1로 셉니다.")
+	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장 한 명이 출동대를 묶어 지휘합니다.\n단위대는 통솔범위에서 1로 셉니다.")
 	var body := _side_body(_org)
 	body.add_child(_row_title("단위대"))
 	_org_name = ChipGroup.new().setup(Organization.division_names(sim.building))
@@ -1200,7 +1200,7 @@ func _build_info() -> void:
 
 
 func _build_update() -> void:
-	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 확인한 사실로 다시 보고합니다. 전략은 그대로입니다.")
+	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 확인한 사실로 다시 보고합니다.\n전략은 그대로입니다.")
 	var body := _side_body(_update)
 	body.add_child(_row_title("② 구조대상자"))
 	_update_victims = ChipGroup.new().setup(CommandSystem.REPORT_OPTIONS.victims)
@@ -1221,7 +1221,7 @@ func _build_update() -> void:
 
 
 func _build_end() -> void:
-	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동을 끝내고 디브리핑으로 갑니다. 남은 불·구조대상자는 그대로 평가됩니다.")
+	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동을 끝내고 디브리핑으로 갑니다.\n남은 불·구조대상자는 그대로 평가됩니다.")
 	var body := _side_body(_end)
 	_end_warning = _label("", 15, WARN_COLOR)
 	_end_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1243,7 +1243,7 @@ func _build_end() -> void:
 func end_warnings() -> PackedStringArray:
 	var out: PackedStringArray = []
 	if sim.phases.all_clear.is_empty():
-		out.append("⚠ 아직 완진 선언 전입니다. 그대로 종료하면 지금 상태로 평가합니다 (완진 선언 → 인원점검 → 감시 지정 → 종료가 원칙).")
+		out.append("⚠ 아직 완진 선언 전입니다.\n그대로 종료하면 지금 상태로 평가합니다 (완진 선언 → 인원점검 → 감시 지정 → 종료가 원칙).")
 	var burning: Array[Compartment] = sim.seen_burning_rooms()
 	if not burning.is_empty():
 		out.append("⚠ 연소 중으로 본 곳 %d곳: %s" % [burning.size(), _room_list(burning)])
@@ -1255,7 +1255,7 @@ func end_warnings() -> PackedStringArray:
 		if gap.contains("구조") or gap.contains("인원점검"):
 			out.append("⚠ %s" % gap)
 	if not out.is_empty():
-		out.append("→ 지금 종료하면 '조기 종료'로 기록됩니다. 모두 마치면 '작전 완료'입니다.")
+		out.append("→ 지금 종료하면 '조기 종료'로 기록됩니다.\n모두 마치면 '작전 완료'입니다.")
 	return out
 
 
@@ -1345,7 +1345,7 @@ func all_clear_checklist() -> String:
 
 
 func _build_all_clear() -> void:
-	_all_clear = _side_dialog("완진 선언", "SOP 202-6, 소방전술 I 8단계 ⑥ · 발화층·직상층·진압 구역을 모두 확인했으면 선언합니다. 남은 불은 그대로 평가됩니다.")
+	_all_clear = _side_dialog("완진 선언", "SOP 202-6, 소방전술 I 8단계 ⑥ · 발화층·직상층·진압 구역을 모두 확인했으면 선언합니다.\n남은 불은 그대로 평가됩니다.")
 	var body := _side_body(_all_clear)
 	body.add_child(_row_title("확인 목록 (지휘관이 아는 것만)"))
 	_all_clear_status = _label("", 17, SidePanelStyle.TEXT)
@@ -1362,7 +1362,7 @@ func _build_all_clear() -> void:
 
 ## 안전 임무 창: 조 단추만 있다. 누르면 무전으로 지정하고 닫는다
 func _build_role() -> void:
-	_role = _card_dialog("", "맡길 조를 누르세요. 맡은 조는 다른 임무를 받지 않고 밖에서 대기합니다. 이미 맡은 조를 누르면 해제합니다")
+	_role = _card_dialog("", "맡길 조를 누르세요.\n맡은 조는 다른 임무를 받지 않고 밖에서 대기합니다.\n이미 맡은 조를 누르면 해제합니다")
 	_role_title = _card_title(_role)
 	_role_box = HFlowContainer.new()
 	_role_box.add_theme_constant_override("h_separation", 6)
@@ -1781,7 +1781,7 @@ func open_transfer_dialog() -> void:
 		_side_panels.erase(_transfer)
 		_transfer.queue_free()
 	_transfer = _side_dialog("지휘권 이양 브리핑 — %s 도착" % str(t.unit.get("name", "지휘대")),
-		"SOP 112 · 항목마다 확인한 사실을 고르세요. 모르면 '확인 중'.")
+		"SOP 112 · 항목마다 확인한 사실을 고르세요.\n모르면 '확인 중'.")
 	var body := _side_body(_transfer)
 	var opts := t.options()
 	var rng := RandomNumberGenerator.new()

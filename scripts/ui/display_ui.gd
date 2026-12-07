@@ -59,7 +59,7 @@ func _ready() -> void:
 	_shake = CheckBox.new()
 	_shake.text = "켜기"
 	_shake.button_pressed = bool(s.get("screen_shake", true))
-	_row(grid, "화면 흔들림", _shake, "긴급탈출 같은 위급한 순간에 화면을 짧게 흔듭니다. 어지러우면 끄세요")
+	_row(grid, "화면 흔들림", _shake, "긴급탈출 같은 위급한 순간에 화면을 짧게 흔듭니다.\n어지러우면 끄세요")
 
 	# 소리 음량 (2026-12-07)
 	var vol := AudioSettings.load_settings()
@@ -131,7 +131,7 @@ func _save() -> void:
 	var ok := DisplaySettings.save_settings(data)
 	AudioSettings.apply(collect_audio())
 	ok = AudioSettings.save_settings(collect_audio()) and ok
-	_status.text = "적용하고 저장했습니다. 다음 실행 때도 이 설정으로 시작합니다." if ok else "적용했지만 저장하지 못했습니다."
+	_status.text = "적용하고 저장했습니다.\n다음 실행 때도 이 설정으로 시작합니다." if ok else "적용했지만 저장하지 못했습니다."
 
 
 func _reset() -> void:

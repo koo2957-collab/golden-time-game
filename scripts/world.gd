@@ -238,7 +238,7 @@ func _ready() -> void:
 			_build_view_banner()
 			hud.show_notice("리플레이 보기: %02d:%02d부터 — Space 재생/정지 · F2·F3 배속 · T 열화상(온도) · M 입체/평면 · Esc 끝내기" % [t / 60, t % 60])
 		else:
-			hud.show_notice("다시 하기: %02d:%02d 시점입니다. Space로 다시 진행하세요." % [t / 60, t % 60])
+			hud.show_notice("다시 하기: %02d:%02d 시점입니다.\nSpace로 다시 진행하세요." % [t / 60, t % 60])
 	else:
 		hud.command_ui.show_dispatch()
 		# 출동 단계: 도시를 멀리서 본다 → 도착하면 확대 (기획안 4-4).
@@ -1345,7 +1345,7 @@ func _build_game_menu() -> void:
 		get_tree().quit())
 	result_button = Button.new()
 	result_button.text = "결과 보기 — 전소가 확실합니다"
-	result_button.tooltip_text = "불붙은 곳이 모두 최성기·쇠퇴기이고 한동안 방수가 없습니다. 지금 상태를 '전소'로 확정하고 디브리핑으로 갑니다 (기획안 8-3)"
+	result_button.tooltip_text = "불붙은 곳이 모두 최성기·쇠퇴기이고 한동안 방수가 없습니다.\n지금 상태를 '전소'로 확정하고 디브리핑으로 갑니다 (기획안 8-3)"
 	result_button.focus_mode = Control.FOCUS_NONE
 	result_button.add_theme_font_size_override("font_size", 18)
 	result_button.custom_minimum_size = Vector2(360, 44)

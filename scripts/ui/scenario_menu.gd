@@ -67,7 +67,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color("fde68a"))
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "시나리오를 고르세요. 추가 시나리오 폴더: %s" % ProjectSettings.globalize_path("user://scenarios")
+	sub.text = "시나리오를 고르세요.\n추가 시나리오 폴더: %s" % ProjectSettings.globalize_path("user://scenarios")
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color("94a3b8"))
 	box.add_child(sub)
@@ -127,7 +127,7 @@ func _ready() -> void:
 	for r in ["난이도: 훈련 (카드 시간 2배·일시정지)", "난이도: 실전 (1배속 고정)", "난이도: 악조건 (강풍·지연·소화전 고장)"]:
 		_realism.add_item(r)
 	_realism.select(maxi(0, ["훈련", "실전", "악조건"].find(GameManager.realism)))
-	_realism.tooltip_text = "훈련·실전: 무전에 답하거나 창을 연 동안 현장이 멈춥니다(판단은 지휘관의 시간). 훈련은 답의 등급을 그 자리에서 알려 줍니다. 악조건: 현장이 멈추지 않고 일시정지도 없습니다. 실전·악조건은 출동 중 정한 시간(약 90초)이 지나면 결정을 기다리지 않고 도착합니다 — 정하지 않은 것은 준비하지 않은 것으로 남습니다. 배속(1·2·4배)은 어느 난이도에서나 쓸 수 있습니다."
+	_realism.tooltip_text = "훈련·실전: 무전에 답하거나 창을 연 동안 현장이 멈춥니다(판단은 지휘관의 시간). 훈련은 답의 등급을 그 자리에서 알려 줍니다.\n악조건: 현장이 멈추지 않고 일시정지도 없습니다.\n실전·악조건은 출동 중 정한 시간(약 90초)이 지나면 결정을 기다리지 않고 도착합니다 — 정하지 않은 것은 준비하지 않은 것으로 남습니다.\n배속(1·2·4배)은 어느 난이도에서나 쓸 수 있습니다."
 	opts.add_child(_realism)
 	_judgment = OptionButton.new()
 	_judgment.focus_mode = Control.FOCUS_NONE
@@ -224,7 +224,7 @@ func open_profile() -> void:
 		t.add_theme_font_size_override("font_size", 24)
 		v.add_child(t)
 		var n := Label.new()
-		n.text = "이름과 소속은 결과 파일·결과 CSV(교관 제출용)에만 들어갑니다. 순위는 만들지 않습니다."
+		n.text = "이름과 소속은 결과 파일·결과 CSV(교관 제출용)에만 들어갑니다.\n순위는 만들지 않습니다."
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		n.custom_minimum_size = Vector2(420, 0)
 		v.add_child(n)

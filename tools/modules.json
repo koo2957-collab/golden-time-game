@@ -28,6 +28,11 @@
      "files": ["ui/scenario_menu.gd", "ui/campaign_ui.gd", "ui/editor_ui.gd", "ui/history_ui.gd", "ui/instructor_ui.gd", "ui/display_*.gd", "ui/debrief_ui.gd"],
      "keywords": ["menu", "editor", "display", "debrief_ui"]},
 
+    {"id": "S4", "layer": "screen", "name": "소리",
+     "does": "사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json)",
+     "files": ["ui/sound_director.gd", "ui/sound_synth.gd", "ui/audio_settings.gd"],
+     "keywords": ["sound", "audio"]},
+
     {"id": "M7", "layer": "command", "name": "지휘 명령·임무",
      "does": "지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직",
      "files": ["command/command_system.gd", "command/command_order.gd", "command/move_command.gd", "command/tactical_*.gd", "command/interior_orders.gd", "command/equipment_command.gd", "command/entry_points.gd", "command/organization.gd", "command/command_post.gd", "command/command_transfer.gd"],

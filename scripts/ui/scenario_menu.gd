@@ -166,7 +166,7 @@ func _ready() -> void:
 	# 아래 줄: 부가 메뉴
 	var buttons := HFlowContainer.new()
 	buttons.add_theme_constant_override("h_separation", 12)
-	for spec in [["캠페인", open_campaign], ["내 기록", open_history], ["교관 설정", open_instructor], ["시나리오 편집기", open_editor], ["화면 설정", open_display], ["자료 출처", open_credits], ["게임 종료", func() -> void: quit_requested.emit()]]:
+	for spec in [["캠페인", open_campaign], ["내 기록", open_history], ["교관 설정", open_instructor], ["시나리오 편집기", open_editor], ["화면·소리 설정", open_display], ["자료 출처", open_credits], ["게임 종료", func() -> void: quit_requested.emit()]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.focus_mode = Control.FOCUS_NONE

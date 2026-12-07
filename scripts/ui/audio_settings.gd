@@ -1,0 +1,84 @@
+class_name AudioSettings
+extends RefCounted
+## 소리 음량 (user://audio.json, 2026-12-07 소리 1단계). 시작 화면의 '화면·소리 설정'에서 바꾼다.
+## 음량 갈래(버스)는 data/audio/sounds.json buses — 전체(Master)·배경음악·효과음·무전·현장음. 값은 0~100(%), 0 이면 끔.
+## 갈래는 실행할 때 AudioServer 에 만든다 (default_bus_layout 파일 없이).
+
+const PATH := "user://audio.json"
+const DATA := "res://data/audio/sounds.json"
+
+static var _data: Dictionary = {}
+
+
+## sounds.json 전체 (한 번 읽어 둔다)
+static func data() -> Dictionary:
+	if _data.is_empty():
+		var d: Variant = JsonData.load_file(DATA)
+		_data = d if d is Dictionary else {}
+	return _data
+
+
+## 갈래 이름 목록 (Master 가 처음)
+static func bus_names() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in data().get("buses", {}):
+		out.append(k)
+	return out
+
+
+## 갈래의 화면 이름 (예: Music → 배경음악)
+static func bus_label(bus: String) -> String:
+	return str(data().get("buses", {}).get(bus, {}).get("name", bus))
+
+
+static func defaults() -> Dictionary:
+	var out := {}
+	for k: String in bus_names():
+		out[k] = int(data().buses[k].default.value)
+	return out
+
+
+## 저장된 음량 (없거나 잘못된 값은 기본값)
+static func load_settings() -> Dictionary:
+	var out := defaults()
+	if FileAccess.file_exists(PATH):
+		var d: Variant = JsonData.load_file(PATH)
+		if d is Dictionary:
+			for k: String in out:
+				if d.has(k):
+					out[k] = clampi(int(d[k]), 0, 100)
+	return out
+
+
+static func save_settings(s: Dictionary) -> bool:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(s, "  "))
+	return true
+
+
+## 갈래가 없으면 만든다 (Master 아래에 붙인다)
+static func ensure_buses() -> void:
+	for k: String in bus_names():
+		if AudioServer.get_bus_index(k) >= 0:
+			continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, k)
+		AudioServer.set_bus_send(i, "Master")
+
+
+## 0~100(%) → dB. 0 이면 끈다
+static func percent_db(p: float) -> float:
+	return linear_to_db(clampf(p, 0.0, 100.0) / 100.0) if p > 0.0 else -80.0
+
+
+static func apply(s: Dictionary) -> void:
+	ensure_buses()
+	for k: String in s:
+		var i := AudioServer.get_bus_index(k)
+		if i < 0:
+			continue
+		AudioServer.set_bus_volume_db(i, percent_db(float(s[k])))
+		AudioServer.set_bus_mute(i, float(s[k]) <= 0.0)

@@ -1,0 +1,65 @@
+{
+  "note": "소리 (2026-12-07 사용자 결정 — 1단계 뼈대). 화면 쪽 SoundDirector 가 시뮬레이션 사건(events)·무전 송신·출동 상태를 듣고 낸다. 시뮬레이션은 소리를 모른다. sounds 의 gen = 파일 없이 만드는 임시 소리(SoundSynth — 실제 녹음·공개 소리 파일이 생기면 file 로 바꾼다), file = res:// 경로(.ogg 권장, 효과음은 모노). 모든 소리에 source(출처·사용 허락)를 적는다 — Suno 곡은 만든 날짜와 요금제, 녹음은 녹음한 곳. 음량 단위: bus 기본값은 0~100(%), volume_db 는 그 소리만의 보정(dB).",
+  "buses": {
+    "Master": {"name": "전체", "default": {"value": 80, "source": "게임 설정값"}},
+    "Music": {"name": "배경음악", "default": {"value": 55, "source": "게임 설정값"}},
+    "SFX": {"name": "효과음", "default": {"value": 80, "source": "게임 설정값"}},
+    "Radio": {"name": "무전", "default": {"value": 85, "source": "게임 설정값"}},
+    "Ambience": {"name": "현장음 (사이렌·엔진)", "default": {"value": 70, "source": "게임 설정값"}}
+  },
+  "mix": {
+    "max_voices": {"value": 16, "source": "게임 설정값", "note": "한꺼번에 내는 효과음 수 (사무용 PC — 넘치면 가장 오래된 것을 끊는다)"},
+    "radio_duck_db": {"value": -9.0, "source": "게임 설정값", "note": "무전이 나오는 동안 배경음악을 줄이는 양 (컴퍼니 오브 히어로즈처럼 말이 잘 들리게)"},
+    "duck_fade_s": {"value": 0.35, "source": "게임 설정값", "note": "음악을 줄이고 되돌리는 시간"},
+    "siren_fade_s": {"value": 1.5, "source": "게임 설정값", "note": "현장에 도착해 사이렌을 끌 때 줄어드는 시간"},
+    "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"}
+  },
+  "sounds": {
+    "siren": {
+      "gen": "siren", "bus": "Ambience", "loop": true, "volume_db": -8.0,
+      "params": {"low_hz": 650, "high_hz": 1500, "period_s": 3.0, "cycles": 2},
+      "source": "게임 설정값 — 임시 합성음(웨일: 낮은 음 ↔ 높은 음 오르내림). 소방서 펌프차 사이렌 녹음으로 바꿀 것"
+    },
+    "radio_start": {
+      "gen": "radio_chirp", "bus": "Radio", "volume_db": -10.0,
+      "params": {"noise_s": 0.05, "beep_hz": 1250, "beep_s": 0.07},
+      "source": "게임 설정값 — 임시 합성음(송신 시작: 잡음 짧게 + 삑). 무전기 송신음 녹음으로 바꿀 것"
+    },
+    "radio_end": {
+      "gen": "radio_tail", "bus": "Radio", "volume_db": -12.0,
+      "params": {"noise_s": 0.16},
+      "source": "게임 설정값 — 임시 합성음(송신 끝: 스켈치 잡음 꼬리)"
+    },
+    "air_alarm": {
+      "gen": "beeps", "bus": "SFX", "volume_db": -12.0, "cooldown_s": 8.0,
+      "params": {"hz": 2900, "on_s": 0.14, "off_s": 0.09, "count": 6},
+      "source": "게임 설정값 — 임시 합성음(공기호흡기 잔압 경보 — 짧은 고음 반복)"
+    },
+    "mayday": {
+      "gen": "pass_alarm", "bus": "SFX", "volume_db": -9.0, "cooldown_s": 6.0,
+      "params": {"low_hz": 2100, "high_hz": 3300, "sweep_s": 0.35, "count": 4},
+      "source": "게임 설정값 — 임시 합성음(대원 위급 경보 — 오르는 고음 반복)"
+    },
+    "card_ping": {
+      "gen": "beeps", "bus": "SFX", "volume_db": -16.0, "cooldown_s": 1.0,
+      "params": {"hz": 880, "on_s": 0.06, "off_s": 0.05, "count": 2},
+      "source": "게임 설정값 — 임시 합성음(대원이 판단을 물어 옴)"
+    }
+  },
+  "events": {
+    "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다",
+    "air_alarm": "air_alarm",
+    "mayday": "mayday",
+    "ff_down": "mayday",
+    "card_asked": "card_ping"
+  },
+  "music": {
+    "note": "상황별 배경음악 (3단계에서 연결 — Suno 연주곡, 반복 재생). file 이 비어 있으면 틀지 않는다",
+    "menu": {"file": "", "source": ""},
+    "dispatch": {"file": "", "source": ""},
+    "scene": {"file": "", "source": ""},
+    "crisis": {"file": "", "source": ""},
+    "knockdown": {"file": "", "source": ""},
+    "debrief": {"file": "", "source": ""}
+  }
+}

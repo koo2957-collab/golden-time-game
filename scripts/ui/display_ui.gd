@@ -1,12 +1,15 @@
 class_name DisplayUi
 extends Control
-## 화면 설정 화면 (시작 화면에서 연다). 해상도·창/전체 화면·프레임 상한을 고르고 바로 적용해 user://display.json에 저장한다.
+## 화면·소리 설정 화면 (시작 화면에서 연다). 해상도·창/전체 화면·프레임 상한을 고르고 바로 적용해 user://display.json에 저장한다.
+## 소리 음량(2026-12-07)은 갈래마다 0~100 — 움직이면 바로 들리고, 적용·저장하면 user://audio.json 에 남는다 (AudioSettings).
 
 var _resolution: OptionButton
 var _screen_mode: OptionButton
 var _fps: OptionButton
 var _low_spec: CheckBox
 var _status: Label
+## 음량 갈래 이름 → 밀대
+var _volumes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -24,7 +27,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	margin.add_child(box)
 	var title := Label.new()
-	title.text = "화면 설정"
+	title.text = "화면·소리 설정"
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", Color("fde68a"))
 	box.add_child(title)
@@ -53,6 +56,26 @@ func _ready() -> void:
 	_low_spec.button_pressed = bool(s.get("low_spec", false))
 	_row(grid, "저사양 모드", _low_spec, "30프레임 고정 + 효과 축소(단면 보기에서 함께 쌓는 층 수를 줄임). 교육장 PC가 느릴 때 (기획안 9-5)")
 
+	# 소리 음량 (2026-12-07)
+	var vol := AudioSettings.load_settings()
+	for bus: String in AudioSettings.bus_names():
+		var slider := HSlider.new()
+		slider.min_value = 0
+		slider.max_value = 100
+		slider.step = 5
+		slider.value = float(vol.get(bus, 80))
+		slider.focus_mode = Control.FOCUS_NONE
+		slider.custom_minimum_size = Vector2(320, 44)
+		var note := _label("", Color("94a3b8"))
+		slider.value_changed.connect(func(v: float) -> void:
+			note.text = _volume_text(v)
+			AudioSettings.apply(collect_audio()))
+		note.text = _volume_text(slider.value)
+		_volumes[bus] = slider
+		grid.add_child(_label("소리 · " + AudioSettings.bus_label(bus)))
+		grid.add_child(slider)
+		grid.add_child(note)
+
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
@@ -74,6 +97,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		queue_free()
 
 
+## 음량 밀대 → {갈래: 0~100}
+func collect_audio() -> Dictionary:
+	var out := {}
+	for bus: String in _volumes:
+		out[bus] = int((_volumes[bus] as HSlider).value)
+	return out
+
+
+func _volume_text(v: float) -> String:
+	return "끔" if v <= 0.0 else "%d%%" % int(v)
+
+
 ## 화면 값 → 설정 사전
 func collect() -> Dictionary:
 	return {
@@ -88,6 +123,8 @@ func _save() -> void:
 	var data := collect()
 	DisplaySettings.apply(get_window(), data)
 	var ok := DisplaySettings.save_settings(data)
+	AudioSettings.apply(collect_audio())
+	ok = AudioSettings.save_settings(collect_audio()) and ok
 	_status.text = "적용하고 저장했습니다. 다음 실행 때도 이 설정으로 시작합니다." if ok else "적용했지만 저장하지 못했습니다."
 
 
@@ -98,6 +135,9 @@ func _reset() -> void:
 	_resolution.disabled = d.fullscreen
 	_fps.select(DisplaySettings.FPS_OPTIONS.find(int(d.fps)))
 	_low_spec.button_pressed = false
+	var dv := AudioSettings.defaults()
+	for bus: String in _volumes:
+		(_volumes[bus] as HSlider).value = float(dv.get(bus, 80))
 
 
 func _row(grid: GridContainer, name: String, control: Control, note: String) -> void:

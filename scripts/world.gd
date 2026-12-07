@@ -24,6 +24,8 @@ var ignite_mode := false
 var command_hint := ""
 ## 지시 창(층 우클릭)·팀장 둥근 버튼 (R7c, 2026-11-17)
 var mission_ui: MissionUi
+## 게임 소리 (2026-12-07 소리 1단계 — 사이렌·무전음·경보음, 음량은 user://audio.json)
+var sound: SoundDirector
 ## 리플레이 보기: 아직 넣지 않은 기록 (R12)
 var _view_entries: Array[Dictionary] = []
 var _view_next := 0
@@ -96,6 +98,10 @@ func _ready() -> void:
 	units_view.setup(sim, selection)
 	iso_view.setup(sim, selection, projections[ViewMode.ISO])
 	hud.setup(sim, set_view_level)
+	sound = SoundDirector.new()
+	sound.name = "Sound"
+	add_child(sound)
+	sound.setup(sim, hud.command_ui.dispatch)
 	# 상단 바의 바람 화살표: 지도 방향을 지금 화면(입체·평면)의 방향으로
 	hud.top_bar.map_dir_fn = func(d: Vector2) -> Vector2:
 		var p := projection()

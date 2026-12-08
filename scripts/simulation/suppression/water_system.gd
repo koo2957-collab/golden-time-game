@@ -84,6 +84,10 @@ var _recover_reach := 1.5
 var _recover_done := 2.0
 var _damage_temp: float
 var _range := {}  # Pattern -> 셀
+var _swing_straight := 0.26
+var _swing_fog := 0.0
+var _turn_trigger := 0.2
+var _turn_rate := 0.78
 ## 물줄기를 막는 가구 높이 {Vector3i(x, y, 층): m} · 관창 높이(선 자세·낮은 자세) · 차체가 막는가 (data/fire/fire_params.json)
 var _furn_h: Dictionary = {}
 var _nozzle_h := 1.0
@@ -199,6 +203,11 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_attack[HoseLine.Pattern.PENCIL] = opt.call("pencil_attack_m", 1000.0) / _cell_m
 	# 3D 주수 (2026-11-30)
 	_pulse_flow = [opt.call("pulse_short_flow", 0.2), opt.call("pulse_medium_flow", 0.4), opt.call("pulse_long_flow", 0.7)]
+	# 관창 방향 (2026-12-08): 직사 계열은 좁게 돌려 겨누고, 분무 계열은 앞으로만
+	_swing_straight = deg_to_rad(opt.call("straight_swing_deg", 15.0))
+	_swing_fog = deg_to_rad(opt.call("fog_swing_deg", 0.0))
+	_turn_trigger = deg_to_rad(opt.call("spray_turn_deg", 12.0))
+	_turn_rate = deg_to_rad(opt.call("spray_turn_dps", 45.0))
 	for k: String in ["pulse_short", "pulse_medium", "pulse_long", "pencil"]:
 		_burst[k] = [opt.call(k + "_on_s", 1.0), opt.call(k + "_off_s", 1.0)]
 	_3d_short_c = opt.call("three_d_short_c", 150.0)
@@ -1627,6 +1636,8 @@ func _spray_exterior(h: HoseLine, leader: Firefighter, dt: float, tick: int) -> 
 	var goal := Vector2(h.target.x + 0.5, h.target.y + 0.5)
 	h.aim = goal
 	h.impact = goal
+	if (goal - leader.pos).length_squared() > 0.0001:
+		h.facing = (goal - leader.pos).angle()
 	if not exterior_reach(leader.pos, leader.level, h.target):
 		h.blocked = true
 		return
@@ -1658,6 +1669,41 @@ func _spray_exterior(h: HoseLine, leader: Firefighter, dt: float, tick: int) -> 
 			h.flame_tick = tick
 
 
+## 관창 방향 (2026-12-08 사용자 결정): 분무·펄싱·엄호는 관창 앞으로만, 직사·펜슬링·페인팅은 ±straight_swing_deg 안에서만 겨눈다.
+## 겨눈 곳이 그보다(분무는 spray_turn_deg 보다) 더 벗어나면 조가 spray_turn_dps 빠르기로 몸을 돌린다 — 도는 동안 물은 돌고 있는 방향으로.
+## 처음 쏠 때는 겨눈 쪽을 보고 선다. → 실제로 물이 향하는 지점
+func _face(h: HoseLine, from: Vector2, shoot: Vector2, dt: float) -> Vector2:
+	var to := shoot - from
+	if to.length_squared() < 0.0001:
+		return shoot
+	var want := to.angle()
+	if is_nan(h.facing):
+		h.facing = want
+		h.turning = false
+		return shoot
+	var swing := spray_swing(h.pattern)
+	var dev := wrapf(want - h.facing, -PI, PI)
+	if absf(dev) > maxf(swing, _turn_trigger):
+		h.turning = true
+	if h.turning:
+		var step := _turn_rate * dt
+		if absf(dev) <= step:
+			h.facing = want
+			h.turning = false
+		else:
+			h.facing = wrapf(h.facing + signf(dev) * step, -PI, PI)
+		dev = wrapf(want - h.facing, -PI, PI)
+	return from + Vector2.from_angle(h.facing + clampf(dev, -swing, swing)) * to.length()
+
+
+## 몸을 돌리지 않고 관창만 돌려 겨눌 수 있는 각도 (라디안, 좌우 각각)
+func spray_swing(pattern: int) -> float:
+	match pattern:
+		HoseLine.Pattern.STRAIGHT, HoseLine.Pattern.PENCIL, HoseLine.Pattern.PAINT:
+			return _swing_straight
+	return _swing_fog
+
+
 func _apply_sprays(dt: float, tick: int) -> void:
 	var grid := fire.grid
 	grid.spray_push.clear()
@@ -1665,12 +1711,16 @@ func _apply_sprays(dt: float, tick: int) -> void:
 		# spraying = 이번 틱에 실제로 물이 나갔는가 — 아래 관문을 다 지나야 참 (그림·엄호·경계 판정이 본다)
 		h.spraying = false
 		if not h.flowing:
+			h.facing = NAN
+			h.turning = false
 			continue
 		var leader := units.get_crew(h.crew_id).leader
 		if leader.incapacitated:
 			continue
 		# 방수 위치로 가는 중에는 쏘지 않는다. 도착하면(또는 수관 길이에 걸려 멈추면) 다음 틱부터 물이 나온다
 		if h.approaching:
+			h.facing = NAN
+			h.turning = false
 			if not leader.is_moving():
 				h.approaching = false
 			continue
@@ -1698,6 +1748,7 @@ func _apply_sprays(dt: float, tick: int) -> void:
 			# 더 다가가려고 걷기 시작했으면 이번 틱에는 쏘지 않는다
 			if h.approaching:
 				continue
+		shoot = _face(h, leader.pos, shoot, dt)
 		var trace := _trace(leader.level, leader.pos, shoot, _range[h.pattern], nozzle_height(leader))
 		h.impact = trace.impact
 		h.blocked = trace.blocked

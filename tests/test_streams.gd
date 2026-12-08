@@ -256,3 +256,35 @@ func test_ppv_fan_count() -> void:
 	assert_true(not third.ok and str(third.reason).contains("남은 송풍기"), "세 번째는 남은 송풍기가 없다: %s" % third.get("reason", ""))
 	var inside := sim.vent.plan(0, Vector3i(24, 14, 1), sim.pathfinder)
 	assert_true(not inside.ok, "안쪽 문도 송풍기가 없다")
+
+
+## 관창 방향 (2026-12-08 사용자 결정): 분무는 앞으로만, 직사는 ±15° 안, 넘으면 조가 몸을 돌린다 (45°/초)
+func test_nozzle_facing_limits() -> void:
+	var sim := _sim()
+	var w := sim.water
+	var h := HoseLine.new()
+	var from := Vector2(10, 10)
+	var at := func(deg: float) -> Vector2: return from + Vector2.from_angle(deg_to_rad(deg)) * 8.0
+	var ang := func(p: Vector2) -> float: return rad_to_deg((p - from).angle())
+	h.pattern = HoseLine.Pattern.STRAIGHT
+	var first: Vector2 = w._face(h, from, at.call(30.0), 0.1)
+	assert_true(absf(rad_to_deg(h.facing) - 30.0) < 0.01 and first.distance_to(at.call(30.0)) < 0.01, "처음 쏠 때는 겨눈 쪽을 보고 선다")
+	h.facing = 0.0
+	var p: Vector2 = w._face(h, from, at.call(10.0), 0.1)
+	assert_true(absf(ang.call(p) - 10.0) < 0.01 and not h.turning, "직사 10° — 관창만 돌려 겨눈다")
+	p = w._face(h, from, at.call(40.0), 0.1)
+	assert_true(h.turning and ang.call(p) <= 15.0 + rad_to_deg(h.facing) + 0.01, "직사 40° — 몸을 돌리기 시작, 물은 허용각 안 (%.1f°)" % ang.call(p))
+	h.facing = 0.0
+	h.turning = false
+	h.pattern = HoseLine.Pattern.FOG
+	p = w._face(h, from, at.call(8.0), 0.1)
+	assert_true(absf(ang.call(p)) < 0.01 and not h.turning, "분무 8° — 돌지 않고 앞으로만")
+	var steps := 0
+	while steps < 100:
+		p = w._face(h, from, at.call(90.0), 0.1)
+		assert_true(absf(ang.call(p) - rad_to_deg(h.facing)) < 0.01, "분무는 도는 중에도 관창 앞으로만")
+		steps += 1
+		if not h.turning:
+			break
+	assert_true(steps >= 18 and steps <= 22, "90° 도는 데 약 2초 (%d틱)" % steps)
+	assert_true(absf(rad_to_deg(h.facing) - 90.0) < 0.01, "다 돌면 겨눈 쪽")

@@ -343,3 +343,19 @@ func test_radio_static_under_voice() -> void:
 	sd._step_voice(30.0)
 	assert_true(not sd.static_on, "송신 끝 → 잡음 끔")
 	sd.free()
+
+
+## 도착 무전 목소리 (2026-12-08 사용자 결정): 분류 이름 + 현장 도착, 출동대마다 한 번. 47(사칠)은 복명복창에만
+func test_arrival_voice_by_kind() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	assert_eq(sd.arrival_voice({"type": "squad_staged", "squad_type": "진압대", "vehicles": "펌프차·물탱크차"}), "arr_jinap", "진압대")
+	assert_eq(sd.arrival_voice({"type": "squad_staged", "squad_type": "구조대", "vehicles": "구조공작차"}), "arr_gujo", "구조대")
+	assert_eq(sd.arrival_voice({"type": "vehicle_arrived", "squad_type": "구급대", "vehicle_type": "구급차"}), "arr_gugeup", "구급대")
+	assert_eq(sd.arrival_voice({"type": "command_unit_arrived", "unit": "지휘대"}), "arr_jihwi", "지휘대")
+	assert_eq(sd.arrival_voice({"type": "squad_staged", "squad_type": "진압대", "vehicles": "굴절차"}), "arr_gulj", "굴절차는 소속과 상관없이 차 이름")
+	assert_eq(sd.arrival_voice({"type": "vehicle_arrived", "squad_type": "특수대", "vehicle_type": "물탱크차"}), "arr_tanker", "물탱크차만 오면 물탱크차")
+	assert_eq(sd.arrival_voice({"type": "vehicle_arrived", "squad_type": "특수대", "vehicle_type": "배연차"}), "", "모르는 종류는 목소리 없음")
+	assert_eq(sd.arrival_voice({"type": "hose_laid"}), "", "도착이 아니면 없음")
+	sd.free()

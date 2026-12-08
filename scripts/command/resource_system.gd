@@ -489,7 +489,7 @@ func _step_arrivals(tick: int) -> void:
 		if not v.moving:
 			a.arrived = true
 			events.add(tick, "vehicle_arrived", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label(),
-				"squad": units.squads[v.squad_id].name})
+				"squad": units.squads[v.squad_id].name, "squad_type": units.squads[v.squad_id].type, "vehicle_type": v.type})
 			# 늦게 온 선착대 (1착 구조대): 도착 시각을 적어 아래 팀 줄이 깜빡인다 (후착대와 같은 표시)
 			if bool(a.get("late", false)):
 				arrived_at[v.squad_id] = tick
@@ -952,6 +952,7 @@ func _dismount(squad: Squad, tick: int) -> void:
 		kinds.append(v.type)
 	events.add(tick, "squad_staged", {
 		"squad": squad.name,
+		"squad_type": squad.type,
 		"people": people,
 		"vehicles": "·".join(kinds) if not kinds.is_empty() else "차량 없음",
 		"place": staging_name,

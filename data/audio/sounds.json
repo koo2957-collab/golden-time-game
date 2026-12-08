@@ -87,7 +87,7 @@
     "orders": {"evacuate": ["emergency_exit", "saryuk", "sachil"]},
     "ack_orders": ["approach", "floor", "floor_mission", "solo", "recall", "role", "stair"],
     "actions": {"withdraw": ["cheolsu"]},
-    "emergency_started": ["emergency_exit"],
+    "emergency_started": ["emergency_exit"], "arrival": {"_note": "도착 무전 목소리 (2026-12-08 사용자 결정): 분류 이름 + 현장 도착. 대마다 다른 사람 목소리(구급대는 여자 목소리), 정확한 대 이름은 자막. vehicle_first = 소속과 상관없이 차 이름으로 부르는 차", "squads": {"진압대": "arr_jinap", "구조대": "arr_gujo", "구급대": "arr_gugeup"}, "vehicles": {"굴절차": "arr_gulj", "고가사다리차": "arr_ladder", "물탱크차": "arr_tanker", "구조공작차": "arr_gujo"}, "vehicle_first": ["굴절차", "고가사다리차"], "command": "arr_jihwi"},
     "lead_s": 0.12,
     "gap_s": 0.35
   },

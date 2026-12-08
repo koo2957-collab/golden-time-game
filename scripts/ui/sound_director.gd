@@ -48,6 +48,9 @@ var _said_at: Dictionary = {}
 var _issued_seen := 0
 ## 목소리를 낸 응답 무전 (Message → true)
 var _voiced: Dictionary = {}
+## 도착 무전: 무전기마다 들은 기록 수, 목소리를 낸 출동대
+var _arrival_heard := {}
+var _arrival_said := {}
 ## 무전망(인스턴스 id) → 응답을 찾아 읽은 송신 기록 수
 var _ack_heard: Dictionary = {}
 var _was_emergency := false
@@ -161,6 +164,7 @@ func _next_stream(id: String) -> AudioStream:
 func _step_voice(now: float) -> void:
 	_listen_orders(now)
 	_listen_acks(now)
+	_listen_arrivals(now)
 	var em := sim.command.safety.emergency()
 	if em and not _was_emergency:
 		say(_lines().get("emergency_started", []), now)
@@ -266,6 +270,54 @@ func _listen_acks(now: float) -> void:
 				_voiced[m] = true
 				say(["sachil"], now)
 		_ack_heard[key] = r.history.size()
+
+
+## 도착 무전 (2026-12-08 사용자 결정): 송신될 때 분류 목소리 "○○ 현장 도착" (진압대·구조대·구급대·지휘대, 차만 오는 굴절차·고가사다리차·물탱크차).
+## 정확한 대 이름은 자막. 출동대마다 한 번 (펌프차·물탱크차가 같이 오면 한 번만). 모르는 종류는 목소리 없음. "사칠"은 복명복창에만
+func _listen_arrivals(now: float) -> void:
+	var radios: Array[Radio] = [sim.command.radio]
+	radios.append_array(sim.command.org.radios())
+	for r in radios:
+		var msgs: Array = r.history.slice(int(_arrival_heard.get(r.get_instance_id(), 0)))
+		_arrival_heard[r.get_instance_id()] = r.history.size()
+		if r.current != null:
+			msgs.append(r.current)
+		for m: Radio.Message in msgs:
+			if m.missed or m.data.is_empty() or _voiced.has(m):
+				continue
+			var key := str(m.data.get("squad", m.data.get("unit", "")))
+			var id := arrival_voice(m.data)
+			if id == "":
+				continue
+			_voiced[m] = true
+			if _arrival_said.has(key):
+				continue
+			_arrival_said[key] = true
+			say([id], now)
+
+
+## 도착 사건(무전 data) → 목소리 id ("" = 없음). data/audio/sounds.json voice_lines.arrival
+func arrival_voice(d: Dictionary) -> String:
+	var arr: Dictionary = _lines().get("arrival", {})
+	var t := str(d.get("type", ""))
+	if t == "command_unit_arrived":
+		return str(arr.get("command", ""))
+	if not t in ["vehicle_arrived", "squad_staged"]:
+		return ""
+	var by_v: Dictionary = arr.get("vehicles", {})
+	var vt := str(d.get("vehicle_type", ""))
+	var kinds := str(d.get("vehicles", ""))
+	# 굴절차·고가사다리차는 어느 대 소속이든 차 이름으로
+	for k: String in arr.get("vehicle_first", []):
+		if vt == k or kinds.contains(k):
+			return str(by_v.get(k, ""))
+	var st := str(d.get("squad_type", ""))
+	var by_s: Dictionary = arr.get("squads", {})
+	if by_s.has(st):
+		return str(by_s[st])
+	if by_v.has(vt):
+		return str(by_v[vt])
+	return ""
 
 
 func _lines() -> Dictionary:

@@ -293,6 +293,10 @@ var smooth := DisplayServer.get_name() != "headless"
 
 ## 방수 방향 (8방향): 겨눈 곳이 지금 방향의 칸(±22.5°)을 spray_turn_hysteresis_deg 넘게 벗어나야 바꾼다 — 경계에서 깜빡이지 않게
 func _spray_k(crew_id: int, from: Vector2, aim: Vector2) -> int:
+	# 시뮬레이션이 정한 관창 방향이 있으면 그대로 (2026-12-08 — 물줄기와 그림이 같은 방향)
+	var hose := sim.water.held_hose(crew_id)
+	if hose != null and not is_nan(hose.facing):
+		return _hyst_k(SPRAY_K_KEY - crew_id, Vector2.from_angle(hose.facing), -1)
 	return _hyst_k(SPRAY_K_KEY - crew_id, aim - from, -1)
 
 
@@ -4740,8 +4744,9 @@ func _draw_sprays(alpha: float) -> void:
 		elif h.pattern == HoseLine.Pattern.PAINT:
 			hit_m = CEILING_M * 0.7
 		var to := proj.to_screen(_smooth_impact(h), hit_m)
-		# 관창이 향한 쪽 (화면): 물줄기가 이 방향으로 나가서 맞는 곳으로 휜다 — 그림은 8방향이라 겨눈 곳과 최대 30°쯤 어긋난다
-		var k_dir := Vector2.RIGHT.rotated(k_nozzle * PI / 4.0)
+		# 관창이 향한 쪽 (화면): 물줄기가 이 방향으로 나가서 맞는 곳으로 휜다
+		# 관창 방향은 시뮬레이션 값 그대로 (2026-12-08 — 분무는 이 방향으로 곧게, 직사는 ±15° 안에서만 휜다)
+		var k_dir := Vector2.from_angle(h.facing) if not is_nan(h.facing) else Vector2.RIGHT.rotated(k_nozzle * PI / 4.0)
 		var nozzle_dir := (proj.to_screen(lp + k_dir, 0.0) - proj.to_screen(lp, 0.0)).normalized()
 		# 경계 관창이 창·외벽으로 올려 쏜다 (2026-11-24): 끝은 그 층 창 높이의 벽면, 줄기는 위로 휘어 오른다
 		var arc_px := 0.0

@@ -12,7 +12,7 @@
       "squad_dispatched", "order_en_route", "division_set", "division_cleared", "squad_split", "squad_merged", "solo_sent", "solo_done", "solo_back", "work_helped",
       "role_assigned", "role_reserved", "rit_more_assigned", "zone_set", "zone_install_go", "triage_post_set", "command_post", "command_post_set", "forward_set", "command_mode",
       "report_updated", "overhaul_start", "par_done", "scba_swapped", "auto_slow", "crew_reoriented", "lifeline_laid",
-      "elevator_ride", "elevator_arrived", "nozzle_3d", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_rescue_start", "monitor_start", "ppv_start", "ppv_exhaust_order"]
+      "elevator_ride", "elevator_arrived", "nozzle_3d", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_rescue_start", "monitor_start", "ppv_start", "ppv_exhaust_order", "ppv_fetch"]
   },
   "look": {
     "_source": "게임 설정값 — 2026-11-30 사용자 결정: 칩마다 가운데 정렬·상자 테두리라 들쭉날쭉하고 지저분했다. 스타크래프트 2 메시지·레인보우 식스 자막처럼 왼쪽 맞춤, 상자·띠 없이 외곽선·그림자 글자만 (사용자: 글자 띠도 없애 달라). 왼쪽 끝은 화면 가운데 상단 바의 왼쪽 끝 (scripts/ui/hud.gd _notice_left)",

@@ -38,6 +38,9 @@ var transfer_lpm := 0.0
 ## 중계 송수량 (펌프차 → 펌프차, L/분). 0 이면 중계하지 않는다 (2026-11-30)
 var relay_lpm := 0.0
 var hose_max_cells := 0.0
+## 실린 송풍기 수 (data ppv_fans) / 지금 남은 수 (2026-12-08)
+var fans_max := 0
+var fans := 0
 
 ## 연결된 소화전 / 급수 중인 펌프차 (-1: 없음)
 var hydrant := -1

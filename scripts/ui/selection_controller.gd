@@ -19,6 +19,10 @@ extends Node2D
 
 ## 대상 지정 명령 (명령 카드를 누른 뒤 목표를 좌클릭). 인명검색·화재진압은 여기 없다 — 층 우클릭 지시 창 (2026-11-17)
 enum Mode { NONE, EXTERIOR, TREAT, TRANSPORT, WAYPOINT, MONITOR, PPV, VEHICLE_CONNECT, VEHICLE_MOVE, ZONE_SAFE, ZONE_CASUALTY, ZONE_LINE, TRIAGE_POST, OBSERVE, BASKET, POST, FORWARD, FLOOR_MISSION, TARGET, PUT_DOWN }
+## 송풍기 미리보기 계산 (문·조가 같으면 1초에 한 번만 — 길찾기가 들어 있다)
+var _ppv_key := ""
+var _ppv_key_ms := 0
+var _ppv_plan: Dictionary = {}
 
 ## 관계인을 클릭했을 때 (world가 진술 창을 연다)
 signal witness_clicked(index: int)
@@ -71,7 +75,7 @@ const MODE_HINTS := {
 	Mode.POST: "현장지휘소: 건물 밖을 클릭 — 현장이 보이고, 낙하물 위험반경(발화층 높이 1/2) 밖이며, 차량 동선을 막지 않는 곳 (SOP 104-1.3)",
 	Mode.FORWARD: "직전대기 장소: 진입구 가까운 건물 밖을 클릭 — 후착대가 여기 모인다 (SOP 103-2.1.3)",
 	Mode.BASKET: "바스켓 구조: 그 층 단면에서 창가의 요구조자를 클릭 (작업 높이·수평 거리 안, 첫 사용은 전개 시간)",
-	Mode.PPV: "송풍기 양압배연: 바깥 출입문을 클릭 — 먼저 반대편 창(배출구)을 확보한다",
+	Mode.PPV: "송풍기 양압배연: 놓을 문을 클릭 — 바깥 출입문은 운전원이, 안쪽 문은 고른 조가 차에서 가져온다. 반대편 창(배출구)을 먼저 확보",
 	Mode.ZONE_SAFE: "안전구역: 건물 밖을 끌어서 사각형 (한 번 클릭하면 그 자리에 기본 크기) — 낙하물 위험구역은 피한다",
 	Mode.ZONE_CASUALTY: "환자 집결지: 안전구역 안을 클릭 (구조한 사람을 여기로 옮긴다)",
 	Mode.ZONE_LINE: "진입통제선: 선의 두 끝을 차례로 클릭",
@@ -1299,9 +1303,21 @@ func _complete_mode(world_pos: Vector2) -> void:
 			if not _issue_target_click(world_pos):
 				notice.emit("누를 수 있는 대상이 아닙니다 — 노랗게 표시된 문·창·펌프차·요구조자·진입구를 누르세요")
 		Mode.PPV:
+			# 송풍기 (2026-12-08): 바깥 출입문은 운전원이, 안쪽 문은 고른 조가 나른다. 송풍기가 있는 문을 누르면 끈다
 			var door := _door_at(world_pos)
-			if door and not selected.is_empty():
-				sim.issue(EquipmentCommand.make("ppv", [selected[0]] as Array[int], -1, -1, Vector3i(door.cells[0].x, door.cells[0].y, door.level)))
+			if door == null:
+				notice.emit("송풍기는 문을 눌러 놓습니다")
+				return
+			var dc := Vector3i(door.cells[0].x, door.cells[0].y, door.level)
+			if sim.vent.fan_at_opening(door.index) != null:
+				sim.issue(EquipmentCommand.make("ppv_stop", [] as Array[int], -1, -1, dc))
+				return
+			var crew := selected[0] if not selected.is_empty() else -1
+			var pl := sim.vent.plan(crew, dc, sim.pathfinder)
+			if not pl.ok:
+				notice.emit(str(pl.reason))
+				return
+			sim.issue(EquipmentCommand.make("ppv", ([crew] as Array[int]) if crew >= 0 else ([] as Array[int]), -1, -1, dc))
 
 
 
@@ -1612,6 +1628,7 @@ func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commande
 func _draw() -> void:
 	_draw_hover()
 	_draw_guide()
+	_draw_ppv_ghost()
 	# 구역 지정 미리 보기: 안전구역 사각형·진입통제선
 	if _zone_from.x >= 0 and projection:
 		if mode == Mode.ZONE_SAFE:
@@ -1630,6 +1647,46 @@ func _draw() -> void:
 		draw_rect(_drag_rect, PlanStyle.SELECTION, false, 1.5)
 	_draw_pings()
 	_draw_radio_marker()
+
+
+## 송풍기 놓을 곳 미리보기 (2026-12-08 사용자 결정): 마우스 아래 문 앞에 반투명 송풍기와 바람 방향.
+## 놓을 수 있으면 노랑 + 누가 나르는지, 없으면 빨강 + 까닭, 이미 송풍기가 있는 문은 '눌러 끄기'
+func _draw_ppv_ghost() -> void:
+	if mode != Mode.PPV or sim == null or projection == null:
+		return
+	var mouse := _to_world(get_viewport().get_mouse_position())
+	var door := _door_at(mouse)
+	if door == null:
+		return
+	var z := get_canvas_transform().get_scale().x
+	var font := PlanStyle.font()
+	var crew := selected[0] if not selected.is_empty() else -1
+	var key := "%d:%d:%d" % [door.index, crew, sim.vent.fans.size()]
+	if key != _ppv_key or Time.get_ticks_msec() - _ppv_key_ms > 1000:
+		_ppv_key = key
+		_ppv_key_ms = Time.get_ticks_msec()
+		_ppv_plan = sim.vent.plan(crew, Vector3i(door.cells[0].x, door.cells[0].y, door.level), sim.pathfinder)
+	var pl := _ppv_plan
+	var ok := bool(pl.get("ok", false))
+	var col := PlanStyle.ENTRY_POINT if ok else SidePanelStyle.DANGER
+	if pl.get("stop", false):
+		col = Color("93c5fd")
+	_draw_opening_frame(door, Vector2.ZERO, col, 0.18, 0.9, 2.2 / z)
+	var cell_m := sim.building.cell_size_m
+	if pl.has("spot") and not pl.get("stop", false):
+		var at := Vector2(pl.spot as Vector2i) + Vector2(0.5, 0.5)
+		var dir: Vector2 = pl.dir
+		FloorLayer.draw_fan(self, projection, at, dir, cell_m, 0.0, 0.0, col, 0.5)
+		if ok:
+			# 바람 방향: 송풍기에서 문을 지나 방 안으로
+			var a := projection.to_screen(at + dir * 0.6 / cell_m, 0.5)
+			var b := projection.to_screen(at + dir * 3.0 / cell_m, 0.5)
+			draw_dashed_line(a, b, Color(col, 0.85), 2.5 / z, 8.0 / z)
+			var hd := (b - a).normalized()
+			draw_colored_polygon(PackedVector2Array([b + hd * 8.0 / z, b + hd.orthogonal() * 6.0 / z, b - hd.orthogonal() * 6.0 / z]), Color(col, 0.85))
+	var tip := str(pl.get("text", "")) if ok else str(pl.get("reason", ""))
+	if tip != "":
+		draw_string(font, mouse + Vector2(18, -12) / z, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, roundi(15.0 / z)), Color(col.lightened(0.3), 0.97))
 
 
 ## 무전한 조 표시: 조장 머리 위에 노란 무전기 말풍선이 맥박치듯 + 발밑 분대 색 고리, 화면 밖이면 가장자리 화살표 + 이름.

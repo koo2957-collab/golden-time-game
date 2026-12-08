@@ -24,7 +24,7 @@ extends RefCounted
 ##   basket:       굴절차 바스켓 구조 (vehicle_id = 굴절차, other = 요구조자 id, SOP 326)
 ##   lifeline:     라이트라인 설치 (crew_ids 중 첫 조, target = 끝 칸, SOP 217)
 ##   elevator:     비상용승강기 (crew_ids, other = 내릴 층, SOP 222)
-##   ppv:          송풍기 양압배연 (crew_ids 중 첫 조, target = 바깥 문 칸) / ppv_stop: 송풍기 끄기
+##   ppv:          송풍기 양압배연 (target = 문 칸. 바깥 문은 운전원이, 안쪽 문은 crew_ids 첫 조가 나른다) / ppv_stop: 그 조의 송풍기, 조 없이 target = 그 문의 송풍기 끄기
 
 var tick := -1
 var action := ""
@@ -83,6 +83,12 @@ func execute(sim: SimWorld) -> void:
 		"ppv_stop":
 			for id in crew_ids:
 				sim.vent.cancel(id, tick)
+			# 조 없이 문 칸: 그 문의 송풍기 (운전원이 놓은 바깥 송풍기도 — 2026-12-08)
+			if crew_ids.is_empty():
+				var o := sim.fire.opening_at(target)
+				var f := sim.vent.fan_at_opening(o.index) if o else null
+				if f:
+					sim.vent.stop_fan(f.uid, tick)
 		"hose_outlet":
 			for id in crew_ids:
 				w.lay_hose_outlet(id, other, tick)

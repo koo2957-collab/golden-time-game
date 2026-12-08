@@ -240,6 +240,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.aerial.zones = sim.zones
 	sim.monitors.aerial = sim.aerial
 	sim.vent = VentSystem.new(sim.fire, sim.units, fire_config, sim.events)
+	sim.vent.water = sim.water
 	sim.plan = PlanIntel.new(sim.fire, sim.units, sim.perception, sim.command.interior, sim.events)
 	var building_data: Variant = JsonData.load_file(building_path)
 	if building_data is Dictionary:
@@ -577,8 +578,9 @@ func crew_busy(crew_id: int) -> String:
 		return "잔불 정리 중"
 	if rekindle.watch_of_crew(crew_id) != null:
 		return "재발화 감시 중"
-	if vent != null and vent.crew_id == crew_id:
-		return "송풍기 배연 중"
+	var fan := vent.fan_of_crew(crew_id) if vent != null else null
+	if fan != null:
+		return {"fetch": "송풍기 가지러 가는 중", "load": "송풍기 꺼내는 중", "carry": "송풍기 나르는 중", "setup": "송풍기 설치 중"}.get(fan.state, "송풍기 배연 중")
 	if gas.workers.has(crew_id):
 		return "가스 차단 중"
 	if power.workers.has(crew_id):
@@ -620,7 +622,7 @@ func crew_command(crew_id: int) -> String:
 		return "search"
 	if rekindle.task_of_crew(crew_id) != null:
 		return "attack"
-	if vent != null and vent.crew_id == crew_id:
+	if vent != null and vent.fan_of_crew(crew_id) != null:
 		return "ppv"
 	if tactical.holding.has(crew_id):
 		return "hold"

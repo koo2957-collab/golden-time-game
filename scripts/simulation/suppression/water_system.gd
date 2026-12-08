@@ -1438,6 +1438,9 @@ func _step_work(dt: float, tick: int) -> void:
 		if v.is_moving():
 			v.work = {}
 			continue
+		# 송풍기 운반은 VentSystem 이 시간을 센다 (2026-12-08)
+		if str(v.work.kind) == "fan":
+			continue
 		# 혼자 하던 중에 도울 대원이 차 옆에 오면 그때부터 둘이서 — 남은 시간이 절반 (한 명 보내기 '급수 지원', 2026-11-16)
 		if int(v.work.get("people", 1)) == 1 and int(v.work.get("helper", -1)) < 0:
 			var helper := _helper_crew(v)

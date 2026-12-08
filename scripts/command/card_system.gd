@@ -769,13 +769,13 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 					units.order_move([rid] as Array[int], helped.leader.cell3(), sim.pathfinder)
 		"ppv_exhaust":
 			# 배기구(바람길 구획의 창)를 먼저 연다: 그 층에서 송풍기 조가 아닌 가장 가까운 조가 창을 깬다
-			var w := sim.vent.exhaust_window()
+			var w := sim.vent.exhaust_window(int(c.ctx.get("fan", -1)))
 			if w:
 				var center := Vector2(w.cells[0]) + Vector2(0.5, 0.5)
 				var best := -1
 				var best_d := INF
 				for cr in units.crews:
-					if cr.solo or cr.id == sim.vent.crew_id or cr.leader.incapacitated or cr.leader.aboard or cr.leader.level != w.level:
+					if cr.solo or sim.vent.fan_of_crew(cr.id) != null or cr.leader.incapacitated or cr.leader.aboard or cr.leader.level != w.level:
 						continue
 					if units.squads[cr.squad_id].type == "구급대" or sim.command.safety.reserved(cr.id):
 						continue
@@ -791,7 +791,9 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 			else:
 				events.add(tick, "ppv_exhaust_none", {})
 		"ppv_stop":
-			sim.vent.cancel(sim.vent.crew_id, tick)
+			var sf := _card_fan(c)
+			if sf:
+				sim.vent.stop_fan(sf.uid, tick)
 		"post_move_safe":
 			# 지휘소를 위험반경 밖으로 (P4-4, SOP 104-1.3)
 			var safe := sim.command.post.safer_post() if sim and sim.command.post else Vector2i(-1, -1)
@@ -811,7 +813,9 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 				if rc >= 0 and below.x >= 0:
 					sim.falls.order_mat(rc, Vector2i(below.floor()), tick)
 		"ppv_force":
-			sim.vent.forced = true
+			var ff := _card_fan(c)
+			if ff:
+				ff.forced = true
 		"shelter":
 			sim.evac.instruction = "shelter"
 		"evacuate_now":
@@ -993,3 +997,9 @@ static func _best_option(opts: Array) -> Dictionary:
 		if str(o.get("grade", "")) == "최선":
 			return o
 	return {}
+
+
+## 카드가 묻는 송풍기 (사건의 fan, 없으면 가장 최근 송풍기)
+func _card_fan(c: Card) -> VentSystem.Fan:
+	var f := sim.vent.get_fan(int(c.ctx.get("fan", -1)))
+	return f if f else sim.vent.latest()

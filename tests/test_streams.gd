@@ -129,18 +129,26 @@ func test_ppv_needs_exhaust_and_clears_smoke() -> void:
 	sim.doors.sync_blocking()
 	_put(sim, 2, Vector2(33.5, 12.5))
 	assert_true(sim.vent.order(2, Vector3i(31, 12, 1), sim.pathfinder, sim.clock.tick), "송풍기 지시")
-	sim.step_ticks(60)
-	assert_true(sim.vent.active, "문 앞에서 가동")
+	var fan := sim.vent.latest()
+	assert_true(fan.outside and fan.crew_id < 0 and fan.carriers.size() == 2, "바깥 문 = 펌프차·물탱크차 운전원 둘이 나른다")
+	assert_eq(sim.units.get_vehicle(fan.source).fans, 0, "차에 실린 송풍기를 꺼냄")
+	assert_eq(str(sim.units.get_vehicle(fan.carriers[0]).work.get("kind", "")), "fan", "운전원 작업 = 송풍기 운반")
+	sim.step_ticks(ceili(fan.total / SimClock.TICK_DT) + 2)
+	assert_true(fan.active(), "운반·설치 시간(%.0f초)이 지나면 가동" % fan.total)
+	for vid in fan.carriers:
+		assert_eq(str(sim.units.get_vehicle(vid).work.get("kind", "")), "fan_return", "운전원은 자기 차로 돌아간다")
+	sim.step_ticks(10)
 	var no_exhaust := sim.events.of_type("ppv_no_exhaust").size()
 	var room := sim.fire.comps[door.room_a]
 	# 바람길 구획의 창을 깨 배출구를 만든다
 	var vent_win: Opening = null
-	for r in sim.vent._connected(door):
+	for r in sim.vent._connected(fan):
 		for oi in sim.fire.comps[r].openings:
 			var op: Opening = sim.fire.openings[oi]
 			if op.kind == Opening.Kind.WINDOW and op.room_b == Opening.OUTSIDE:
 				vent_win = op
 	assert_eq(no_exhaust, 1, "배출구가 없으면 알린다")
+	assert_true(fan.front <= 0.0, "배출구가 없으면 걷힘 선두가 나아가지 않는다")
 	if vent_win:
 		vent_win.broken = true
 		vent_win.is_open = true
@@ -148,7 +156,103 @@ func test_ppv_needs_exhaust_and_clears_smoke() -> void:
 		var before := room.soot
 		sim.step_ticks(100)
 		assert_true(room.soot < before, "배출구가 있으면 연기가 빠진다 (%.2f → %.2f)" % [before, room.soot])
-	# 다른 명령을 주면 송풍기를 끈다
+		assert_true(fan.front > 0.0 and not sim.vent.clear_zones(1).is_empty(), "걷힘 선두가 송풍기에서 나아간다 (화면 걷힘 구역)")
+	# 송풍기가 있는 문을 다시 누르면 끈다 (운전원 송풍기는 조 명령과 상관없다)
 	sim.issue(MoveCommand.new([2] as Array[int], Vector3i(36, 23, 1)))
 	sim.step_ticks(1)
-	assert_true(sim.vent.opening < 0, "다른 명령 → 송풍기 끔")
+	assert_eq(sim.vent.fans.size(), 1, "조에게 다른 명령 — 운전원이 놓은 송풍기는 그대로")
+	sim.issue(EquipmentCommand.make("ppv_stop", [] as Array[int], -1, -1, Vector3i(31, 12, 1)))
+	sim.step_ticks(1)
+	assert_true(sim.vent.fans.is_empty(), "문을 눌러 끔")
+	assert_eq(sim.units.get_vehicle(fan.source).fans, 1, "송풍기는 차로 돌아간다")
+
+
+## 펌프차가 방수 중이면 펌프차 운전원은 조작반을 떠나지 않는다 → 물탱크차 운전원 혼자, 시간 2배 (2026-12-08 사용자 결정)
+func test_ppv_pump_flowing_tanker_alone() -> void:
+	var sim := _sim()
+	sim.step_ticks(600)
+	var door := Vector3i(31, 12, 1)
+	var both := sim.vent.plan(-1, door, sim.pathfinder)
+	assert_true(both.ok and (both.carriers as Array).size() == 2, "둘 다 손이 비면 둘이 나른다")
+	var h := HoseLine.new()
+	h.vehicle_id = 0
+	h.charged = true
+	sim.water.hoses.append(h)
+	var alone := sim.vent.plan(-1, door, sim.pathfinder)
+	sim.water.hoses.erase(h)
+	assert_true(alone.ok, "물탱크차 운전원이 나른다")
+	assert_eq(alone.carriers, [1], "펌프차(방수 중) 운전원은 빠진다")
+	assert_true(float(alone.seconds) > float(both.seconds) * 1.3, "혼자면 오래 걸림 (%.0f초 → %.0f초)" % [both.seconds, alone.seconds])
+
+
+## 안쪽 문: 고른 조(2인1조)가 차에 가서 송풍기를 꺼내 문 앞에 놓고 지킨다. 다른 명령을 주면 끄고 차로 돌린다
+func test_ppv_inside_door_crew_fetches() -> void:
+	var sim := _sim()
+	sim.step_ticks(600)
+	assert_true(sim.vent.order(0, Vector3i(24, 14, 1), sim.pathfinder, sim.clock.tick), "안쪽 문 송풍기 지시")
+	var fan := sim.vent.latest()
+	assert_true(not fan.outside and fan.crew_id == 0 and fan.state == "fetch", "조가 차로 가지러 간다")
+	assert_eq(sim.crew_busy(0), "송풍기 가지러 가는 중", "조 상태")
+	var src := sim.units.get_vehicle(fan.source)
+	assert_eq(src.squad_id, sim.units.get_crew(0).squad_id, "자기 분대 차에서")
+	for i in 400:
+		sim.step_ticks(10)
+		if fan.active():
+			break
+	assert_true(fan.active(), "가져와서 설치·가동 (상태 %s)" % fan.state)
+	assert_eq(src.fans, 0, "차의 송풍기를 꺼냈다")
+	var at := sim.fire.compartment_at(1, fan.spot.x, fan.spot.y)
+	assert_true(at != null and at.index in [4, 5] and fan.room in [4, 5] and fan.room != at.index, "문 한쪽 방에 놓고 반대쪽 방으로 바람")
+	sim.issue(MoveCommand.new([0] as Array[int], Vector3i(36, 23, 1)))
+	sim.step_ticks(1)
+	assert_true(sim.vent.fan_of_crew(0) == null, "다른 명령 → 끈다")
+	assert_eq(src.fans, 1, "송풍기는 차로")
+
+
+## 걷힘은 송풍기 자리에서부터: 가까운 구획부터 선두가 닿는다
+func test_ppv_front_clears_near_room_first() -> void:
+	var sim := _sim()
+	sim.step_ticks(600)
+	var door := sim.fire.opening_at(Vector3i(31, 12, 1))
+	door.is_open = true
+	door.locked = false
+	sim.doors.sync_blocking()
+	assert_true(sim.vent.order(-1, Vector3i(31, 12, 1), sim.pathfinder, sim.clock.tick), "지시")
+	var fan := sim.vent.latest()
+	fan.remain = 0.01
+	sim.step_ticks(2)
+	assert_true(fan.active(), "가동")
+	# 배출구: 바람길 구획 중 가장 먼 방의 창
+	var rooms := sim.vent._connected(fan)
+	var far_room := rooms[0]
+	for r in rooms:
+		if sim.vent.reach_frac(fan, r) <= 0.0 and Vector2(sim.fire.comps[r].rect.get_center()).distance_to(fan.center()) > Vector2(sim.fire.comps[far_room].rect.get_center()).distance_to(fan.center()):
+			far_room = r
+	for r in rooms:
+		for oi in sim.fire.comps[r].openings:
+			var op: Opening = sim.fire.openings[oi]
+			if op.kind == Opening.Kind.WINDOW and op.room_b == Opening.OUTSIDE:
+				op.broken = true
+	sim.step_ticks(50)
+	assert_true(fan.exhaust, "배출구 있음")
+	assert_true(sim.vent.reach_frac(fan, fan.room) > 0.0, "송풍기 앞 구획은 선두가 닿았다")
+	assert_true(far_room != fan.room and sim.vent.reach_frac(fan, far_room) < sim.vent.reach_frac(fan, fan.room), "먼 구획은 늦게")
+
+
+## 송풍기는 펌프차·물탱크차에 1대씩: 두 대를 다 쓰면 더 놓을 수 없다
+func test_ppv_fan_count() -> void:
+	var sim := _sim()
+	sim.step_ticks(600)
+	for d: Vector3i in [Vector3i(31, 12, 1), Vector3i(44, 19, 1)]:
+		assert_true(sim.vent.order(-1, d, sim.pathfinder, sim.clock.tick), "송풍기 %s" % d)
+		var f := sim.vent.latest()
+		for i in 300:
+			sim.step_ticks(10)
+			if f.active() and sim.units.vehicles.all(func(v: Vehicle) -> bool: return v.work.is_empty()):
+				break
+		assert_true(f.active(), "가동")
+	assert_eq(sim.vent.fans.size(), 2, "두 대 가동")
+	var third := sim.vent.plan(-1, Vector3i(12, 3, 1), sim.pathfinder)
+	assert_true(not third.ok and str(third.reason).contains("남은 송풍기"), "세 번째는 남은 송풍기가 없다: %s" % third.get("reason", ""))
+	var inside := sim.vent.plan(0, Vector3i(24, 14, 1), sim.pathfinder)
+	assert_true(not inside.ok, "안쪽 문도 송풍기가 없다")

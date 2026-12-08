@@ -1028,8 +1028,12 @@ func _on_command(id: String) -> void:
 		return
 	match id:
 		"ppv":
-			if sim.vent.crew_id in selection.selected:
-				sim.issue(EquipmentCommand.make("ppv_stop", [sim.vent.crew_id] as Array[int]))
+			var with_fan: Array[int] = []
+			for cid in selection.selected:
+				if sim.vent.fan_of_crew(cid) != null:
+					with_fan.append(cid)
+			if not with_fan.is_empty():
+				sim.issue(EquipmentCommand.make("ppv_stop", with_fan))
 			else:
 				selection.begin_mode(SelectionController.Mode.PPV)
 		"stop":

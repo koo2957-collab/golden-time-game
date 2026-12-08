@@ -37,6 +37,9 @@ const GLASS_COLOR := Color(0.42, 0.66, 0.88, 0.55)
 const THERMAL_STRUCTURE := Color(0.05, 0.05, 0.08)
 const THERMAL_FURNITURE := Color(0.14, 0.12, 0.2)
 const SMOKE_MIN_ALPHA := 0.12
+## 송풍기 연기 걷힘 (2026-12-08): 선두 가장자리를 흐리게 하는 폭, 판을 나눠 그리는 조각 크기 (칸)
+const CLEAR_EDGE_CELLS := 3.0
+const CLEAR_PIECE_CELLS := 2.0
 const SMOKE_DENSITY_ALPHA := 0.5
 ## 가구 이름별 높이 (m). 없으면 DEFAULT_FURNITURE_M
 const FURNITURE_HEIGHTS := {
@@ -177,6 +180,8 @@ var _ghost_style_applied := "outline"
 var _smoky := {}
 ## 연기 상자 화면 윤곽 (진하기가 smoke_outline_opacity 이상인 방) — 그 안에 든 사람은 테두리로
 var _smoke_hulls: Array[PackedVector2Array] = []
+## 지금 그리는 방에 걸린 송풍기 걷힘 구역 (VentSystem.clear_zones)
+var _clear_now: Array = []
 ## 지금 그리는 벽 조각 표시: UV.x = 1000 + 벽 깊이(칸 x + y). 0이면 벽이 아님 (unit_hole 셰이더가 대상 앞 벽만 옅게)
 var _wall_uv := Vector2.ZERO
 ## 지금 그리는 문의 진하기 (내부 화면에서 잘린 앞벽의 문 = view_params cut_door_alpha, 나머지 1)
@@ -1417,6 +1422,10 @@ func _draw() -> void:
 			for who: String in ["driver", "other"]:
 				if dl.has(who):
 					_bucket(buckets, dl[who].pos, {"driver": v.id, "who": who})
+	# 송풍기: 사람·차와 같은 깊이 순서로 (든 사람 사이에 보이게 — 2026-12-08)
+	for f: VentSystem.Fan in sim.vent.fans:
+		if f.level == level and not f.state in ["fetch", "load"]:
+			_bucket(buckets, sim.vent.carried_pos(f), {"fan": f.uid})
 	# 그릴 물체가 있는 칸만 대각선마다 x 오름차순으로 (빈 바닥 칸은 그릴 것이 없다)
 	var objects := _object_cells()
 	var extra := _dynamic_object_cells()
@@ -1439,7 +1448,10 @@ func _draw() -> void:
 					continue
 				if item[1] is Dictionary:
 					if not skip_live:
-						_draw_driver(item[1])
+						if item[1].has("fan"):
+							_draw_fan_body(int(item[1].fan))
+						else:
+							_draw_driver(item[1])
 				elif item[1] == commander:
 					_draw_commander(alpha)
 				elif item[1] is Firefighter:
@@ -3405,6 +3417,8 @@ func _driver_layout(v: Vehicle) -> Dictionary:
 	if dart == null:
 		return {}
 	var kind := str(v.work.kind)
+	if kind == "fan" or kind == "fan_return":
+		return _fan_driver_layout(v, dart)
 	var helper := int(v.work.get("helper", -1))
 	var key := kind
 	if kind == "hydrant":
@@ -3487,6 +3501,58 @@ func _pump_operator(v: Vehicle) -> Dictionary:
 	return {"driver": {"anim": "idle", "k": k, "frame": frame, "pos": pos, "depth": pos.x + pos.y}}
 
 
+## 송풍기를 나르는 운전원 (2026-12-08): 자기 차 후면 → 송풍기 실린 차 후면(꺼냄) → 둘이 들고 문 앞으로 → 놓고 켬 → 자기 차로 복귀
+func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
+	var walk_frame := SpriteArt.frame_at("walk", dart.frames("walk"), v.id * 0.37)
+	if str(v.work.kind) == "fan_return":
+		var from: Vector2 = v.work.get("from", v.pos)
+		var to := v.rear_point(1.0)
+		var pr := sim.water.work_progress(v)
+		var at := from.lerp(to, clampf(pr, 0.0, 1.0))
+		return {"driver": {"anim": "walk", "k": SpriteArt.dir8(to - from), "frame": walk_frame, "pos": at, "depth": at.x + at.y}}
+	var f := sim.vent.fan_of_vehicle(v.id)
+	if f == null or f.plan.is_empty():
+		return {}
+	var slot := int(v.work.get("slot", 0))
+	var prog := 1.0 - f.remain / maxf(0.1, f.total)
+	var p: Array = f.plan.p
+	var a: Vector2 = f.plan.a
+	var b: Vector2 = f.plan.b
+	var rears: Array = f.plan.rears
+	var rear: Vector2 = rears[mini(slot, rears.size() - 1)]
+	var w := (b - a).normalized() if (b - a).length_squared() > 0.0001 else f.dir
+	# 들고 걸을 때 송풍기 옆자리: 둘이면 양옆, 혼자면 뒤
+	var beside := w.orthogonal() * (1.15 if slot == 0 else -1.15) if f.carriers.size() >= 2 else -w * 1.0
+	var anim := "walk"
+	var at := a + beside
+	var k := SpriteArt.dir8(w)
+	var frame := walk_frame
+	if prog < float(p[0]):
+		# 꺼내기: 자기 차에서 송풍기 실린 차 뒤로 걸어온 뒤 꺼낸다
+		var walked := prog * f.total * sim.vent.carry_cps()
+		var dist := rear.distance_to(a + beside)
+		if walked < dist:
+			at = rear.lerp(a + beside, walked / maxf(0.01, dist))
+			k = SpriteArt.dir8(a + beside - rear)
+		else:
+			anim = "cpl_mid"
+			at = a + beside
+			k = SpriteArt.dir8(v.pos - at) if slot == 0 else SpriteArt.dir8(a - at)
+			frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
+	elif prog < float(p[1]):
+		var fr := (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0]))
+		at = a.lerp(b, fr) + beside
+	else:
+		anim = "cpl_low"
+		at = b + sim.vent.side_of(f, slot)
+		k = SpriteArt.dir8(b - at)
+		frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
+	if dart.frames(anim) <= 0:
+		anim = "idle"
+		frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
+	return {"driver": {"anim": anim, "k": k, "frame": frame, "pos": at, "depth": at.x + at.y}}
+
+
 ## 한 사람의 지금 구간: 동작·방향·자리. 동작이 ""이면 빈 것 (안 보임)
 func _driver_step(steps: Array, prog: float, art: SpriteArt.SpriteSet, a: Vector2, b: Vector2, a_body: Vector2, b_body: Vector2,
 		kind: String, seed: int) -> Dictionary:
@@ -3559,6 +3625,17 @@ func _append_drivers(items: Array) -> void:
 		for who: String in ["driver", "other"]:
 			if dl.has(who):
 				items.append([float(dl[who].depth), {"driver": v.id, "who": who}])
+
+
+## 송풍기를 깊이 순서 목록에 (outdoor_only: 바깥 겹은 건물 밖 송풍기만)
+func _append_fans(items: Array, outdoor_only: bool) -> void:
+	for f: VentSystem.Fan in sim.vent.fans:
+		if f.level != level or f.state in ["fetch", "load"]:
+			continue
+		var at := sim.vent.carried_pos(f)
+		if outdoor_only and not _outdoor_at(at):
+			continue
+		items.append([at.x + at.y, {"fan": f.uid}])
 
 
 func _draw_driver(d: Dictionary) -> void:
@@ -4781,6 +4858,7 @@ func _draw_smoke() -> void:
 		_update_fire_rooms()
 	# 불에서 솟는 연기 기둥 (연기층보다 먼저 — 위쪽은 연기층에 묻힌다)
 	var fires := _draw_fire_plumes()
+	var ppv_zones := sim.vent.clear_zones(level)
 	for c in rooms:
 		# 천장을 다 덮기 전에는 출발점에서 선두까지 둥글게, 천장류 두께로만 (기획안 5-3-1)
 		var layer_d := c.shown_layer_depth()
@@ -4834,7 +4912,15 @@ func _draw_smoke() -> void:
 				proj.to_screen(Vector2(r.end), CEILING_M), proj.to_screen(Vector2(r.position.x, r.end.y), CEILING_M),
 				proj.to_screen(Vector2(r.end.x, r.position.y), h), proj.to_screen(Vector2(r.end), h),
 				proj.to_screen(Vector2(r.position.x, r.end.y), h)])))
-		if _draw_smoke_cloud(c, h, layer_d, a, density, fires, spread, op, cover):
+		# 송풍기 바람이 지나간 곳은 연기를 걷어 그린다 (보이는 방만 — 2026-12-08)
+		_clear_now = []
+		if not cover and (not p.enabled or p.room_visible(c)):
+			for z: Dictionary in ppv_zones:
+				if c.index in z.rooms:
+					_clear_now.append(z)
+		var drew := _draw_smoke_cloud(c, h, layer_d, a, density, fires, spread, op, cover)
+		_clear_now = []
+		if drew:
 			_draw_fires_through_smoke(c)
 			if c.rollover and p.rollover_visible(c):
 				_draw_rollover(c, h, fires, spread)
@@ -4941,7 +5027,7 @@ func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density
 		var bottom_m := maxf(h - 0.05, slot + row_m * (0.35 - 0.6 * phase))
 		var pulse := sin(phase * PI)
 		var base_a := minf(sp.smoke_front_alpha, a + 0.15) if front else a * (sp.smoke_top_alpha * 1.5 if curtain else sp.smoke_top_alpha)
-		var alpha := base_a * grow * (0.55 + 0.45 * pulse)
+		var alpha := base_a * grow * (0.55 + 0.45 * pulse) * _clear_mul(at)
 		var w := w0 * (0.9 + 0.2 * _rand01(seed + 5))
 		var hh := h0 * (0.9 + 0.25 * pulse)
 		var bottom := proj.to_screen(at, bottom_m)
@@ -5028,7 +5114,7 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 			var at2 := (p + jt + spread * top * (ph - 0.5)).clamp(lo_r, hi_r)
 			var swell := 1.0 + sp.smoke_billow_top_swell * sin(t * 0.5 + seed * 0.61)
 			var size2 := sp.smoke_billow_top_m * 2.2 * swell * IsoProjection.PX_PER_M
-			var a2 := op * sp.smoke_billow_top_alpha * sin(ph * PI) * clampf(thick / 0.6, 0.3, 1.0)
+			var a2 := op * sp.smoke_billow_top_alpha * sin(ph * PI) * clampf(thick / 0.6, 0.3, 1.0) * _clear_mul(at2)
 			FxArt.draw_billow(self, proj.to_screen(at2, CEILING_M), size2, seed, Color(col, a2))
 			continue
 		var jit := Vector2(_rand01(seed) - 0.5, _rand01(seed + 3) - 0.5) * (0.25 if front else under * 0.35)
@@ -5047,7 +5133,16 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 			mid = h + 0.12 + 0.06 * sway
 			size = sp.smoke_billow_under_m * (2.0 + 0.5 * _rand01(seed + 7)) * IsoProjection.PX_PER_M
 			alpha = op * 0.22 * clampf(thick / 0.6, 0.3, 1.0)
-		FxArt.draw_billow(self, proj.to_screen(at, mid), size, seed, Color(col, alpha))
+		FxArt.draw_billow(self, proj.to_screen(at, mid), size, seed, Color(col, alpha * _clear_mul(at)))
+
+
+## 송풍기 바람이 지나간 만큼 연기를 옅게 그리는 배율 (1 = 그대로). 선두 안쪽 CLEAR_EDGE_CELLS 에 걸쳐 CLEAR_MIN_ALPHA 까지
+func _clear_mul(p: Vector2) -> float:
+	var m := 1.0
+	for z: Dictionary in _clear_now:
+		var inside := clampf((float(z.radius) - (z.center as Vector2).distance_to(p)) / CLEAR_EDGE_CELLS, 0.0, 1.0)
+		m = minf(m, lerpf(1.0, FireDraw.num("ppv_clear_alpha", 0.3), inside))
+	return m
 
 
 ## 연기 선두 원(출발점 x·y, 반지름 z — 셀) 안인가. z < 0 = 다 덮임
@@ -5153,14 +5248,19 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 			var v0 := maxf(0.0, (y + off.y) / tile - ky)
 			var v1 := v0 + (ye - y) / tile
 			var cut := _front_cut(front, Rect2(x, y, xe - x, ye - y))
-			if cut.is_empty() and feather > 0.0:
+			# 송풍기 바람이 지나간 곳은 꼭짓점마다 옅게 — 조각으로 나눠 그린다 (2026-12-08)
+			var clearing := not _clear_now.is_empty()
+			if cut.is_empty() and (feather > 0.0 or clearing):
 				# 가장자리 흐림: feather 크기의 조각으로 나눠, 꼭짓점의 진하기 = 방 가장자리까지의 거리 ÷ feather
+				var piece := feather if feather > 0.0 else CLEAR_PIECE_CELLS
+				if clearing:
+					piece = minf(piece, CLEAR_PIECE_CELLS)
 				var sx := x
 				while sx < xe - 0.001:
-					var ex := minf(xe, sx + feather)
+					var ex := minf(xe, sx + piece)
 					var sy := y
 					while sy < ye - 0.001:
-						var ey := minf(ye, sy + feather)
+						var ey := minf(ye, sy + piece)
 						var corners: Array[Vector2] = [Vector2(sx, sy), Vector2(ex, sy), Vector2(ex, ey), Vector2(sx, ey)]
 						var fpts := PackedVector2Array()
 						var fuvs := PackedVector2Array()
@@ -5169,7 +5269,8 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 							fpts.append(proj.to_screen(q, h))
 							fuvs.append(Vector2(u0 + (q.x - x) / tile, v0 + (q.y - y) / tile))
 							var edge := minf(minf(q.x - r.position.x, r.end.x - q.x), minf(q.y - r.position.y, r.end.y - q.y))
-							fcols.append(Color(col, col.a * clampf(edge / feather, 0.0, 1.0)))
+							var fe := clampf(edge / feather, 0.0, 1.0) if feather > 0.0 else 1.0
+							fcols.append(Color(col, col.a * fe * _clear_mul(q)))
 						if base.a > 0.0:
 							var bcols := PackedColorArray()
 							for fc in fcols:
@@ -5189,12 +5290,21 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 				for poly: PackedVector2Array in cut:
 					var spts := PackedVector2Array()
 					var uvs := PackedVector2Array()
+					var pcols := PackedColorArray()
 					for q in poly:
 						spts.append(proj.to_screen(q, h))
 						uvs.append(Vector2(u0 + (q.x - x) / tile, v0 + (q.y - y) / tile))
+						if clearing:
+							pcols.append(Color(col, col.a * _clear_mul(q)))
 					if base.a > 0.0 and spts.size() >= 3:
-						_fill(spts, base)
-					FxArt.draw_flip_poly(self, tex, key, spts, uvs, col, seed)
+						if clearing:
+							var bc := PackedColorArray()
+							for pc in pcols:
+								bc.append(Color(base, base.a * pc.a / maxf(0.001, col.a)))
+							draw_polygon(spts, bc)
+						else:
+							_fill(spts, base)
+					FxArt.draw_flip_poly(self, tex, key, spts, uvs, col, seed, pcols)
 			y = ye
 		x = xe
 
@@ -6170,11 +6280,15 @@ func _draw_live_only() -> void:
 				var vp := veh.prev_pos.lerp(veh.pos, alpha)
 				items.append([vp.x + vp.y, veh])
 		_append_drivers(items)
+	_append_fans(items, false)
 	items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for it: Array in items:
 		var o: Variant = it[1]
 		if o is Dictionary:
-			_draw_driver(o)
+			if o.has("fan"):
+				_draw_fan_body(int(o.fan))
+			else:
+				_draw_driver(o)
 		elif o == cmd:
 			_draw_commander(alpha)
 		elif o is Firefighter:
@@ -6577,14 +6691,97 @@ func _draw_monitors_and_fans() -> void:
 		_box(ec - Vector2(0.45, 0.45), ec + Vector2(0.45, 0.45), 0.0, top, shaft, shaft.darkened(0.25), shaft.lightened(0.4))
 		if depth == 0:
 			draw_string(PlanStyle.font(), proj.to_screen(ec, 2.6) + Vector2(-60, 0), sim.elevator.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("e2e8f0"))
+	_draw_fans()
+
+
+## 송풍기 (2026-12-08 사용자 결정): 몸통은 사람·차와 같은 깊이 순서로(_draw_fan_body), 여기(색 겹 — 연기 위)는
+## 가동 중 문 안으로 들어가는 바람 줄기와 이름표만
+func _draw_fans() -> void:
 	var vent := sim.vent
-	if vent.opening >= 0:
-		var op: Opening = sim.fire.openings[vent.opening]
-		if op.level == level:
-			var spot := Vector2(vent._outside_cell(op)) + Vector2(0.5, 0.5)
-			_box(spot - Vector2(0.4, 0.4), spot + Vector2(0.4, 0.4), 0.0, 0.8, Color("94a3b8"), Color("64748b"), Color("cbd5e1"))
-			var label := "송풍기" + (" — 가동" if vent.active else " — 설치 중")
-			draw_string(PlanStyle.font(), proj.to_screen(spot, 1.3) + Vector2(-50, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("e2e8f0"))
+	var t := Time.get_ticks_msec() / 1000.0
+	var cell := sim.building.cell_size_m
+	for f: VentSystem.Fan in vent.fans:
+		if f.level != level or f.state in ["fetch", "load"]:
+			continue
+		var at := vent.carried_pos(f)
+		var placed := at.distance_to(f.center()) < 0.05
+		var on := f.active()
+		if on and f.exhaust and not f.forced:
+			_draw_fan_wind(f, t, cell)
+		var label := "송풍기 가동" if on and f.exhaust and not f.forced else ("송풍기 — 배출구 없음" if on else ("송풍기 설치 중" if placed else ""))
+		if label != "":
+			draw_string(PlanStyle.font(), proj.to_screen(at, 1.45) + Vector2(-70, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 13,
+				Color("fde68a") if on and f.exhaust else Color("e2e8f0"))
+
+
+## 송풍기 몸통: 놓였으면 바닥에 문 쪽을 보고, 나르는 중이면 든 높이로 걷는 쪽을 보고 (날개는 가동 중에만 돈다)
+func _draw_fan_body(uid: int) -> void:
+	var f := sim.vent.get_fan(uid)
+	if f == null:
+		return
+	var at := sim.vent.carried_pos(f)
+	var placed := at.distance_to(f.center()) < 0.05
+	var dir := f.dir
+	if not placed and f.outside and not f.plan.is_empty():
+		dir = ((f.plan.b as Vector2) - (f.plan.a as Vector2)).normalized()
+	var spin := Time.get_ticks_msec() / 1000.0 * 14.0 + f.uid if f.active() else f.uid * 0.7
+	draw_fan(self, proj, at, dir, sim.building.cell_size_m, 0.0 if placed else 0.35, spin, Color("f59e0b"), 1.0)
+
+
+## 가동 중인 송풍기의 바람 줄기: 송풍기에서 문을 지나 방 안으로 흘러가며 퍼진다 (문까지는 문 폭만큼 좁게)
+func _draw_fan_wind(f: VentSystem.Fan, t: float, cell: float) -> void:
+	var d := f.dir
+	var side := d.orthogonal()
+	var k := 1.0 / cell
+	var door_m := 1.0 if f.outside else 0.5
+	for i in 9:
+		var r1 := _rand01(f.uid * 31 + i * 7)
+		var r2 := _rand01(f.uid * 17 + i * 13)
+		var ph := fposmod(t * 0.8 + r1, 1.0)
+		var along := 0.35 + ph * 4.2
+		var w := 0.35 + maxf(0.0, along - door_m) * 0.45
+		var p0 := f.center() + d * along * k + side * (r2 - 0.5) * 2.0 * w * k
+		var p1 := p0 + d * 0.55 * k
+		var hh := 0.5 + (r1 - 0.5) * 0.45
+		var a := 0.6 * sin(ph * PI)
+		draw_line(proj.to_screen(p0, hh), proj.to_screen(p1, hh), Color(0.86, 0.94, 1.0, a), 2.0, true)
+
+
+## 송풍기 그림 (화면·지시 미리보기가 같이 쓴다): 바닥 받침 + 다리 + 바람 방향(dir)을 보는 둥근 테 + 날개 3장.
+## at = 칸 좌표, lift_m = 들고 있으면 바닥에서 띄운 높이, spin = 날개 각도, rim = 테 색, alpha = 진하기, off = 화면 위치 차이
+static func draw_fan(ci: CanvasItem, pj: IsoProjection, at: Vector2, dir: Vector2, cell_m: float, lift_m: float, spin: float, rim: Color,
+		alpha: float, off := Vector2.ZERO) -> void:
+	var d := dir.normalized() if dir.length_squared() > 0.0001 else Vector2.UP
+	var side := d.orthogonal()
+	var k := 1.0 / cell_m
+	var r := 0.36
+	var hc := lift_m + 0.5
+	var dark := Color(0.13, 0.13, 0.15, 0.85 * alpha)
+	var base := PackedVector2Array()
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		base.append(pj.to_screen(at + side * q.x * 0.32 * k + d * q.y * 0.24 * k, lift_m) + off)
+	ci.draw_primitive(base, PackedColorArray([dark, dark, dark, dark]), PackedVector2Array())
+	for sgn: float in [-1.0, 1.0]:
+		ci.draw_line(pj.to_screen(at + side * sgn * 0.3 * k, lift_m) + off, pj.to_screen(at + side * sgn * 0.24 * k, hc - r * 0.5) + off,
+			Color(0.22, 0.22, 0.25, alpha), 2.0)
+	var c0 := pj.to_screen(at, hc) + off
+	var ring := PackedVector2Array()
+	for i in 20:
+		var a := TAU * i / 20.0
+		ring.append(pj.to_screen(at + side * cos(a) * r * k, hc + sin(a) * r) + off)
+	var grille := Color(0.1, 0.1, 0.12, 0.8 * alpha)
+	for i in 20:
+		ci.draw_primitive(PackedVector2Array([c0, ring[i], ring[(i + 1) % 20]]), PackedColorArray([grille, grille, grille]), PackedVector2Array())
+	var blade := Color(0.78, 0.8, 0.84, 0.92 * alpha)
+	for b in 3:
+		var a0 := spin + TAU * b / 3.0
+		var tri := PackedVector2Array([c0,
+			pj.to_screen(at + side * cos(a0 - 0.34) * r * 0.86 * k, hc + sin(a0 - 0.34) * r * 0.86) + off,
+			pj.to_screen(at + side * cos(a0 + 0.34) * r * 0.86 * k, hc + sin(a0 + 0.34) * r * 0.86) + off])
+		ci.draw_primitive(tri, PackedColorArray([blade, blade, blade]), PackedVector2Array())
+	ring.append(ring[0])
+	ci.draw_polyline(ring, Color(rim, alpha), 3.0, true)
+	ci.draw_circle(c0, 2.5, Color(rim.darkened(0.35), alpha))
 
 
 # --- 다른 층: 실루엣 (F01) ---
@@ -6685,11 +6882,15 @@ func _draw_outdoor_people() -> void:
 			items.append([w.pos.x + w.pos.y, w])
 	if level == _first_level:
 		_append_drivers(items)
+	_append_fans(items, true)
 	items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for it: Array in items:
 		var o: Variant = it[1]
 		if o is Dictionary:
-			_draw_driver(o)
+			if o.has("fan"):
+				_draw_fan_body(int(o.fan))
+			else:
+				_draw_driver(o)
 		elif o == cmd:
 			_draw_commander(alpha)
 		elif o is Firefighter:

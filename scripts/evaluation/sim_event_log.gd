@@ -437,9 +437,13 @@ static func describe_text(e: Dictionary) -> String:
 		"ppv_start":
 			text = "송풍기 양압배연 시작 — %s 문" % e.room
 		"ppv_stop":
-			text = "송풍기 정지 — %s" % e.crew
+			text = "송풍기 정지 — %s" % (e.crew if not e.has("room") else "%s (%s)" % [e.room, e.crew])
 		"ppv_no_door":
-			text = "송풍기는 바깥 출입문 앞에 놓아야 합니다 — %s" % e.crew
+			text = "송풍기를 놓지 못함 — %s" % str(e.get("reason", "문 앞에 놓아야 합니다"))
+		"ppv_carry":
+			text = "%s 송풍기 운반 → %s 문 (약 %d초)%s" % [e.drivers, e.room, int(e.seconds), " — 혼자라 느림" if e.get("alone", false) else ""]
+		"ppv_fetch":
+			text = "%s 송풍기 가지러 %s로 — %s 문에 설치" % [e.crew, e.vehicle, e.room]
 		"ppv_no_exhaust":
 			text = "배출구가 없어 연기가 빠지지 않음 — 창을 깨거나 열어 배출구 확보"
 		"aerial_deploying":

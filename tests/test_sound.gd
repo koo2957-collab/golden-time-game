@@ -388,3 +388,21 @@ func test_arrival_voice_queued_once() -> void:
 	assert_eq(ids.count("arr_jinap"), 1, "진압대 현장 도착 한 번: %s" % [ids])
 	assert_true(not "arr_tanker" in ids and not "sachil" in ids, "같은 대 물탱크차·사칠은 없음")
 	sd.free()
+
+
+## 도착 목소리 바로 뒤에는 "사칠"을 내지 않는다 (지휘관이 대답하는 것처럼 들림, 2026-12-08 사용자)
+func test_no_sachil_right_after_arrival() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	sd.say(["sachil"], 4.9)
+	var m := Radio.Message.new()
+	m.data = {"type": "squad_staged", "squad": "진압2", "squad_type": "진압대", "vehicles": "펌프차"}
+	sim.command.radio.history.append(m)
+	sd._listen_arrivals(5.0)
+	var ids: Array = sd._say_queue.map(func(q: Dictionary) -> String: return str(q.id))
+	assert_true("arr_jinap" in ids and not "sachil" in ids, "도착 목소리만, 뒤따르던 사칠은 뺌: %s" % [ids])
+	assert_true(not sd.say(["sachil"], 6.0), "도착 직후 사칠 없음")
+	sd._say_queue.clear()
+	assert_true(sd.say(["sachil"], 30.0), "시간이 지나면 다시 사칠")
+	sd.free()

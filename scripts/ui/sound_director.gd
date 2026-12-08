@@ -51,6 +51,8 @@ var _voiced: Dictionary = {}
 ## 도착 무전: 무전기마다 들은 기록 수, 목소리를 낸 출동대
 var _arrival_heard := {}
 var _arrival_said := {}
+## 이때까지는 "사칠"을 내지 않는다 (도착 목소리 뒤)
+var _sachil_quiet_until := -1.0e9
 ## 무전망(인스턴스 id) → 응답을 찾아 읽은 송신 기록 수
 var _ack_heard: Dictionary = {}
 var _was_emergency := false
@@ -206,6 +208,9 @@ func say(ids: Array, now: float) -> bool:
 		var cool := float(_sound(id).get("cooldown_s", 0.0))
 		if cool > 0.0 and now < float(_said_at.get(id, -1.0e9)) + cool:
 			continue
+		# 도착 목소리 바로 뒤의 "사칠"은 지휘관이 대답하는 것처럼 들린다 — 잠깐 내지 않는다 (2026-12-08 사용자)
+		if id == "sachil" and t < _sachil_quiet_until:
+			continue
 		if stream_of(id) == null:
 			continue
 		picked.append(id)
@@ -261,7 +266,8 @@ func _listen_acks(now: float) -> void:
 		var cur: Radio.Message = r.current
 		if cur != null and cur.ack and not cur.missed and not _voiced.has(cur):
 			_voiced[cur] = true
-			_say_queue.append({"id": "sachil", "at": now + float(_lines().get("lead_s", 0.12))})
+			if now + float(_lines().get("lead_s", 0.12)) >= _sachil_quiet_until:
+				_say_queue.append({"id": "sachil", "at": now + float(_lines().get("lead_s", 0.12))})
 			_say_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.at) < float(b.at))
 		var key := r.get_instance_id()
 		for i in range(int(_ack_heard.get(key, 0)), r.history.size()):
@@ -293,7 +299,12 @@ func _listen_arrivals(now: float) -> void:
 			if _arrival_said.has(key):
 				continue
 			_arrival_said[key] = true
-			say([id], now)
+			if say([id], now):
+				# 도착 목소리가 끝난 뒤 quiet_s 동안 "사칠" 없음, 이미 차례에 든 것도 뺀다
+				var end := float(_say_queue.back().at)
+				var qv: Variant = _lines().get("arrival", {}).get("quiet_s", 3.0)
+				_sachil_quiet_until = end + float(qv.get("value", 3.0) if qv is Dictionary else qv)
+				_say_queue = _say_queue.filter(func(q: Dictionary) -> bool: return str(q.id) != "sachil" or float(q.at) < now)
 
 
 ## 도착 사건(무전 data) → 목소리 id ("" = 없음). data/audio/sounds.json voice_lines.arrival

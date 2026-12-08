@@ -17,4 +17,10 @@ func _ready() -> void:
 
 func _draw() -> void:
 	for l: Array in polys:
-		draw_polygon(l[0], l[1])
+		var pts: PackedVector2Array = l[0]
+		# 빛줄기 조각(세모·네모)은 삼각형 나누기 없이 바로 — 대원이 화면 안쪽을 보면 헬멧과 바닥 끝이 한 줄에 가까워져
+		# 조각이 납작해지고, draw_polygon 은 그때 "triangulation failed" 를 내며 그 조각을 빼먹는다
+		if pts.size() <= 4:
+			draw_primitive(pts, l[1], PackedVector2Array())
+		else:
+			draw_polygon(pts, l[1])

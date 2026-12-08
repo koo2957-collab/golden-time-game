@@ -34,6 +34,19 @@ class SpriteSet:
 	func frames(anim: String) -> int:
 		return int(anims[anim].frames) if anims.has(anim) else 0
 
+	## 헬멧 자리: 그림 기준점(발밑)에서의 화면 px 사각형 (게임 확대 1 기준). 헬멧만 따로 구운 층(stripe 칸)의 자리 —
+	## 동작·방향·장마다 머리 위치가 다르다(낮은 자세·검색·방수). 없으면 빈 사각형
+	func helmet_rect(anim: String, dir: int, frame: int) -> Rect2:
+		var a: Dictionary = anims.get(anim, {})
+		if a.is_empty():
+			return Rect2()
+		var key := "%d_%d" % [posmod(dir, directions), posmod(frame, maxi(1, int(a.frames)))]
+		var sc: Array = a.get("stripe", {}).get(key, [])
+		if sc.size() < 7:
+			return Rect2()
+		var k := 1.0 / scale
+		return Rect2(Vector2(float(sc[5]), float(sc[6])) * k, Vector2(float(sc[3]), float(sc[4])) * k)
+
 	## 여러 사람이 한 장면으로 구운 동작(문 개방 등)에서 이 사람이 서는 자리: 기준점(문틈)에서 보는 방향으로 fwd_m, 오른쪽으로 right_m.
 	## 구울 때 적은 값(meta stand) — 없으면 빈 것
 	func stand(anim: String) -> Dictionary:

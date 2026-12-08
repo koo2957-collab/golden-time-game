@@ -208,6 +208,8 @@ var _fire_rooms_clear: Dictionary = {}
 ## 이번에 그릴 랜턴 빛 [점들, 색들] — 대원을 그릴 때 모아 덧칠 층(LanternLayer)에 넘긴다 (연기 위, 빛처럼 밝게)
 var _lanterns: Array = []
 var _lantern_layer: LanternLayer
+## 방금 그린 대원 그림 [묶음, 동작, 방향, 장] — 헤드랜턴이 그 그림의 헬멧 자리와 보는 방향을 읽는다 (없으면 [] → 도형 대원)
+var _pose_drawn: Array = []
 
 var _furniture_h: Dictionary = {}  # level -> PackedFloat32Array
 var _opening_of: Dictionary = {}  # Vector3i -> Opening
@@ -2742,8 +2744,7 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	var squad := sim.units.squads[ff.squad_id]
 	var crew := sim.units.get_crew(ff.crew_id)
 	var feet := proj.to_screen(p, 0.0)
-	if not ff.incapacitated and not thermal and _indoor_at(ff):
-		_draw_lantern(ff, p)
+	_pose_drawn = []
 	_contact_shadow(feet, 10, 5, 0.3)
 	# 들려 가는 쓰러진 대원(2인 운반)은 그 높이에 그린다 — 그림자는 바닥에
 	var carried := _ff_carry_layout(ff, alpha)
@@ -2768,6 +2769,9 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	var scale := CROUCH_SCALE if ff.crouched else 1.0
 	if not _draw_unit_sprite(ff, crew, squad, feet):
 		_draw_figure(p, scale, body_color, SpriteArt.helmet_color(squad.type))
+	# 헤드랜턴은 방금 그린 그림의 헬멧 자리·방향에서 (덧칠 층에 따로 그리므로 순서는 상관없다)
+	if not thermal and _indoor_at(ff):
+		_draw_lantern(ff, p, feet)
 	var label := proj.to_screen(p, UNIT_LABEL_M * scale)
 	# 이름표: 나뉜 조는 사람마다 조 번호, 나누지 않은 분대는 말하는 사람(팀장) 위에만 분대 이름 (2026-11-16)
 	if crew.solo:
@@ -2791,7 +2795,7 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 ## 헤드랜턴 빛 (2026-12-07 사용자 결정 — 대원은 헬멧에 단 헤드랜턴을 쓴다): 헬멧 높이에서 고개가 향한 쪽 앞 바닥으로 떨어지는 빛줄기 +
 ## 바닥에 닿는 자리의 둥근 빛. 건물 안 대원만. 그 자리 연기가 옅으면 길고 넓게,
 ## 짙으면 짧고 좁게 (길이 = 그 자리 연기 속 가시거리). 그림만 — 시야 계산은 Perception 그대로. 값은 data/art.json lantern
-func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
+func _draw_lantern(ff: Firefighter, p: Vector2, feet: Vector2) -> void:
 	var cfg: Dictionary = SpriteArt.config().get("lantern", {})
 	if cfg.is_empty():
 		return
@@ -2804,7 +2808,13 @@ func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 		len_m = clampf(sim.fire.visibility_m(comp), lo, hi)
 	var k := (len_m - lo) / maxf(0.01, hi - lo)
 	var half := deg_to_rad(lerpf(float(cfg.get("min_angle_deg", 18.0)), float(cfg.get("max_angle_deg", 50.0)), k)) * 0.5
-	var ang := int(_facing.get(ff.id, 1)) * PI / 4.0
+	# 방향 = 방금 그린 그림이 보는 쪽 (방수·검색·문 개방·운반은 걷는 방향과 다르다). 도형 대원은 걷는 방향
+	var helm := Rect2()
+	var k8 := int(_facing.get(ff.id, 1))
+	if not _pose_drawn.is_empty():
+		k8 = int(_pose_drawn[2])
+		helm = (_pose_drawn[0] as SpriteArt.SpriteSet).helmet_rect(str(_pose_drawn[1]), k8, int(_pose_drawn[3]))
+	var ang := k8 * PI / 4.0
 	var rgb: Array = cfg.get("color", [1.0, 0.95, 0.75])
 	var base := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
 	# 연기가 짙을수록 빛줄기 자체가 뿌옇게 보이고(연기 입자에 흩어짐) 바닥 빛은 흐리다. 맑으면 그 반대
@@ -2814,15 +2824,21 @@ func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 	var r := len_m / cell
 	var n := maxi(4, int(cfg.get("segments", 12)))
 	var edge_pow := float(cfg.get("edge_power", 1.6))
-	# 헬멧 높이 (낮은 자세면 낮게) — 빛은 거기서 나와 앞 바닥에 닿는다
-	var hm := float(cfg.get("height_m", 1.7)) * (CROUCH_SCALE if ff.crouched else 1.0)
 	var dir := Vector2.from_angle(ang)
-	var src := proj.to_screen(p + dir * start, hm)
+	# 빛이 나오는 곳 = 그림의 헬멧 앞쪽 (2026-12-08 사용자: 헬멧에서 나와야 하는데 자리가 맞지 않다 — 고정 높이 1.7m 는
+	# 낮은 자세·검색·방수에서 머리와 어긋났다). 헬멧 칸 가운데에서 보는 쪽으로 헬멧 폭의 lamp_front_ratio 만큼.
+	# 헬멧 칸이 없는 그림·도형 대원은 예전처럼 발밑 위 height_m (낮은 자세면 낮게)
+	var src: Vector2
+	if helm.has_area():
+		var sdir := (proj.to_screen(p + dir, 0.0) - feet).normalized()
+		src = feet + helm.get_center() + sdir * helm.size.x * float(cfg.get("lamp_front_ratio", 0.3))
+	else:
+		src = proj.to_screen(p + dir * start, float(cfg.get("height_m", 1.7)) * (CROUCH_SCALE if ff.crouched else 1.0))
 	# 빛줄기 두 겹: 넓고 옅은 바깥 + 좁고 밝은 가운데. 가운데에서 가장자리로 갈수록 0.
-	# 길이로는 헬멧(src_ratio) → 가운데쯤(mid_at, 가장 밝음) → 끝(0)으로 흐려져 바닥에서 선이 생기지 않는다
+	# 길이로는 헬멧(src_ratio) → 가운데쯤(mid_at, 가장 밝음) → 끝(0)으로 흐려져 바닥에서 선이 생기지 않는다.
+	# 가운데 점은 헬멧과 바닥 끝을 잇는 줄 위 (투영이 1차 변환이라 화면에서 섞어도 같다)
 	var mid_at := float(cfg.get("mid_at", 0.55))
 	var src_k := float(cfg.get("src_ratio", 0.6))
-	var mid_h := hm * (1.0 - mid_at)
 	for layer: Array in [[1.0, 1.0], [float(cfg.get("core_ratio", 0.45)), float(cfg.get("core_alpha", 0.8))]]:
 		var hw := half * float(layer[0])
 		var la := beam_a * float(layer[1])
@@ -2833,14 +2849,16 @@ func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 			var e1 := 1.0 - pow(absf(t1) / hw, edge_pow)
 			var d0 := Vector2.from_angle(ang + t0)
 			var d1 := Vector2.from_angle(ang + t1)
-			# 가운데 점: 빛줄기를 따라 내려오는 중간 높이 (헬멧과 바닥 사이)
-			var m0 := proj.to_screen(p + dir * start + (d0 * r - dir * start) * mid_at, mid_h)
-			var m1 := proj.to_screen(p + dir * start + (d1 * r - dir * start) * mid_at, mid_h)
+			# 가운데 점: 빛줄기를 따라 내려오는 중간 (헬멧과 바닥 끝 사이)
+			var f0 := proj.to_screen(p + d0 * r, 0.02)
+			var f1 := proj.to_screen(p + d1 * r, 0.02)
+			var m0 := src.lerp(f0, mid_at)
+			var m1 := src.lerp(f1, mid_at)
 			var cm0 := Color(base, la * e0)
 			var cm1 := Color(base, la * e1)
 			_lanterns.append([PackedVector2Array([src, m0, m1]),
 				PackedColorArray([Color(base, la * src_k * 0.5 * (e0 + e1)), cm0, cm1])])
-			_lanterns.append([PackedVector2Array([m0, proj.to_screen(p + d0 * r, 0.02), proj.to_screen(p + d1 * r, 0.02), m1]),
+			_lanterns.append([PackedVector2Array([m0, f0, f1, m1]),
 				PackedColorArray([cm0, Color(base, 0.0), Color(base, 0.0), cm1])])
 	# 바닥에 닿는 빛 웅덩이: 빛줄기 끝 쪽에 빛 방향으로 긴 타원 (가운데가 밝고 가장자리 0), 가운데 작은 밝은 점
 	var across := r * sin(half) * float(cfg.get("pool_width_ratio", 0.9))
@@ -2887,6 +2905,7 @@ func _draw_unit_sprite(ff: Firefighter, crew: Crew, squad: Squad, feet: Vector2)
 	var tint := Color.WHITE.lerp(Color(1.0, 0.45, 0.35), clampf(ff.heat_stress, 0.0, 1.0) * 0.6)
 	if not art.draw(self, pose[0], pose[1], pose[2], feet, tint, SpriteArt.helmet_color(squad.type)):
 		return false
+	_pose_drawn = [art, pose[0], pose[1], pose[2]]
 	return true
 
 

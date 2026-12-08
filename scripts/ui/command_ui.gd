@@ -94,6 +94,8 @@ var _witness_index := -1
 var _witness_title: Label
 var _witness_status: Label
 var _witness_answers: Label
+## 관계인 답이 말하듯 한 문장씩 나온다 (2026-12-08)
+var _witness_reveal := SpeechReveal.new()
 var _witness_questions: VBoxContainer  # 질문 단추 (안 물은 것은 누르면 바로 묻고, 물은 것은 그 답을 다시 본다)
 var _witness_move: Button
 ## 관계인 진술 장면 (2026-11-27 사용자 결정 — 무전 카드와 같은 먹물 장면): 뒤 어둡게 · 시민 그림 · 고른 질문 · 그 답
@@ -150,6 +152,8 @@ func setup(p_sim: SimWorld) -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	if _witness != null and _witness.visible:
+		_witness_reveal.step(delta)
 	_refresh -= delta
 	if _refresh <= 0.0:
 		_refresh = REFRESH_S
@@ -1148,11 +1152,16 @@ func _rebuild_witness() -> void:
 			heard.append(q)
 	if _witness_pick != "" and _witness_pick in heard:
 		_witness_question.text = str(SiteSurvey.QUESTIONS[_witness_pick])
-		_witness_answers.text = "“%s”" % str(w.statements[_witness_pick].get("text", ""))
+		# 한 문장은 한 줄, 말하듯 한 문장씩 (같은 답을 다시 그릴 때는 처음부터 다시 하지 않는다)
+		var said := "“%s”" % TextLines.split(str(w.statements[_witness_pick].get("text", "")).strip_edges())
+		if said != _witness_answers.text:
+			_witness_answers.text = said
+			_witness_reveal.start(_witness_answers)
 		_witness_answers.add_theme_color_override("font_color", Color("dcfce7"))
 	else:
 		_witness_question.text = ""
 		_witness_answers.text = "물어볼 것을 고르세요." if near else ""
+		_witness_answers.visible_characters = -1
 		_witness_answers.add_theme_color_override("font_color", DIM_COLOR)
 	for c in _witness_questions.get_children():
 		_witness_questions.remove_child(c)

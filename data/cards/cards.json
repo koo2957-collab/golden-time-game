@@ -362,7 +362,7 @@
       "trigger": "exposure_heating",
       "asker": "현장 대원",
       "urgency": "중요",
-      "text": "{target}이(가) 달궈지고 있습니다 ({from} 화염).",
+      "text": "{from} 화염으로 {target}이(가) 달궈지고 있습니다.",
       "options": [
         {
           "text": "한 조를 경계관창으로 돌려 그 창 냉각",
@@ -540,7 +540,7 @@
       "trigger": "mayday",
       "asker": "현장 대원",
       "urgency": "긴급",
-      "text": "{crew}: 긴급탈출! {who} 대원이 쓰러졌습니다 ({where}).",
+      "text": "{crew}: 긴급탈출! {who} 대원이 쓰러졌습니다. 위치 {where}.",
       "options": [
         {
           "text": "긴급탈출 선포, RIT 투입, 무전 통제",
@@ -701,7 +701,7 @@
       "trigger": "stair_ask",
       "asker": "진입 조",
       "urgency": "중요",
-      "text": "{crew}: 계단 두 곳 확인 — {options}. {floor}으로 어느 계단을 쓸까요?",
+      "text": "{crew}: 계단 두 곳 확인. {options}. {floor}으로 어느 계단을 쓸까요?",
       "options": [
         {
           "text": "{stair_a}으로 올라가라",
@@ -1279,7 +1279,7 @@
       "multi": true,
       "asker": "진입 조",
       "urgency": "중요",
-      "text": "{crew}: 입구 앞 도착. 공기 {air}, {hose}. 확인된 위험: {risk}. 진입 허가 요청합니다.",
+      "text": "{crew}: 입구 앞 도착. 공기 {air}, {hose}. 위험 요소는 {risk}. 진입 허가 요청합니다.",
       "options": [
         {
           "text": "진입 허가 — 바로 진입하라",

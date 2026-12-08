@@ -75,8 +75,9 @@ func send(priority: Priority, sender: String, receiver: String, body: String, ti
 	m.priority = priority
 	m.sender = sender
 	m.receiver = receiver
-	m.body = body
-	m.duration_s = minf(_max_s, _call_s + body.length() * _per_char_s * (_instant_char_scale if instant_orders else 1.0))
+	# 글에만 쓰는 기호(— · 괄호)를 말로 (2026-12-08)
+	m.body = RadioSpeech.spoken(body)
+	m.duration_s = minf(_max_s, _call_s + m.body.length() * _per_char_s * (_instant_char_scale if instant_orders else 1.0))
 	m.queued_tick = tick
 	m.on_sent = on_sent
 	m.mine = sender == CommandSystem.COMMANDER
@@ -103,7 +104,7 @@ func send_ack(priority: Priority, sender: String, receiver: String, body: String
 	m.priority = priority
 	m.sender = sender
 	m.receiver = receiver
-	m.body = body
+	m.body = RadioSpeech.spoken(body)
 	_deliver_now(m, tick)
 	return m
 

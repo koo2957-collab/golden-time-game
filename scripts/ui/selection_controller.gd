@@ -436,14 +436,18 @@ func ping(world: Vector2, text := "", kind := "order", lv := -99) -> void:
 
 ## 알림 자리 표시 (2026-11-27 사용자 결정 — 알림이 어디서 나왔는지): 그 자리에 종류 색 고리가 두 번 퍼지고, 짧은 글을 말풍선으로.
 ## pos = 칸 좌표, lv = 층. 지금 보이지 않는 층이면 그리지 않는다 (칩은 그대로 — 누르면 그 층으로 간다)
-func notice_ping(pos: Vector2, lv: int, color: Color, text: String, seconds: float) -> void:
+## rings = false: 같은 자리에서 이어 말하는 다음 문장 (2026-12-08 무전 말풍선) — 앞 문장 말풍선을 바꾸고 고리는 다시 퍼뜨리지 않는다
+func notice_ping(pos: Vector2, lv: int, color: Color, text: String, seconds: float, rings := true) -> void:
 	if projection == null:
 		return
 	var off := _floor_off(lv)
 	if off == NOT_SHOWN:
 		return
-	_pings.append({"pos": projection.to_screen(pos) + off, "t0": Time.get_ticks_msec(), "kind": "notice", "text": text, "lv": -99,
-		"color": color, "dur": seconds * 1000.0})
+	var at := projection.to_screen(pos) + off
+	if not rings:
+		_pings.assign(_pings.filter(func(p: Dictionary) -> bool: return not (str(p.kind) == "notice" and (p.pos as Vector2).is_equal_approx(at))))
+	_pings.append({"pos": at, "t0": Time.get_ticks_msec(), "kind": "notice", "text": text, "lv": -99,
+		"color": color, "dur": seconds * 1000.0, "rings": rings})
 	queue_redraw()
 
 
@@ -518,7 +522,7 @@ func _draw_notice_ping(p: Dictionary, age: float, z: float, flat: Vector2, font:
 	var dur := float(p.dur)
 	var fade := clampf((dur - age) / 600.0, 0.0, 1.0)
 	draw_set_transform(pos, 0.0, flat)
-	for k in 2:
+	for k in (2 if bool(p.get("rings", true)) else 0):
 		var t := (age - k * 900.0) / 900.0
 		if t < 0.0 or t > 1.0:
 			continue

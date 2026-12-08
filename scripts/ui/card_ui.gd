@@ -9,7 +9,7 @@ extends Control
 ## 누가 말하는지: 묻는 조의 조장(이름·계급) + 출동대 종류별 그림(data/art.json portraits). 조가 아니면 카드의 asker 글자
 ## 조장의 판단 장면 (카드 scene: judgment, 2026-11-14 사용자 결정 — 프로스트펑크의 독백 방식, 사용자 예시 그림):
 ##   대원이 스스로 판단할 일은 무전이 아니라 그 조장의 속말로 보여 준다. 왼쪽에 얼굴 반쪽 그림(portraits_half), 세로 줄,
-##   오른쪽에 기울인 글씨의 속말과 선택 단추. 꼬리표가 '무전' 대신 '조장의 판단'이고 색이 다르다 (누구로서 고르는지 헷갈리지 않게)
+##   오른쪽에 작은따옴표(‘ ’)로 감싼 주황빛 속말과 선택 단추 (2026-12-08 사용자: 기울인 글씨는 어색하다 — 한국어에서 속으로 한 말은 작은따옴표). 꼬리표가 '무전' 대신 '조장의 판단'이고 색이 다르다 (누구로서 고르는지 헷갈리지 않게)
 
 signal order_issued(order: CommandOrder)
 ## 장면이 뜨거나 닫힘 (World가 훈련 방식에서 시간을 멈추고 푼다)
@@ -32,6 +32,9 @@ const LINE_COLOR := Color(0.78, 0.9, 0.95, 0.85)
 ## 꼬리표 색: 지휘관에게 오는 무전 / 조장의 판단
 const RADIO_TAG := Color("7dd3fc")
 const JUDGMENT_TAG := Color("fdba74")
+## 속말 글자 색 (꼬리표보다 밝은 주황)
+const MONOLOGUE_COLOR := Color("fed7aa")
+const SPOKEN_COLOR := Color(0.86, 0.88, 0.9)
 ## 현장 보기 중 장면의 불투명도 — 화면 설정값
 const PEEK_ALPHA := 0.05
 
@@ -49,7 +52,8 @@ var _who: Label
 var _tag: Label
 var _vline: ColorRect
 var _box: VBoxContainer
-var _italic: FontVariation
+## 말하는 것처럼 한 문장씩 (2026-12-08)
+var _reveal := SpeechReveal.new()
 var _ornament: Control
 var _head: Label
 var _text: Label
@@ -143,10 +147,6 @@ func setup(p_sim: SimWorld) -> void:
 	_vline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vline.visible = false
 	_panel.add_child(_vline)
-	# 속말은 기울인 글씨로
-	_italic = FontVariation.new()
-	_italic.base_font = ThemeDB.fallback_font
-	_italic.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.2, 1.0), Vector2.ZERO)
 	# 오른쪽: 꼬리표 → 꾸밈 줄 → 누구·어디(작게) → 제목(크게) → 무전 내용 → 선택 단추
 	var box := VBoxContainer.new()
 	box.position = Vector2(530, 96)
@@ -189,7 +189,7 @@ func setup(p_sim: SimWorld) -> void:
 	# 제목·선택지와 같이 가운데 맞춤 (2026-12-07 — 문장마다 줄을 바꾸니 왼쪽 맞춤이면 들쭉날쭉했다)
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.add_theme_font_size_override("font_size", 18)
-	_text.add_theme_color_override("font_color", Color(0.86, 0.88, 0.9))
+	_text.add_theme_color_override("font_color", SPOKEN_COLOR)
 	_text.add_theme_constant_override("line_spacing", 5)
 	box.add_child(_text)
 	var gap := Control.new()
@@ -326,6 +326,8 @@ func _process(delta: float) -> void:
 	if c.uid != _shown_uid:
 		_shown_uid = c.uid
 		_fill(c)
+	if not peeking:
+		_reveal.step(delta)
 	# 화면 정가운데에 (2026-11-14 사용자 결정 — 예전에는 오른쪽 무전 기록 패널을 뺀 지도 영역 가운데라 왼쪽으로 쏠려 보였다).
 	# 장면은 다른 화면 요소 위에 그린다. 화면이 작으면 줄여서 넣는다
 	var k := minf(1.0, minf(size.x / (SCENE.x + 40.0), size.y / (SCENE.y + 40.0)))
@@ -410,17 +412,27 @@ func _fill(c: CardSystem.Card) -> void:
 	_head.text = str(c.spec.get("title", ""))
 	_head.add_theme_color_override("font_color", _accent)
 	_ornament.queue_redraw()
-	_text.text = TextLines.split(c.monologue if judgment and c.monologue != "" else spoken(c.text))
 	if judgment:
-		_text.add_theme_font_override("font", _italic)
+		_text.text = monologue_text(c.monologue if c.monologue != "" else spoken(c.text))
+		_text.add_theme_color_override("font_color", MONOLOGUE_COLOR)
 	else:
-		_text.remove_theme_font_override("font")
+		_text.text = TextLines.split(spoken(c.text))
+		_text.add_theme_color_override("font_color", SPOKEN_COLOR)
+	_reveal.start(_text)
 	for i in _buttons.size():
 		var b := _buttons[i]
 		b.visible = i < c.options.size()
 		if b.visible:
 			b.text = str(c.options[i].text)
 			b.tooltip_text = "숫자키 %d" % (i + 1)
+
+
+## 속말: 문장마다 줄을 나누고 전체를 작은따옴표로 감싼다 (한국어 문장 부호 — 마음속으로 한 말)
+static func monologue_text(text: String) -> String:
+	var t := TextLines.split(text.strip_edges())
+	if t == "" or t.begins_with("‘"):
+		return t
+	return "‘%s’" % t
 
 
 ## 분대 배지: 아래 팀 초상과 같은 모양 (분대 색 원 + 짧은 이름 + 노란 무전 표시)
@@ -507,6 +519,14 @@ static func feedback_text(c: CardSystem.Card, index: int) -> String:
 	var refs: Array = c.spec.get("sop_ref", [])
 	var ref := ", ".join(PackedStringArray(refs)) if not refs.is_empty() else ""
 	return grade if ref == "" else "%s — %s" % [grade, ref]
+
+
+## 장면을 누르면 나오던 글이 바로 다 보인다 (단추를 누른 것이면 그 단추도 그대로 눌린다)
+func _input(event: InputEvent) -> void:
+	if not _panel.visible or _reveal.done():
+		return
+	if event is InputEventMouseButton and event.pressed and _panel.get_global_rect().has_point(event.position):
+		_reveal.finish()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

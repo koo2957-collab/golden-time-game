@@ -210,7 +210,8 @@ func _run() -> void:
 	var w0 = sim.command.survey.witnesses[0]
 	_check("관계인 장면: 시민 그림", cui._witness_portrait.texture != null, true)
 	cui.ask_witness(["victims"] as Array[String])
-	var said_victims := str(w0.statements["victims"].get("text", ""))
+	# 답은 한 문장에 한 줄로 보인다 (2026-12-08)
+	var said_victims := TextLines.split(str(w0.statements["victims"].get("text", "")).strip_edges())
 	_check("질문을 누르면 그 질문의 답만 보인다 (장면은 그대로)", [cui.witness_visible(), cui.witness_answer().contains(said_victims)], [true, true])
 	var other := ""
 	for q in cui.witness_question_keys():
@@ -219,7 +220,7 @@ func _run() -> void:
 			break
 	if other != "":
 		cui.ask_question(other)
-		_check("다른 질문을 누르면 그 답으로 바뀐다", [cui.witness_answer().contains(str(w0.statements[other].get("text", ""))), cui.witness_answer().contains(said_victims)], [true, false])
+		_check("다른 질문을 누르면 그 답으로 바뀐다", [cui.witness_answer().contains(TextLines.split(str(w0.statements[other].get("text", "")).strip_edges())), cui.witness_answer().contains(said_victims)], [true, false])
 		cui.ask_question("victims")
 		_check("물은 질문을 다시 누르면 다시 묻지 않고 그 답만", cui.witness_answer().contains(said_victims), true)
 	cui._close(cui._witness)

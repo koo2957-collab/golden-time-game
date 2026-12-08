@@ -205,8 +205,9 @@ var _ext_windows: Dictionary = {}
 var _fire_rooms: Dictionary = {}
 ## 그 가운데 불을 똑똑히 보는(또는 똑똑히 본 적 있는) 방 — 방 가득한 화염 그림은 이 방만 (유리 너머는 창 불빛만, 2026-12-07)
 var _fire_rooms_clear: Dictionary = {}
-## 이번에 그릴 랜턴 빛 [점들, 색들] — 대원을 그릴 때 모아 연기 위에 그린다 (연기 속에서 빛이 보이게)
+## 이번에 그릴 랜턴 빛 [점들, 색들] — 대원을 그릴 때 모아 덧칠 층(LanternLayer)에 넘긴다 (연기 위, 빛처럼 밝게)
 var _lanterns: Array = []
+var _lantern_layer: LanternLayer
 
 var _furniture_h: Dictionary = {}  # level -> PackedFloat32Array
 var _opening_of: Dictionary = {}  # Vector3i -> Opening
@@ -1308,6 +1309,8 @@ func _process(_delta: float) -> void:
 	if _glow == null:
 		_glow = FireGlowLayer.new()
 		add_child(_glow)
+		_lantern_layer = LanternLayer.new()
+		add_child(_lantern_layer)
 		# 연기층 질감을 반복해 입힌다 (P15-FX)
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	# 아래층(보이기만 하는 층)은 시뮬레이션 틱이 바뀔 때만, 두 아래층이 틱을 번갈아 다시 그린다 (R17 성능).
@@ -2803,41 +2806,72 @@ func _draw_lantern(ff: Firefighter, p: Vector2) -> void:
 	var half := deg_to_rad(lerpf(float(cfg.get("min_angle_deg", 18.0)), float(cfg.get("max_angle_deg", 50.0)), k)) * 0.5
 	var ang := int(_facing.get(ff.id, 1)) * PI / 4.0
 	var rgb: Array = cfg.get("color", [1.0, 0.95, 0.75])
-	var a := lerpf(float(cfg.get("smoke_alpha", 0.32)), float(cfg.get("alpha", 0.22)), k)
-	var near := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), a)
-	var far := Color(near, a * float(cfg.get("floor_ratio", 0.35)))
+	var base := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
+	# 연기가 짙을수록 빛줄기 자체가 뿌옇게 보이고(연기 입자에 흩어짐) 바닥 빛은 흐리다. 맑으면 그 반대
+	var beam_a := lerpf(float(cfg.get("beam_smoke_alpha", 0.5)), float(cfg.get("beam_alpha", 0.18)), k)
+	var pool_a := lerpf(float(cfg.get("pool_smoke_alpha", 0.15)), float(cfg.get("pool_alpha", 0.45)), k)
 	var start := float(cfg.get("start_m", 0.15)) / cell
 	var r := len_m / cell
-	var n := maxi(3, int(cfg.get("segments", 9)))
+	var n := maxi(4, int(cfg.get("segments", 12)))
+	var edge_pow := float(cfg.get("edge_power", 1.6))
 	# 헬멧 높이 (낮은 자세면 낮게) — 빛은 거기서 나와 앞 바닥에 닿는다
 	var hm := float(cfg.get("height_m", 1.7)) * (CROUCH_SCALE if ff.crouched else 1.0)
 	var dir := Vector2.from_angle(ang)
-	var pts := PackedVector2Array([proj.to_screen(p + dir * start, hm)])
-	var cols := PackedColorArray([near])
-	for j in n + 1:
-		var t := ang - half + 2.0 * half * j / n
-		pts.append(proj.to_screen(p + Vector2.from_angle(t) * r, 0.02))
-		cols.append(far)
-	_lanterns.append([pts, cols])
-	# 바닥에 닿는 둥근 빛 (빛줄기 끝 쪽)
-	var spot_r := r * sin(half) * float(cfg.get("spot_ratio", 1.0))
-	var c0 := p + dir * r * 0.82
-	var ring := PackedVector2Array()
-	var rc := PackedColorArray()
-	ring.append(proj.to_screen(c0, 0.02))
-	rc.append(Color(near, a * float(cfg.get("spot_alpha", 0.6))))
+	var src := proj.to_screen(p + dir * start, hm)
+	# 빛줄기 두 겹: 넓고 옅은 바깥 + 좁고 밝은 가운데. 가운데에서 가장자리로 갈수록 0.
+	# 길이로는 헬멧(src_ratio) → 가운데쯤(mid_at, 가장 밝음) → 끝(0)으로 흐려져 바닥에서 선이 생기지 않는다
+	var mid_at := float(cfg.get("mid_at", 0.55))
+	var src_k := float(cfg.get("src_ratio", 0.6))
+	var mid_h := hm * (1.0 - mid_at)
+	for layer: Array in [[1.0, 1.0], [float(cfg.get("core_ratio", 0.45)), float(cfg.get("core_alpha", 0.8))]]:
+		var hw := half * float(layer[0])
+		var la := beam_a * float(layer[1])
+		for j in n:
+			var t0 := -hw + 2.0 * hw * j / n
+			var t1 := -hw + 2.0 * hw * (j + 1) / n
+			var e0 := 1.0 - pow(absf(t0) / hw, edge_pow)
+			var e1 := 1.0 - pow(absf(t1) / hw, edge_pow)
+			var d0 := Vector2.from_angle(ang + t0)
+			var d1 := Vector2.from_angle(ang + t1)
+			# 가운데 점: 빛줄기를 따라 내려오는 중간 높이 (헬멧과 바닥 사이)
+			var m0 := proj.to_screen(p + dir * start + (d0 * r - dir * start) * mid_at, mid_h)
+			var m1 := proj.to_screen(p + dir * start + (d1 * r - dir * start) * mid_at, mid_h)
+			var cm0 := Color(base, la * e0)
+			var cm1 := Color(base, la * e1)
+			_lanterns.append([PackedVector2Array([src, m0, m1]),
+				PackedColorArray([Color(base, la * src_k * 0.5 * (e0 + e1)), cm0, cm1])])
+			_lanterns.append([PackedVector2Array([m0, proj.to_screen(p + d0 * r, 0.02), proj.to_screen(p + d1 * r, 0.02), m1]),
+				PackedColorArray([cm0, Color(base, 0.0), Color(base, 0.0), cm1])])
+	# 바닥에 닿는 빛 웅덩이: 빛줄기 끝 쪽에 빛 방향으로 긴 타원 (가운데가 밝고 가장자리 0), 가운데 작은 밝은 점
+	var across := r * sin(half) * float(cfg.get("pool_width_ratio", 0.9))
+	var along := r * float(cfg.get("pool_len_ratio", 0.3))
+	var c0 := p + dir * r * float(cfg.get("pool_at", 0.75))
+	var side := dir.orthogonal()
+	for ring: Array in [[1.0, pool_a], [float(cfg.get("hot_ratio", 0.4)), pool_a * float(cfg.get("hot_alpha", 0.9))]]:
+		var s := float(ring[0])
+		var pts := PackedVector2Array([proj.to_screen(c0, 0.02)])
+		var cols := PackedColorArray([Color(base, float(ring[1]))])
+		for j in 17:
+			var t := TAU * j / 16.0
+			pts.append(proj.to_screen(c0 + (dir * cos(t) * along + side * sin(t) * across) * s, 0.02))
+			cols.append(Color(base, 0.0))
+		_lanterns.append([pts, cols])
+	# 헬멧의 작은 광원 (어두운 연기 속에서 대원 위치를 알려 주는 점)
+	var lamp_px := float(cfg.get("lamp_px", 6.0))
+	var lp := PackedVector2Array([src])
+	var lc := PackedColorArray([Color(base, float(cfg.get("lamp_alpha", 0.9)))])
 	for j in 13:
 		var t := TAU * j / 12.0
-		ring.append(proj.to_screen(c0 + Vector2(cos(t), sin(t)) * spot_r, 0.02))
-		rc.append(Color(near, 0.0))
-	_lanterns.append([ring, rc])
+		lp.append(src + Vector2(cos(t), sin(t) * 0.8) * lamp_px)
+		lc.append(Color(base, 0.0))
+	_lanterns.append([lp, lc])
 
 
-## 모은 랜턴 빛을 그린다 (연기 위 — 짙은 연기 속에서도 빛줄기가 보인다). 외부 화면은 외벽이 가리므로 그리지 않는다
+## 모은 랜턴 빛을 덧칠 층에 넘긴다 (연기 위 — 짙은 연기 속에서도 빛줄기가 보인다). 외부 화면은 외벽이 가리므로 그리지 않는다
 func _draw_lanterns() -> void:
-	if not _outside():
-		for l: Array in _lanterns:
-			draw_polygon(l[0], l[1])
+	if _lantern_layer:
+		_lantern_layer.polys = [] if _outside() else _lanterns.duplicate()
+		_lantern_layer.queue_redraw()
 	_lanterns.clear()
 
 

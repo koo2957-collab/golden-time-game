@@ -243,7 +243,7 @@ func test_second_due_skips_staging() -> void:
 	assert_eq([res.is_staged(p2.id), res.on_scene(p2.id), res.is_staged(p3.id)], [false, true, true], "2착은 바로 현장 활동, 3착부터 대기1단계")
 	_until(sim, func() -> bool: return not sim.command.radio.busy(), 60.0)
 	var texts := _radio_texts(sim, sim.command.radio)
-	assert_true(_any_begins(texts, "현장지휘관, 진압2. 현장 도착 (2착"), "2착 도착 보고 (%s)" % [texts])
+	assert_true(_any_begins(texts, "현장지휘관, 진압2. 현장 도착, 2착"), "2착 도착 보고 (%s)" % [texts])
 	assert_true(_any_begins(texts, "현장지휘관, 진압3. 대기1단계 장소 도착"), "3착은 대기1단계 보고")
 	# 2착은 투입 무전 없이 바로 명령을 받는다
 	var crew := p2.crews[0]

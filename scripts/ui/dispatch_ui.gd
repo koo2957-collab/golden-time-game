@@ -57,6 +57,8 @@ var _ornament: Control
 var _who: Label
 var _head: Label
 var _text: Label
+## 말하는 것처럼 한 문장씩 (2026-12-08 사용자 결정)
+var _reveal := SpeechReveal.new()
 var _grid: GridContainer
 var _desc: Label
 var _confirm: Button
@@ -621,6 +623,7 @@ func _process(delta: float) -> void:
 	if not active:
 		return
 	_refresh()
+	_reveal.step(delta)
 	_place()
 
 
@@ -703,6 +706,10 @@ func _fill(s: Dictionary) -> void:
 	if str(s.kind) == "brief":
 		_text.text = _facts(_text.text)
 	var closing := str(s.kind) == "done"
+	# 말하듯 한 문장씩 (남은 시간이 줄어드는 마지막 장면은 바로)
+	_reveal.start(_text)
+	if closing:
+		_reveal.finish()
 	_count.text = "" if closing else "%d / %d" % [index + 1, steps.size()]
 	_ornament.queue_redraw()
 	for b in _buttons:
@@ -770,6 +777,14 @@ func feedback_text(s: Dictionary) -> String:
 	var grade := str(s.options[s.picked[0]].get("grade", ""))
 	var refs: Array = (s.get("spec", {}) as Dictionary).get("sop_ref", [])
 	return grade if refs.is_empty() else "%s — %s" % [grade, ", ".join(PackedStringArray(refs))]
+
+
+## 장면을 누르면 나오던 글이 바로 다 보인다 (단추를 누른 것이면 그 단추도 그대로 눌린다)
+func _input(event: InputEvent) -> void:
+	if not active or _scene == null or not _scene.visible or _reveal.done():
+		return
+	if event is InputEventMouseButton and event.pressed and _scene.get_global_rect().has_point(event.position):
+		_reveal.finish()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

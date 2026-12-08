@@ -396,10 +396,10 @@ func _request_entry(c: Crew, tick: int) -> void:
 		air.append("%d%%" % roundi(ff.air_ratio() * 100.0))
 	var factors: PackedStringArray = v.factors
 	var body := "%s, %s 입구 앞. 공기 %s, %s.%s 진입 허가 요청." % [_crew_name(c), fire.building.floor_name(c.leader.level),
-		" · ".join(air), str(v.hose), (" 확인된 위험: %s." % " · ".join(factors)) if not factors.is_empty() else ""]
+		", ".join(air), str(v.hose), (" 위험 요소는 %s." % ", ".join(factors)) if not factors.is_empty() else ""]
 	_entry_asking[sid] = true
-	var ctx := {"crew_id": c.id, "crew": _crew_name(c), "squad": squad.name, "squad_id": sid, "air": " · ".join(air),
-		"hose": v.hose, "risk": " · ".join(factors) if not factors.is_empty() else "특이사항 없음",
+	var ctx := {"crew_id": c.id, "crew": _crew_name(c), "squad": squad.name, "squad_id": sid, "air": ", ".join(air),
+		"hose": v.hose, "risk": ", ".join(factors) if not factors.is_empty() else "특이사항 없음",
 		"verdict": v.verdict, "reason": v.reason}
 	# 즉시 지시 모드: 문 앞에 닿으면 요청이 바로 카드로 (지휘관의 결정을 기다리는 무전)
 	radio.send_ack(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, body, tick, _on_entry_asked.bind(sid, ctx, factors))
@@ -1085,11 +1085,12 @@ func _on_declared(tick: int) -> void:
 		"correct": report.correct,
 		"scored": report.scored,
 	})
-	var body := "지휘권 선언과 최초 상황보고 수신."
+	# 상황실은 말투로 (2026-12-08 사용자: 상황실 무전이 글처럼 느껴진다)
+	var body := "지휘권 선언과 최초 상황보고 잘 받았습니다."
 	if resources.support_options().has(support):
 		var names := resources.request_support(support, tick)
 		if not names.is_empty():
-			body += " %s 지원 출동." % "·".join(names)
+			body += " %s 지원 출동시키겠습니다." % ", ".join(names)
 	radio.send(Radio.Priority.TACTICS, DISPATCH_CENTER, COMMANDER, body, tick)
 
 
@@ -1147,9 +1148,9 @@ func _on_strategy_received(tick: int, s: Strategy) -> void:
 
 func _on_support_received(tick: int, level: String) -> void:
 	var names := resources.request_support(level, tick)
-	var body := "%s 수신." % level
+	var body := "%s 요청 받았습니다." % level
 	if not names.is_empty():
-		body += " %s 출동." % "·".join(names)
+		body += " %s 출동시키겠습니다." % ", ".join(names)
 	radio.send(Radio.Priority.TACTICS, DISPATCH_CENTER, COMMANDER, body, tick)
 
 
@@ -1901,7 +1902,7 @@ func _step_floor_goals(tick: int) -> void:
 				best = "b"
 			events.add(tick, "stair_ask", {"crew": _crew_name(c), "crew_id": id, "level": goal, "options": " · ".join(names),
 				"floor": fire.building.floor_name(goal), "stair_a": names[0], "stair_b": names[1], "core_a": a, "core_b": b, "best": best})
-			radio.send(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "계단 %d곳 확인 — %s. %s으로 어느 계단을 쓸까요?" % [known.size(), " · ".join(names), fire.building.floor_name(goal)], tick)
+			radio.send(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "계단 %d곳 확인. %s. %s으로 어느 계단을 쓸까요?" % [known.size(), ", ".join(names), fire.building.floor_name(goal)], tick)
 			continue
 		# 아는 계단이 하나면 그 계단, 아직 못 봤으면 가장 가까운 계단 (대원 스스로)
 		var pick: int = known[0] if known.size() == 1 else options[0]

@@ -81,6 +81,19 @@ func _run() -> void:
 		sim.step_ticks(1)
 		await process_frame
 	await _snap(out, "fog_2_crew_inside")
+	# 랜턴 확대 (2026-12-08): 연기 찬 방의 둘째 조 → 불난 방의 첫째 조
+	var zoom_cam: Camera2D = world.camera
+	var keep_zoom := zoom_cam.zoom
+	var keep_pos := zoom_cam.position
+	for pair: Array in [[1, "lantern_zoom_smoke"], [0, "lantern_zoom_fire"]]:
+		if sim.units.crews.size() > int(pair[0]):
+			world._jump_to_crew(sim.units.crews[int(pair[0])].id)
+			for i in 30:
+				await process_frame
+			zoom_cam.zoom = keep_zoom * 2.2
+			await _snap(out, str(pair[1]))
+	zoom_cam.zoom = keep_zoom
+	zoom_cam.position = keep_pos
 	sim.perception.enabled = false
 	sim.step_ticks(1)
 	await _snap(out, "fog_3_fog_off")

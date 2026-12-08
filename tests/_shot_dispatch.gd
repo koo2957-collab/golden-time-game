@@ -49,6 +49,10 @@ func _run() -> void:
 		if not seen.has(kind):
 			seen[kind] = true
 			d.real_s = d.real_total() * (0.08 + 0.12 * seen.size())
+			# 말하듯 나오는 글은 다 나온 뒤 찍는다 (2026-12-08)
+			for i in 3:
+				await process_frame
+			d._reveal.finish()
 			await _shot(out, "shot_dispatch%s_scene_%s" % [tail, kind])
 		if str(s.mode) == "pick":
 			d.choose(0)

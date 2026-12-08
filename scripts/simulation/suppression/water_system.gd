@@ -274,12 +274,16 @@ func order_vehicle_move(vehicle_id: int, target: Vector2i, tick: int) -> bool:
 		if absf(along) >= VEHICLE_MIN_MOVE_CELLS:
 			events.add(tick, "vehicle_blocked", {"vehicle": _name(v), "driver": v.driver_label()})
 		return false
+	var cut := links_broken_by_move(vehicle_id)
 	v.drive(reach)
 	v.pending_hydrant = -1
 	v.pending_supply = -1
 	# 지휘관이 차를 다른 곳으로 보내면 운전원의 자동 중계도 그만둔다 (지휘관 지시가 먼저)
 	relay_after_hydrant.erase(v.id)
 	_disconnect(v, tick)
+	# 급수가 끊겼으면 운전원이 알린다 (2026-12-08 사용자: 차를 옮기면 급수가 끊긴다 — 판단 결과가 보이게)
+	if not cut.is_empty():
+		events.add(tick, "vehicle_moved_cut", {"vehicle": _name(v), "driver": v.driver_label(), "links": ", ".join(cut)})
 	return true
 
 
@@ -332,30 +336,101 @@ func _vehicle_can_be_at(v: Vehicle, center: Vector2) -> bool:
 	return true
 
 
-## 소화전 점령: 가까우면 바로 연결, 멀면 소화전 앞 도로로 이동한 뒤 연결
-func connect_hydrant(vehicle_id: int, hydrant: int, tick: int) -> void:
+## 소화전 점령: 차는 그 자리에 둔다 (2026-12-08 사용자 결정 — 한 번 세운 차는 후착대가 계속 오고 방수 중에는 옮길 수 없어,
+## 실무에서는 차를 옮기기보다 수관을 깐다. SOP 200-3.1.2.2 "소화전 점령 및 수관을 전개하여"). 흡수관 거리(hydrant_range_m) 안이면
+## 바로 결합, 그보다 멀면 운전원이 차에 실린 수관(hose_sections × hose_section_m) 안에서 깔아 연결한다 — 시간은 수관 본수만큼.
+## 그보다 멀면 하지 않고 "수관이 모자란다"고 알린다 (차를 옮기는 것은 지휘관이 땅 우클릭으로 따로 정한다). 시작했으면 true
+func connect_hydrant(vehicle_id: int, hydrant: int, tick: int) -> bool:
 	var v := units.get_vehicle(vehicle_id)
 	if v == null or hydrant < 0 or hydrant >= building.hydrants.size():
-		return
-	if _hydrant_distance(v, hydrant) <= _hydrant_range:
-		_start_work(v, "hydrant", hydrant, _hydrant_distance(v, hydrant) * _cell_m, tick)
-		return
-	if order_vehicle_move(vehicle_id, building.hydrants[hydrant], tick):
-		v.pending_hydrant = hydrant
+		return false
+	var d := _hydrant_distance(v, hydrant)
+	if d > _hydrant_range and d > v.hose_max_cells:
+		_too_far(v, "hydrant_too_far", d, tick)
+		return false
+	_start_work(v, "hydrant", hydrant, d * _cell_m, tick)
+	return true
 
 
-## 물탱크차 → 펌프차 급수: 가까우면 바로 연결, 멀면 펌프차 쪽으로 이동한 뒤 연결
-func connect_supply(tanker_id: int, pump_id: int, tick: int) -> void:
+## 물탱크차 → 펌프차 급수: 차는 그 자리에 두고 물탱크차 수관(hose_sections × hose_section_m, 2026-12-08 사용자: 15m 10본) 안에서
+## 깔아 연결한다. 그보다 멀면 하지 않고 알린다. 시작했으면 true
+func connect_supply(tanker_id: int, pump_id: int, tick: int) -> bool:
 	var t := units.get_vehicle(tanker_id)
 	var p := units.get_vehicle(pump_id)
 	if t == null or p == null or t == p or t.transfer_lpm <= 0.0 or not p.is_pump():
-		return
-	if t.pos.distance_to(p.pos) <= _supply_range:
-		_start_work(t, "supply", pump_id, t.pos.distance_to(p.pos) * _cell_m, tick)
-		return
-	# 펌프차 쪽으로 가다 차체가 닿기 직전에서 멈춘다
-	if order_vehicle_move(tanker_id, p.cell(), tick):
-		t.pending_supply = pump_id
+		return false
+	var d := t.pos.distance_to(p.pos)
+	if d > _supply_range and d > t.hose_max_cells:
+		_too_far(t, "supply_too_far", d, tick, p)
+		return false
+	_start_work(t, "supply", pump_id, d * _cell_m, tick)
+	return true
+
+
+## 수관이 모자라 급수 연결을 하지 못함: 운전원이 몇 본 모자란지 알린다
+func _too_far(v: Vehicle, kind: String, dist_cells: float, tick: int, to: Vehicle = null) -> void:
+	var sec := float(_tt.get("hose_length_m", 15.0))
+	var have := floori(v.hose_max_cells * _cell_m / sec)
+	var need := ceili(dist_cells * _cell_m / sec)
+	var ctx := {"vehicle": _name(v), "driver": v.driver_label(), "dist_m": roundi(dist_cells * _cell_m), "have": have, "short": maxi(1, need - have)}
+	if to:
+		ctx["to"] = _name(to)
+	events.add(tick, kind, ctx)
+
+
+## 급수 연결에 드는 수관 [본수, 거리 m] — 화면의 미리보기 글(우클릭 대상 안내)이 쓴다. 너무 멀면 본수가 음수(모자란 본수 × -1)
+func supply_plan(v: Vehicle, dist_cells: float, hydrant := false) -> Array:
+	var sec := float(_tt.get("hose_length_m", 15.0))
+	var dist_m := dist_cells * _cell_m
+	if hydrant and dist_cells <= _hydrant_range:
+		return [0, roundi(dist_m)]
+	var need := ceili(maxf(dist_m, 0.1) / sec)
+	if dist_cells > v.hose_max_cells and not (not hydrant and dist_cells <= _supply_range):
+		return [-maxi(1, need - floori(v.hose_max_cells * _cell_m / sec)), roundi(dist_m)]
+	return [need, roundi(dist_m)]
+
+
+## 급수 연결 예상 시간 (초) — 미리보기 글. _start_work 와 같은 계산 (차 옆에 도울 조가 있으면 둘이서)
+func supply_seconds(v: Vehicle, dist_cells: float, hydrant := false) -> float:
+	return _work_base_s(hydrant, dist_cells * _cell_m) * (1.0 if _helper_crew(v) >= 0 else 2.0)
+
+
+## 급수 연결 작업에 쓰는 수관 본수 (차 쪽 결합 여유 1본 포함)
+func _work_lengths(dist_m: float) -> int:
+	return ceili(maxf(dist_m, 0.1) / float(_tt.get("hose_length_m", 15.0))) + 1
+
+
+## 급수 연결 작업의 2인 기준 시간 (초): 수관 본수만큼 펴기 + 양쪽 결합 (+ 소화전 점령)
+func _work_base_s(hydrant: bool, dist_m: float) -> float:
+	var base := float(_tt.get("hose_length_s", 15.0)) * _work_lengths(dist_m) + float(_tt.get("coupling_s", 5.0)) * 2.0
+	if hydrant:
+		base += float(_tt.get("hydrant_occupy_s", 20.0))
+	return base
+
+
+## 소화전에서 차체까지의 거리 (칸) — 미리보기
+func hydrant_distance(v: Vehicle, hydrant: int) -> float:
+	return _hydrant_distance(v, hydrant)
+
+
+## 이 차를 옮기면 끊기는 급수 연결 (소화전·물탱크차 급수·중계 송수 — 보내는 쪽과 받는 쪽 모두). 없으면 빈 목록
+func links_broken_by_move(vehicle_id: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var v := units.get_vehicle(vehicle_id)
+	if v == null:
+		return out
+	if v.hydrant >= 0:
+		out.append("소화전")
+	if v.supply_to >= 0:
+		var p := units.get_vehicle(v.supply_to)
+		if p:
+			out.append("%s 급수" % _name(p))
+	for t in units.vehicles:
+		if t.supply_to == v.id:
+			out.append("%s에서 받는 급수" % _name(t))
+	if v.work.get("kind", "") in ["hydrant", "supply"]:
+		out.append("하고 있던 %s" % str(v.work.get("label", "급수 연결")))
+	return out
 
 
 ## 송수구 연결: 펌프차가 송수구 가까이(소화전 연결 거리의 1.5배, 수관 한 본 안) 있으면 연결한다
@@ -1330,10 +1405,8 @@ func _nozzle_crew(c: Compartment) -> String:
 
 ## 운전원 작업 시작: 소화전 점령·물탱크차 급수·송수구 연결. 시간 = 점령 + 호스 본 수 × 1본 연장 + 결합 × 2 (2인 기준, 혼자면 2배)
 func _start_work(v: Vehicle, kind: String, target: int, dist_m: float, tick: int) -> void:
-	var lengths := ceili(maxf(dist_m, 0.1) / float(_tt.get("hose_length_m", 15.0))) + 1
-	var base := float(_tt.get("hose_length_s", 15.0)) * lengths + float(_tt.get("coupling_s", 5.0)) * 2.0
-	if kind == "hydrant":
-		base += float(_tt.get("hydrant_occupy_s", 20.0))
+	var lengths := _work_lengths(dist_m)
+	var base := _work_base_s(kind == "hydrant", dist_m)
 	var helper := _helper_crew(v)
 	var people := 2 if helper >= 0 else 1
 	var total := base * (2.0 if people == 1 else 1.0)

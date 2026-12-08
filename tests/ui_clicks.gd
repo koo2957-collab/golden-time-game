@@ -199,7 +199,7 @@ func _run() -> void:
 	var tacb := _issued_since(sim, n0).filter(func(c): return c is CommandOrder and c.action == "floor_mission")
 	_check("층 막대 2층 우클릭 → 2층 기본 임무 바로", [mui.order.visible, tacb.size(), tacb[0].value if not tacb.is_empty() else -1], [false, 1, up])
 
-	# 9) 진입구 우클릭 → 그 문으로 (진입 허가는 문 앞에서)
+	# 9) 진입구 우클릭 → 그 문으로 들어가 기본 임무 (진입 허가는 문 앞에서) — 2026-12-08 사용자 결정: 문 앞까지만 가던 것을 임무까지
 	for k in crew.list.size():
 		var c := sim.pathfinder.nearest_walkable(ground, Vector2i(e.outside.x + k, e.outside.y + 3))
 		crew.list[k].pos = Vector2(c) + Vector2(0.5, 0.5)
@@ -208,7 +208,12 @@ func _run() -> void:
 	n0 = sim.issued.size()
 	sel._right_click_at(proj.to_screen(Vector2(e.door) + Vector2(0.5, 0.5)), Vector2(600, 300))
 	var orders := _issued_since(sim, n0).filter(func(c): return c is CommandOrder)
-	_check("진입구 우클릭 → 그 문으로 (approach)", [orders.size(), str(orders[0].action) if not orders.is_empty() else "", orders[0].value if not orders.is_empty() else -1], [1, "approach", e.index])
+	_check("진입구 우클릭 → 그 문으로 층 임무 (floor_mission, 신고된 발화층)", [orders.size(), str(orders[0].action) if not orders.is_empty() else "",
+		orders[0].value if not orders.is_empty() else -1, int(orders[0].answers.get("entry", -1)) if not orders.is_empty() else -2],
+		[1, "floor_mission", sel.entry_mission_level(e), e.index])
+	# 진입구 문에 마우스를 대면 문 전체 강조 + 할 임무·층 안내
+	sel._update_guide(proj.to_screen(Vector2(e.door) + Vector2(0.5, 0.5)), -1)
+	_check("진입구 문에 올리면 문 강조 + 임무 안내", [str(sel._g_obj.get("kind", "")), str(sel._g_obj.get("text", "")).contains(sim.building.floor_name(sel.entry_mission_level(e)))], ["door", true])
 
 	# 10) 지휘관을 고르면 땅 우클릭 = 지휘관 이동. 분대를 고른 채 시킬 일이 없는 곳은 아무 지시도 없다
 	sel._set_selection([] as Array[int], [] as Array[int], true)

@@ -2268,12 +2268,32 @@ func _slab(pts: PackedVector2Array, h0: float, h1: float, color: Color, top := t
 
 ## 문·창이 놓인 벽의 방향: "S" = 벽이 가로(서↔동)로 이어져 남쪽 면이 보인다, "E" = 세로로 이어져 동쪽 면이 보인다
 func _opening_face(x: int, y: int) -> String:
-	var b := sim.building
+	return opening_face(sim.building, level, x, y)
+
+
+## 문·창 칸이 붙은 벽의 방향: "S" = 동서로 뻗은 벽(면이 남쪽), "E" = 남북으로 뻗은 벽. 선택 강조(SelectionController)도 쓴다
+static func opening_face(b: BuildingData, lv: int, x: int, y: int) -> String:
 	var wallish := [BuildingData.Cell.WALL, BuildingData.Cell.DOOR, BuildingData.Cell.WINDOW]
-	var at := func(dx: int, dy: int) -> bool: return b.in_bounds(x + dx, y + dy) and b.cell(level, x + dx, y + dy) in wallish
+	var at := func(dx: int, dy: int) -> bool: return b.in_bounds(x + dx, y + dy) and b.cell(lv, x + dx, y + dy) in wallish
 	var horiz: bool = at.call(-1, 0) or at.call(1, 0)
 	var vert: bool = at.call(0, -1) or at.call(0, 1)
 	return "E" if vert and not horiz else "S"
+
+
+## 문·창의 보이는 면 사각형 (칸 좌표 바닥 두 점 [a, b] — 높이는 부르는 쪽이 붙인다). 여러 칸 문·창은 한 사각형으로
+static func opening_span(b: BuildingData, o: Opening) -> Array[Vector2]:
+	var c0: Vector2i = o.cells[0]
+	var face := opening_face(b, o.level, c0.x, c0.y)
+	var lo := INF
+	var hi := -INF
+	for c: Vector2i in o.cells:
+		var u := float(c.x if face == "S" else c.y)
+		lo = minf(lo, u)
+		hi = maxf(hi, u + 1.0)
+	# 보이는 면(남·동, 칸 안 깊이 1.0)에 — 창 꾸밈(_window_detail)과 같은 면
+	if face == "S":
+		return [Vector2(lo + 0.04, c0.y + 1.0), Vector2(hi - 0.04, c0.y + 1.0)]
+	return [Vector2(c0.x + 1.0, lo + 0.04), Vector2(c0.x + 1.0, hi - 0.04)]
 
 
 ## 문·창 면 위의 점: u = 면을 따라 0~1(서→동 / 북→남), h = 높이(m), d = 칸 안에서 면까지 깊이

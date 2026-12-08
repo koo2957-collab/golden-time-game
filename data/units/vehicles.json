@@ -11,7 +11,8 @@
   "물탱크차": {
     "short": "탱크", "color": "#1565c0",
     "tank_l": 4000, "nozzle_lpm": 0, "transfer_lpm": 180,
-    "hose_sections": 0, "hose_section_m": 15,
+    "hose_sections": 10, "hose_section_m": 15,
+    "hose_source": "게임 설정값 (2026-12-08 사용자 결정) — 물탱크차 급수 수관 15m 10본(150m). 차를 옮기지 않고 이 길이 안에서 수관을 깔아 펌프차에 급수한다 (SOP 200-3.1.1.2 물탱크차 운전원 즉시 급수 연결)",
     "length_m": 8.0, "width_m": 2.5, "height_m": 3.0, "speed_mps": 2.5,
     "source": "추정"
   },

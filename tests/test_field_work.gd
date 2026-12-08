@@ -154,3 +154,73 @@ func units_far(sim: SimWorld, crew: Crew, h: HoseLine) -> void:
 		var last := h.points[-1]
 		h.points.append(Vector3i(last.x + 1, last.y, last.z))
 	crew.leader.pos = Vector2(h.points[-1].x + 0.5, h.points[-1].y + 0.5)
+
+
+## 2026-12-08 사용자 결정: 급수 연결은 차를 옮기지 않고 수관을 깐다 (SOP 200-3.1.2.2 "소화전 점령 및 수관을 전개하여")
+func test_far_hydrant_lays_hose_without_moving() -> void:
+	var sim := _house()
+	var tanker := sim.units.vehicles[1]
+	_away(sim)
+	var hy := Vector2(sim.building.hydrants[0]) + Vector2(0.5, 0.5)
+	var d := sim.water.hydrant_distance(tanker, 0)
+	# 흡수관 거리보다 멀고 실린 수관(15m 10본) 안인 자리로 차를 둔다
+	if d * sim.building.cell_size_m <= 5.0 or d > tanker.hose_max_cells:
+		var dir := (tanker.pos - hy).normalized()
+		tanker.pos = hy + dir * (40.0 / sim.building.cell_size_m + tanker.width_cells)
+		tanker.prev_pos = tanker.pos
+		d = sim.water.hydrant_distance(tanker, 0)
+	var at := tanker.pos
+	assert_true(sim.water.connect_hydrant(tanker.id, 0, 0), "멀어도 수관 안이면 연결 시작 (%.0fm)" % (d * sim.building.cell_size_m))
+	assert_true(not tanker.is_moving() and tanker.pos == at, "차는 움직이지 않는다")
+	assert_eq(str(tanker.work.get("kind", "")), "hydrant", "운전원이 수관을 까는 점령 작업")
+	assert_true(int(tanker.work.lengths) >= 3, "거리만큼 수관 본수 (%d본)" % int(tanker.work.lengths))
+	var plan: Array = sim.water.supply_plan(tanker, d, true)
+	assert_true(int(plan[0]) > 0, "미리보기도 수관 전개 (%d본)" % int(plan[0]))
+
+
+func test_hydrant_beyond_hose_refused() -> void:
+	var sim := _house()
+	var tanker := sim.units.vehicles[1]
+	_away(sim)
+	tanker.hose_max_cells = 10.0 / sim.building.cell_size_m
+	var hy := Vector2(sim.building.hydrants[0]) + Vector2(0.5, 0.5)
+	var dir := (tanker.pos - hy).normalized()
+	tanker.pos = hy + dir * (40.0 / sim.building.cell_size_m + tanker.width_cells)
+	tanker.prev_pos = tanker.pos
+	var at := tanker.pos
+	assert_true(not sim.water.connect_hydrant(tanker.id, 0, 0), "수관이 모자라면 하지 않는다")
+	assert_true(tanker.work.is_empty() and not tanker.is_moving() and tanker.pos == at, "작업도 이동도 없다")
+	var ev := sim.events.of_type("hydrant_too_far")
+	assert_eq(ev.size(), 1, "운전원이 수관이 모자라다고 알린다")
+	assert_true(int(ev[0].short) >= 1, "모자란 본수 (%d본)" % int(ev[0].short))
+	assert_true(int(sim.water.supply_plan(tanker, sim.water.hydrant_distance(tanker, 0), true)[0]) < 0, "미리보기는 모자람(음수)")
+
+
+func test_tanker_supply_lays_hose_150m() -> void:
+	var sim := _house()
+	var pump := sim.units.vehicles[0]
+	var tanker := sim.units.vehicles[1]
+	_away(sim)
+	assert_eq(roundi(tanker.hose_max_cells * sim.building.cell_size_m), 150, "물탱크차 수관 15m 10본 = 150m (사용자 결정)")
+	var at := tanker.pos
+	var dist := tanker.pos.distance_to(pump.pos) * sim.building.cell_size_m
+	assert_true(sim.water.connect_supply(tanker.id, pump.id, 0), "급수 연결 시작 (%.0fm)" % dist)
+	assert_true(not tanker.is_moving() and tanker.pos == at, "차는 움직이지 않는다")
+	assert_eq(str(tanker.work.get("kind", "")), "supply", "수관을 깔아 급수 연결")
+
+
+func test_move_cuts_supply_and_reports() -> void:
+	var sim := _house()
+	var tanker := sim.units.vehicles[1]
+	_away(sim)
+	tanker.hydrant = 0
+	assert_eq(sim.water.links_broken_by_move(tanker.id).size(), 1, "옮기면 소화전 연결이 끊긴다고 미리 안다")
+	var moved := false
+	for t: Vector2i in [Vector2i(tanker.cell()) + Vector2i(roundi(tanker.heading.x * 6), roundi(tanker.heading.y * 6)),
+			Vector2i(tanker.cell()) - Vector2i(roundi(tanker.heading.x * 6), roundi(tanker.heading.y * 6))]:
+		if sim.water.order_vehicle_move(tanker.id, t, 1):
+			moved = true
+			break
+	assert_true(moved, "앞이나 뒤로 옮길 수 있음")
+	assert_eq(tanker.hydrant, -1, "옮기면 소화전 연결이 끊김")
+	assert_eq(sim.events.of_type("vehicle_moved_cut").size(), 1, "운전원이 급수 끊김을 알린다")

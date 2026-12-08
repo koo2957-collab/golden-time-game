@@ -190,7 +190,10 @@ func _run() -> void:
 	_click(Vector2(front_entry.door) + Vector2(0.5, 0.5), MOUSE_BUTTON_RIGHT)
 	_check("진입구 우클릭 → 선택은 그대로", sel.selected, [0])
 	sim.step_ticks(150)
-	_check("진입구 우클릭 → 그 문으로 (진입구로 가는 조)", int(sim.command.approach.get(0, -1)), front_entry.index)
+	# 2026-12-08: 진입구 우클릭 = 그 문으로 기본 임무 — 진압대는 수관을 먼저 챙긴 뒤(_hose_first) 그 진입구로 간다
+	var hf: Dictionary = sim.command._hose_first.get(0, {})
+	_check("진입구 우클릭 → 그 문으로 임무 (진입구로 가거나 수관을 챙겨 그 진입구로)",
+		int(sim.command.approach.get(0, -1)) == front_entry.index or hf.get("entry") == front_entry, true)
 	_check("진입 명령 전에는 입구 앞에서 멈춤", sim.building.cell(1, floori(lead0.pos.x), floori(lead0.pos.y)) in BuildingData.OUTDOOR, true)
 	# 현장지휘관 선택·이동
 	_click(sim.command.commander.pos, MOUSE_BUTTON_LEFT, false, false, true)

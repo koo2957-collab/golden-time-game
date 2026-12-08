@@ -142,6 +142,10 @@ var _zone_from := Vector2(-1, -1)
 var team_order: Callable
 ## 노란 진입구 우클릭 허용 거리 (칸)
 const ENTRY_PICK_CELLS := 3.0
+## 급수가 연결된 차 옮기기: 같은 곳(이 칸 안)을 이 시간(실제 ms) 안에 다시 우클릭하면 옮긴다 — 화면 설정값
+const MOVE_CONFIRM_MS := 4000
+const MOVE_CONFIRM_CELLS := 2.0
+var _move_confirm: Dictionary = {}
 var _zone_to := Vector2(-1, -1)
 var _marker_world := Vector2.ZERO
 var _marker_start_ms := -1.0
@@ -343,6 +347,15 @@ func _handle_button(event: InputEventMouseButton) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if mode != Mode.NONE and (event.is_action_pressed("select") or event.is_action_pressed("command")):
+		# 명령판 임무를 들고 진입구 문을 우클릭: 그 임무로 이 문을 통해 (좌클릭은 _complete_mode 가 같은 일을 한다)
+		if mode == Mode.FLOOR_MISSION and event.is_action_pressed("command") and _entry_door_at(world_pos) != null:
+			var rmark := _click_begin()
+			entry_mission(_entry_door_at(world_pos), mission_kind)
+			_click_end(rmark, world_pos, true)
+			mission_kind = ""
+			cancel_mode()
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("select"):
 			var mark := _click_begin()
 			_complete_mode(world_pos)
@@ -549,8 +562,14 @@ func _draw_notice_ping(p: Dictionary, age: float, z: float, flat: Vector2, font:
 ## 분대를 골랐으면 닫힌 문·깨지 않은 창·(수관 없는 조면) 펌프차, 차량을 골랐으면 소화전·송수구·급수할 펌프차. 우클릭 처리(_issue_target_click·
 ## _issue_vehicle_click)와 같은 순서. 면 전체를 진하게 칠하지 않는다 — 창의 불꽃·연기 색을 읽어야 하므로 옅은 면 + 테두리
 func _hover_obj(world_pos: Vector2) -> Dictionary:
-	if sim == null or sim.view_only or not mode in [Mode.NONE, Mode.TARGET] or commander_selected or (selected.is_empty() and selected_vehicles.is_empty()):
+	if sim == null or sim.view_only or not mode in [Mode.NONE, Mode.TARGET, Mode.FLOOR_MISSION] or commander_selected or (selected.is_empty() and selected_vehicles.is_empty()):
 		return {}
+	# 명령판 임무를 들고 있는 동안은 진입구 문만 (그 임무로 이 문을 통해 들어간다)
+	if mode == Mode.FLOOR_MISSION:
+		var en := _entry_door_at(world_pos)
+		if en == null or _outside_crews().size() != selected.size() or get_viewport().gui_get_hovered_control() != null:
+			return {}
+		return {"kind": "door", "cells": en.opening.cells, "opening": en.opening, "text": _entry_tip(en), "off": Vector2.ZERO, "lv": level}
 	if get_viewport().gui_get_hovered_control() != null:
 		return {}
 	var picked := level
@@ -579,10 +598,11 @@ func _hover_obj_at(world_pos: Vector2) -> Dictionary:
 		var any := _door_at(world_pos, true)
 		if any and any.kind == Opening.Kind.WINDOW:
 			if not any.broken and not any.is_open:
-				return {"kind": "window", "cells": any.cells, "text": "우클릭: 창 깨서 열기 (배연·진입구)"}
+				return {"kind": "window", "cells": any.cells, "opening": any, "text": "우클릭: 창 깨서 열기 (배연·진입구)"}
 			return {}
 		var door := _door_at(world_pos)
-		if door and not door.is_open:
+		# 진입구 문은 열려 있어도 (우클릭 = 이 문으로 임무 — 안내 글은 _update_guide 가 바꾼다)
+		if door and (not door.is_open or _entry_door_at(world_pos) != null):
 			return {"kind": "door", "cells": door.cells, "opening": door, "text": "우클릭: 문 개방"}
 		var pump := _vehicle_at(world_pos)
 		if pump >= 0 and sim.units.get_vehicle(pump).is_pump() and selected.any(func(id: int) -> bool: return sim.water.held_hose(id) == null):
@@ -595,11 +615,34 @@ func _hover_obj_at(world_pos: Vector2) -> Dictionary:
 	if sim.building.has_standpipe() and pumps and cell_f.distance_to(Vector2(sim.building.fdc) + Vector2(0.5, 0.5)) <= 1.5:
 		return {"kind": "spot", "pos": Vector2(sim.building.fdc) + Vector2(0.5, 0.5), "text": "우클릭: 송수구 연결 (연결송수관 가압)"}
 	if hydrant >= 0:
-		return {"kind": "spot", "pos": Vector2(sim.building.hydrants[hydrant]) + Vector2(0.5, 0.5), "text": "우클릭: 소화전 점령"}
+		var out := {"kind": "spot", "pos": Vector2(sim.building.hydrants[hydrant]) + Vector2(0.5, 0.5), "text": "우클릭: 소화전 점령"}
+		# 차는 그 자리에 두고 수관을 깐다 (2026-12-08) — 몇 본·몇 초인지, 모자라면 빨간 글
+		if not selected_vehicles.is_empty():
+			var hv := sim.units.get_vehicle(selected_vehicles[0])
+			_supply_tip(out, "소화전 점령", hv, sim.water.hydrant_distance(hv, hydrant), true)
+		return out
 	var tv := _vehicle_at(world_pos)
-	if tv >= 0 and selected_vehicles.any(func(v: int) -> bool: return v != tv and sim.units.get_vehicle(v).transfer_lpm > 0.0):
-		return {"kind": "vehicle", "vid": tv, "text": "우클릭: 이 차에 급수"}
+	if tv >= 0:
+		for vid in selected_vehicles:
+			var sv := sim.units.get_vehicle(vid)
+			if vid != tv and sv.transfer_lpm > 0.0:
+				var out := {"kind": "vehicle", "vid": tv, "text": "우클릭: 이 차에 급수"}
+				_supply_tip(out, "이 차에 급수", sv, sv.pos.distance_to(sim.units.get_vehicle(tv).pos), false)
+				return out
 	return {}
+
+
+## 급수 연결 안내 글: 흡수관 바로 결합 / 수관 n본(약 m) · 약 몇 분 몇 초 / 모자라면 빨간 글 (bad)
+func _supply_tip(out: Dictionary, what: String, v: Vehicle, dist_cells: float, hydrant: bool) -> void:
+	var plan: Array = sim.water.supply_plan(v, dist_cells, hydrant)
+	var n := int(plan[0])
+	if n < 0:
+		out["text"] = "%s 못 함 — 약 %dm, 수관 %d본 모자람 (차를 옮기려면 땅 우클릭)" % [what, int(plan[1]), -n]
+		out["bad"] = true
+		return
+	var s := roundi(sim.water.supply_seconds(v, dist_cells, hydrant))
+	var how := "흡수관 바로 결합" if n == 0 else "수관 %d본(약 %dm) 전개" % [n, int(plan[1])]
+	out["text"] = "우클릭: %s — %s, 약 %s" % [what, how, ("%d분 %d초" % [floori(s / 60.0), s % 60]) if s >= 60 else "%d초" % s]
 
 
 ## 대상 지시(Mode.TARGET) 중: 지금 층에서 누를 수 있는 것을 모두 옅은 노랑으로 — 닫힌 문·깨지 않은 창·(수관 없는 조면) 펌프차·
@@ -617,13 +660,7 @@ func _draw_targets(z: float, gold: Color) -> void:
 		var is_window := o.kind == Opening.Kind.WINDOW
 		if (is_window and (o.broken or o.is_open)) or (not is_window and o.is_open):
 			continue
-		var pts := PackedVector2Array()
-		var lo := FloorLayer.WINDOW_SILL_M if is_window else 0.0
-		for c: Vector2i in o.cells:
-			for corner: Vector2 in [Vector2(c), Vector2(c.x + 1, c.y), Vector2(c.x + 1, c.y + 1), Vector2(c.x, c.y + 1)]:
-				pts.append(projection.to_screen(corner, lo) + off)
-				pts.append(projection.to_screen(corner, FloorLayer.WINDOW_TOP_M) + off)
-		_draw_hull(pts, Color(gold, 0.16), col, 1.2 / z)
+		_draw_opening_frame(o, off, gold, 0.16, 0.9, 1.2 / z)
 	if selected.any(func(id: int) -> bool: return sim.water.held_hose(id) == null):
 		var goff := _floor_off(sim.building.levels()[0])
 		for v in sim.units.vehicles:
@@ -642,6 +679,27 @@ func _draw_targets(z: float, gold: Color) -> void:
 			draw_arc(projection.to_screen(ff.pos, 0.2) + off, 13.0 / z, 0.0, TAU, 20, col, 1.6 / z, true)
 
 
+## 문·창 강조: 보이는 벽면에 붙은 얇은 틀 + 옅은 면. 창은 창턱~창 위 높이에 가운데 문살, 문은 바닥~문 위 높이에 손잡이 점
+func _draw_opening_frame(o: Opening, off: Vector2, col: Color, fill_a: float, line_a: float, width: float) -> void:
+	var ab := FloorLayer.opening_span(sim.building, o)
+	var is_window := o.kind == Opening.Kind.WINDOW
+	var lo := FloorLayer.WINDOW_SILL_M if is_window else 0.0
+	var hi := FloorLayer.WINDOW_TOP_M if is_window else FloorLayer.DOOR_TOP_M
+	var a0 := projection.to_screen(ab[0], lo) + off
+	var b0 := projection.to_screen(ab[1], lo) + off
+	var b1 := projection.to_screen(ab[1], hi) + off
+	var a1 := projection.to_screen(ab[0], hi) + off
+	draw_colored_polygon(PackedVector2Array([a0, b0, b1, a1]), Color(col, fill_a))
+	draw_polyline(PackedVector2Array([a0, b0, b1, a1, a0]), Color(col, line_a), width, true)
+	if is_window:
+		# 가운데 세로 문살 + 가로 문살 (창으로 읽히게)
+		draw_line(a0.lerp(b0, 0.5), a1.lerp(b1, 0.5), Color(col, line_a), width * 0.8, true)
+		draw_line(a0.lerp(a1, 0.5), b0.lerp(b1, 0.5), Color(col, line_a * 0.6), width * 0.6, true)
+	else:
+		# 손잡이
+		draw_circle(a0.lerp(b0, 0.82).lerp(a1.lerp(b1, 0.82), 0.48), width * 1.3, Color(col, line_a))
+
+
 func _draw_hull(pts: PackedVector2Array, fill: Color, line: Color, width: float) -> void:
 	if pts.size() < 3:
 		return
@@ -658,13 +716,15 @@ func _draw_hover_obj(z: float, font: Font, gold: Color) -> void:
 	var off: Vector2 = _g_obj.get("off", Vector2.ZERO)
 	var pts := PackedVector2Array()
 	var fill := 0.35
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+	# 할 수 없는 대상(수관이 모자람 등)은 빨갛게
+	if bool(_g_obj.get("bad", false)):
+		gold = SidePanelStyle.DANGER
 	match str(_g_obj.kind):
 		"door", "window":
-			var lo := 0.0 if _g_obj.kind == "door" else FloorLayer.WINDOW_SILL_M
-			for c: Vector2i in _g_obj.cells:
-				for corner: Vector2 in [Vector2(c), Vector2(c.x + 1, c.y), Vector2(c.x + 1, c.y + 1), Vector2(c.x, c.y + 1)]:
-					pts.append(projection.to_screen(corner, lo) + off)
-					pts.append(projection.to_screen(corner, FloorLayer.WINDOW_TOP_M) + off)
+			# 문·창은 상자가 아니라 보이는 벽면에 얇은 틀로 (2026-12-08 사용자: 칸 전체 상자라 창이 두껍고 창 같지 않았다)
+			if _g_obj.get("opening") is Opening:
+				_draw_opening_frame(_g_obj.opening, off, gold, 0.4 * pulse, 1.0, 2.2 / z)
 		"vehicle":
 			var v := sim.units.get_vehicle(int(_g_obj.vid))
 			fill = 0.18
@@ -677,14 +737,11 @@ func _draw_hover_obj(z: float, font: Font, gold: Color) -> void:
 				var d := Vector2.RIGHT.rotated(k * TAU / 12.0) * 0.9
 				pts.append(projection.to_screen(c + d, 0.0) + off)
 				pts.append(projection.to_screen(c + d, 1.0) + off)
-	if pts.size() < 3:
-		return
-	var hull := Geometry2D.convex_hull(pts)
-	if hull.size() < 4:
-		return
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
-	draw_colored_polygon(hull.slice(0, hull.size() - 1), Color(gold, fill * pulse))
-	draw_polyline(hull, Color(gold, 0.95), 1.6 / z, true)
+	if pts.size() >= 3:
+		var hull := Geometry2D.convex_hull(pts)
+		if hull.size() >= 4:
+			draw_colored_polygon(hull.slice(0, hull.size() - 1), Color(gold, fill * pulse))
+			draw_polyline(hull, Color(gold, 0.95), 1.6 / z, true)
 	var mouse := _to_world(get_viewport().get_mouse_position())
 	var fs := maxi(8, roundi(17.0 / z))
 	var tp := mouse + Vector2(18, -14) / z
@@ -844,10 +901,28 @@ func _issue_vehicle_click(world_pos: Vector2) -> void:
 			sim.issue(EquipmentCommand.make("hydrant", [], vid, hydrant))
 		elif target_vehicle >= 0 and target_vehicle != vid and v.transfer_lpm > 0.0:
 			sim.issue(EquipmentCommand.make("supply", [], vid, target_vehicle))
-		else:
+		elif _confirm_move(vid, cell):
 			sim.issue(EquipmentCommand.make("vehicle_move", [], vid, -1, Vector3i(cell.x, cell.y, 1)))
 	_marker_world = projection.to_screen(Vector2(cell) + Vector2(0.5, 0.5))
 	_marker_start_ms = Time.get_ticks_msec()
+
+
+## 급수가 연결된 차를 옮기려 한다 (2026-12-08 사용자: 차를 옮기면 급수가 끊긴다 — 구분해 판단하게): 첫 우클릭은 무엇이 끊기는지
+## 알리기만 하고, 같은 곳을 MOVE_CONFIRM_MS 안에 다시 우클릭하면 옮긴다 (틀린 판단도 수행되지만 결과는 알고 한다).
+## 방수 중인 수관이 달린 펌프차는 묻지 않는다 — 시뮬레이션이 움직이지 않게 막고 알린다. 지금 옮겨도 되면 true
+func _confirm_move(vid: int, cell: Vector2i) -> bool:
+	var cut: PackedStringArray = sim.water.links_broken_by_move(vid)
+	if cut.is_empty() or not sim.water.hoses_of_vehicle(vid).is_empty():
+		return true
+	var now := Time.get_ticks_msec()
+	if _move_confirm.get("vid", -1) == vid and now - int(_move_confirm.get("ms", 0)) <= MOVE_CONFIRM_MS \
+			and Vector2(cell).distance_to(Vector2(_move_confirm.get("cell", Vector2i(-99, -99)))) <= MOVE_CONFIRM_CELLS:
+		_move_confirm = {}
+		return true
+	_move_confirm = {"vid": vid, "cell": cell, "ms": now}
+	var v := sim.units.get_vehicle(vid)
+	notice.emit("%s을(를) 옮기면 %s이(가) 끊깁니다 — 옮기려면 같은 곳을 한 번 더 우클릭" % [v.display_name(sim.units.squads[v.squad_id].name), ", ".join(cut)])
+	return false
 
 
 ## 고른 분대 우클릭 (2026-11-16): 지시했으면 true, 시킬 일이 없는 곳이면 false
@@ -948,6 +1023,72 @@ func default_kind(crew_id: int) -> String:
 
 
 
+## 마우스 아래 문이 진입구이면 그 진입구 (지금 층만), 아니면 null
+func _entry_door_at(world_pos: Vector2) -> EntryPoints.Entry:
+	if sim.entries == null:
+		return null
+	var door := _door_at(world_pos)
+	if door == null:
+		return null
+	for en: EntryPoints.Entry in sim.entries.list:
+		if en.opening == door:
+			return en
+	return null
+
+
+## 진입구 문 임무의 층: 신고·상황실이 알려 준 발화층 (보고된 정보만 — 원칙 7). 그 층이 없으면 문이 있는 층
+func entry_mission_level(entry: EntryPoints.Entry) -> int:
+	var lv := sim.fire_floor_reported()
+	return lv if sim.building.has_level(lv) else entry.level
+
+
+## 고른 분대를 이 진입구로 들여보내 층 임무를 준다 (명령판에서 임무를 골라 두었으면 그 임무, 아니면 분대의 기본 임무).
+## 줄 수 있는 분대가 없으면 false
+func entry_mission(entry: EntryPoints.Entry, kind := "") -> bool:
+	var groups := _entry_groups(kind)
+	if groups.is_empty():
+		return false
+	var lv := entry_mission_level(entry)
+	var parts := PackedStringArray()
+	for k: String in groups:
+		sim.issue(CommandOrder.make("floor_mission", groups[k], lv, Vector3i.ZERO, {"kind": k, "entry": entry.index}))
+		var names := PackedStringArray()
+		for id: int in groups[k]:
+			names.append(sim.units.crew_name(sim.units.get_crew(id)))
+		parts.append("%s %s" % [" · ".join(names), PING_MISSION.get(k, k)])
+	notice.emit("%s — %s 진입해 %s (문 앞에서 진입 허가를 묻습니다)" % [", ".join(parts), InteriorOrders._with_ro(entry.name), sim.building.floor_name(lv)])
+	return true
+
+
+## 진입구 임무를 받을 분대를 임무별로 {kind: [조 id]} (차에 탄 조·건물 안 임무가 없는 조는 뺀다)
+func _entry_groups(kind := "") -> Dictionary:
+	var groups := {}
+	for id in selected:
+		var c := sim.units.get_crew(id)
+		if c == null or c.leader.aboard:
+			continue
+		var k := kind if kind != "" else default_kind(id)
+		if k == "" or default_kind(id) == "":
+			continue
+		if not groups.has(k):
+			groups[k] = [] as Array[int]
+		(groups[k] as Array[int]).append(id)
+	return groups
+
+
+## 진입구 문에 마우스를 댔을 때의 안내 글
+func _entry_tip(entry: EntryPoints.Entry) -> String:
+	var held := mission_kind if mode == Mode.FLOOR_MISSION else ""
+	var groups := _entry_groups(held)
+	var verb := "우클릭" if held == "" else "클릭"
+	if groups.is_empty():
+		return "%s: %s — 문 앞에서 진입 허가" % [verb, InteriorOrders._with_ro(entry.name)]
+	var kinds := PackedStringArray()
+	for k: String in groups:
+		kinds.append(str(PING_MISSION.get(k, k)))
+	return "%s: %s — %s (%s 진입)" % [verb, " · ".join(kinds), sim.building.floor_name(entry_mission_level(entry)), InteriorOrders._with_ro(entry.name)]
+
+
 ## 밖의 분대 우클릭 대상: 환자·요구조자·노란 진입구·방수구·밸브·매트·창·승강기·문·펌프차 (처리했으면 true)
 func _issue_target_click(world_pos: Vector2) -> bool:
 	var cell_f := projection.to_cell(world_pos)
@@ -980,10 +1121,12 @@ func _issue_target_click(world_pos: Vector2) -> bool:
 	elif casualty.x >= 0:
 		sim.issue(EquipmentCommand.make("rescue" if casualty.x == 0 else "rescue_ff", selected, -1, casualty.y))
 	elif entry != null:
-		# 노란 진입구: 그 문 앞으로 가서 진입 허가를 묻는다 (P4-5)
-		sim.issue(CommandOrder.make("approach", selected.duplicate(), entry.index))
-		var side := sim.entries.side(entry)
-		notice.emit("%s로 — 문 앞에서 진입 허가를 묻습니다%s" % [entry.name, " (%s)" % side if side != "" else ""])
+		# 노란 진입구 (2026-12-08 사용자 결정): 이 문으로 들어가 기본 임무(진압대 화재진압·구조대 인명검색)를 한다 —
+		# 문 앞에서 진입 허가를 묻고(SOP 102-4.1), 허가하면 들어가 임무 층으로. 건물 안 임무가 없는 대원(구급대)은 예전처럼 문 앞까지만
+		if not entry_mission(entry):
+			sim.issue(CommandOrder.make("approach", selected.duplicate(), entry.index))
+			var side := sim.entries.side(entry)
+			notice.emit("%s로 — 문 앞에서 진입 허가를 묻습니다%s" % [entry.name, " (%s)" % side if side != "" else ""])
 		marker_cell = Vector2(entry.outside.x, entry.outside.y) + Vector2(0.5, 0.5)
 	elif _outlet_at(cell_f) >= 0 and not without_hose.is_empty():
 		# 방수구 우클릭: 수관이 없는 조는 방수구에서 수관 연장 (연결송수관)
@@ -1062,6 +1205,12 @@ func _zone_click(event: InputEventMouseButton, world_pos: Vector2) -> bool:
 func _complete_mode(world_pos: Vector2) -> void:
 	match mode:
 		Mode.FLOOR_MISSION:
+			# 진입구 문을 눌렀으면 그 문으로 들어가 그 임무 (2026-12-08)
+			var en := _entry_door_at(world_pos)
+			if en != null and _outside_crews().size() == selected.size():
+				entry_mission(en, mission_kind)
+				mission_kind = ""
+				return
 			var lv := int(shell_picker.call(world_pos)) if shell_picker.is_valid() else -99
 			if lv == -99 and sim.command.interior.indoor(level, projection.to_cell(world_pos)):
 				lv = level
@@ -1621,7 +1770,8 @@ func _update_guide(mouse_world: Vector2, crew_under: int) -> void:
 				entry = en
 				entry_door = true
 		if entry_door:
-			obj = {}
+			# 진입구 문도 문 전체를 노랗게 (2026-12-08 사용자 결정) — 우클릭하면 이 문으로 들어가 그 층 임무
+			obj["text"] = _entry_tip(entry)
 	if obj.hash() != _g_obj.hash():
 		_g_obj = obj
 		queue_redraw()
@@ -1705,18 +1855,20 @@ func _draw_guide() -> void:
 			if e.level != level:
 				continue
 			var hot := e == _g_entry
-			var p := projection.to_screen(Vector2(e.door) + Vector2(0.5, 0.5), 1.0)
-			var r := (15.0 if hot else 9.0 + 3.0 * pulse) / z
-			draw_circle(p, r * 1.6, Color(gold, 0.18 * pulse))
-			draw_circle(p, r, Color(gold, 0.95 if hot else 0.75))
-			draw_arc(p, r, 0.0, TAU, 20, Color.WHITE, 2.0 / z)
+			# 진입구 = 문 모양의 노란 틀 (2026-12-08 사용자 결정: 동그라미 대신 문 전체). 마우스를 댄 문은 _draw_hover_obj 가 진하게 칠한다.
+			# 문 앞 칸에서 가까이 왔을 때(_g_obj 없이 진입구만 잡힌 경우)도 진하게
+			var near_hot := hot and _g_obj.is_empty()
+			_draw_opening_frame(e.opening, Vector2.ZERO, gold, (0.4 if near_hot else 0.12) * pulse, 0.95 if hot else 0.55 + 0.35 * pulse, (2.2 if hot else 1.6) / z)
+			var p := projection.to_screen(Vector2(e.door) + Vector2(0.5, 0.5), FloorLayer.DOOR_TOP_M + 0.4)
 			if hot or z >= 0.8:
-				draw_string(font, p + Vector2(-110, -18) / z, e.name + (" — 우클릭: 이 문으로" if hot else ""), HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(14.0 / z)), Color.WHITE)
+				draw_string(font, p + Vector2(-110, -6) / z, e.name, HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(14.0 / z)), Color.WHITE)
+			if near_hot:
+				draw_string(font, p + Vector2(-160, -26) / z, _entry_tip(e), HORIZONTAL_ALIGNMENT_CENTER, 320.0 / z, maxi(8, roundi(14.0 / z)), gold.lightened(0.35))
 			if hot:
 				var side := sim.entries.side(e)
 				var waiting := _waiting_at(e)
 				var tip := "%s%s%s" % [sim.entries.smoke_text(e), " · " + side if side != "" else "", " · 대기: " + waiting if waiting != "" else ""]
-				draw_string(font, p + Vector2(-110, 28) / z, tip, HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(13.0 / z)), gold.lightened(0.4))
+				draw_string(font, p + Vector2(-110, 14) / z, tip, HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(13.0 / z)), gold.lightened(0.4))
 	# 마우스 아래가 지금 층의 건물 안: 그 층 바닥 테두리 + '우클릭: 임무 지시' (방 단위는 없다)
 	if _g_room >= 0 and _g_room == level:
 		_draw_floor_box(level, Vector2.ZERO, Color(gold, 0.6 + 0.35 * pulse), 3.0 / z)

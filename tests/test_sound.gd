@@ -359,3 +359,32 @@ func test_arrival_voice_by_kind() -> void:
 	assert_eq(sd.arrival_voice({"type": "vehicle_arrived", "squad_type": "특수대", "vehicle_type": "배연차"}), "", "모르는 종류는 목소리 없음")
 	assert_eq(sd.arrival_voice({"type": "hose_laid"}), "", "도착이 아니면 없음")
 	sd.free()
+
+
+## 도착 목소리 파일이 다 있다 (2026-12-08)
+func test_arrival_voice_files() -> void:
+	var d := AudioSettings.data()
+	var arr: Dictionary = d.voice_lines.arrival
+	var ids: Array = arr.squads.values() + arr.vehicles.values() + [arr.command]
+	for id: String in ids:
+		assert_true(d.sounds.has(id), "목소리 %s 있음" % id)
+		assert_eq(str(d.sounds[id].get("bus", "")), "Radio", "%s 는 무전 갈래" % id)
+		assert_true(ResourceLoader.exists(str(d.sounds[id].file)), "%s 파일" % id)
+
+
+## 도착 무전이 들리면 분류 목소리를 한 번만 (같은 대의 물탱크차 도착 무전은 다시 내지 않는다)
+func test_arrival_voice_queued_once() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var r := sim.command.radio
+	for d: Dictionary in [{"type": "vehicle_arrived", "squad": "진압1", "squad_type": "진압대", "vehicle_type": "펌프차"},
+			{"type": "vehicle_arrived", "squad": "진압1", "squad_type": "진압대", "vehicle_type": "물탱크차"}]:
+		var m := Radio.Message.new()
+		m.data = d
+		r.history.append(m)
+	sd._listen_arrivals(5.0)
+	var ids: Array = sd._say_queue.map(func(q: Dictionary) -> String: return str(q.id))
+	assert_eq(ids.count("arr_jinap"), 1, "진압대 현장 도착 한 번: %s" % [ids])
+	assert_true(not "arr_tanker" in ids and not "sachil" in ids, "같은 대 물탱크차·사칠은 없음")
+	sd.free()

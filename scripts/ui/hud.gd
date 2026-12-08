@@ -19,7 +19,7 @@ signal board_pressed(id: String)
 const DEBUG_REFRESH_S := 0.25
 const SELECTION_REFRESH_S := 0.25
 ## 화면 위쪽에 알림으로 띄우는 사건. 대원이 무전으로 보고하는 사건(CommandSystem.REPORT_PRIORITY)은
-## 무전 송신이 끝났을 때 무전 기록에 나온다. 무전은 알림 칩에 넣지 않는다 — 아래 왼쪽 무전 자막·머리 위 말풍선·긴급 띠가 맡는다 (2026-11-27)
+## 무전 송신이 끝났을 때 무전 기록에 나온다. 무전은 알림 칩에 넣지 않는다 — 아래 가운데 무전 자막·머리 위 말풍선·긴급 띠가 맡는다 (2026-11-27)
 const NOTICE_TYPES: Array[String] = [
 	"hydrant_connected", "hydrant_disconnected", "supply_connected", "hose_laid", "hose_too_short",
 	"hose_limit", "relay_too_far", "hydrant_too_far", "supply_too_far", "vehicle_moved_cut", "tank_empty", "vehicle_locked", "vehicle_blocked", "spray_unreachable",
@@ -201,8 +201,48 @@ func _process(delta: float) -> void:
 
 
 func _on_view_floor_changed(level: int) -> void:
+	var changed := floor_bar.current != level
 	floor_bar.current = level
 	floor_bar.queue_redraw()
+	if changed and _interior_view:
+		_show_floor_toast(level)
+
+
+## 층을 바꾸면 화면 가운데에 층 이름을 크게 (2026-12-08 사용자: 모양이 같은 층은 몇 층인지 바로 알 수 없었다)
+var _floor_toast: Label
+var _floor_toast_tw: Tween
+var _toast_s := -1.0
+## 지금 내부 화면인가 (set_view_state)
+var _interior_view := false
+
+
+func _show_floor_toast(level: int) -> void:
+	if _toast_s < 0.0:
+		_toast_s = ViewParams.load_default().floor_toast_s
+	var secs := _toast_s
+	if secs <= 0.0:
+		return
+	if _floor_toast == null:
+		_floor_toast = Label.new()
+		_floor_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_floor_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_floor_toast.add_theme_font_size_override("font_size", 64)
+		_floor_toast.add_theme_color_override("font_color", Color("fde68a"))
+		_floor_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		_floor_toast.add_theme_constant_override("outline_size", 10)
+		add_child(_floor_toast)
+	_floor_toast.text = sim.building.floor_name(level)
+	_floor_toast.reset_size()
+	var cx := command_ui.map_center_x() if command_ui else size.x * 0.5
+	_floor_toast.position = Vector2(cx - _floor_toast.size.x * 0.5, size.y * 0.36 - _floor_toast.size.y * 0.5)
+	_floor_toast.modulate.a = 1.0
+	_floor_toast.visible = true
+	if _floor_toast_tw:
+		_floor_toast_tw.kill()
+	_floor_toast_tw = create_tween()
+	_floor_toast_tw.tween_interval(maxf(0.0, secs - 0.4))
+	_floor_toast_tw.tween_property(_floor_toast, "modulate:a", 0.0, minf(0.4, secs))
+	_floor_toast_tw.tween_callback(func() -> void: _floor_toast.visible = false)
 
 
 func _on_selection_changed(crew_ids: Array[int]) -> void:
@@ -506,7 +546,7 @@ func _refresh_floor_bar(delta: float) -> void:
 	floor_bar.queue_redraw()
 
 
-## 무전 자막 줄 (2026-11-27 사용자 결정 — 무전은 여기 한 곳에, 말한 쪽 배지·이름): 화면 아래 왼쪽 (기획안 9-2, SOP 107)
+## 무전 자막 줄 (2026-11-27 사용자 결정 — 무전은 여기 한 곳에, 말한 쪽 배지·이름): 화면 아래 가운데, 팀 초상화 줄 위 (2026-12-08, 기획안 9-2, SOP 107)
 var radio_subtitles: RadioSubtitles
 ## 긴급 무전 띠 (대원 안전): 위 가운데 빨간 띠 + 위치 보기
 var _urgent: PanelContainer
@@ -616,7 +656,9 @@ func _refresh_subtitles() -> void:
 	radio_subtitles.refresh()
 	var bottom := console.position.y if console else size.y - 120.0
 	radio_subtitles.reset_size()
-	radio_subtitles.position = Vector2(14, bottom - 8.0 - radio_subtitles.size.y)
+	# 아래 가운데, 팀 초상화 줄 바로 위 (2026-12-08 사용자 결정 — 눈이 머무는 가운데와 말한 분대 초상 사이)
+	var cx := team_strip.position.x + team_strip.size.x * 0.5 if team_strip else size.x * 0.5
+	radio_subtitles.position = Vector2(roundf(cx - radio_subtitles.size.x * 0.5), bottom - 8.0 - radio_subtitles.size.y)
 	if _urgent.visible:
 		_urgent_left -= get_process_delta_time()
 		_urgent.modulate.a = clampf(_urgent_left, 0.0, 1.0)
@@ -959,6 +1001,7 @@ func _build_split_controls() -> void:
 
 ## 지금 화면을 단추에 반영한다 (World가 부른다): 내부 화면인가, 층 간격
 func set_view_state(interior: bool, lift_px: float) -> void:
+	_interior_view = interior
 	if interior_button == null:
 		return
 	interior_button.set_pressed_no_signal(interior)

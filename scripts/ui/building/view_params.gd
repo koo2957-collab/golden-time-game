@@ -67,6 +67,8 @@ var split_focus_zoom_max := 1.0
 var split_default_span := 1
 var split_info_width_px := 240.0
 var split_glide_s := 0.25
+var floor_slide_s := 0.35
+var floor_toast_s := 1.1
 var split_step_px := 60.0
 var split_min_px := 120.0
 var split_zoom_min := 0.25
@@ -206,6 +208,8 @@ func apply(data: Dictionary) -> void:
 	split_default_span = int(_value(data, "split_default_span", split_default_span))
 	split_info_width_px = float(_value(data, "split_info_width_px", split_info_width_px))
 	split_glide_s = float(_value(data, "split_glide_s", split_glide_s))
+	floor_slide_s = float(_value(data, "floor_slide_s", floor_slide_s))
+	floor_toast_s = float(_value(data, "floor_toast_s", floor_toast_s))
 	split_step_px = float(_value(data, "split_step_px", split_step_px))
 	split_min_px = float(_value(data, "split_min_px", split_min_px))
 	split_zoom_min = float(_value(data, "split_zoom_min", split_zoom_min))

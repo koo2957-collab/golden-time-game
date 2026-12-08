@@ -1,7 +1,7 @@
 class_name RadioSubtitles
 extends VBoxContainer
 ## 무전 자막 줄 (2026-11-27 사용자 결정 — 위쪽 알림 칩에서 무전을 빼고 무전은 여기 한 곳에):
-##   화면 아래 왼쪽, 최근 무전 2~3줄 + 지금 송신 중인 무전. 줄마다 말한 쪽 배지(분대 색 원 + 짧은 이름)·이름·본문
+##   화면 아래 가운데(팀 초상화 줄 위, 2026-12-08), 최근 무전 2~3줄 + 지금 송신 중인 무전. 줄마다 말한 쪽 배지(분대 색 원 + 짧은 이름)·이름·본문
 ##   (레인보우 식스 자막처럼 누가 말하는지 색으로). 대원 안전 무전은 빨간 테두리. 5초 뒤 사라진다 (실제 시간이 아니라 현장 시간)
 ## 말한 쪽이 대원이면 그 분대 머리 위에 짧은 말풍선(bark), 대원 안전 무전이면 위 가운데 긴급 띠(urgent) — HUD 가 받아 그린다
 
@@ -162,7 +162,7 @@ func _row(m: Radio.Message, live: bool) -> Control:
 	var sp := speaker_of(m.sender)
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.03, 0.05, 0.08, 0.8)
 	st.set_corner_radius_all(6)

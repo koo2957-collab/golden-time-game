@@ -493,7 +493,7 @@ var _glide: Tween
 ##     위층은 외부 화면에서는 외벽의 그 층 높이에, 내부 화면에서는 땅 높이에 그리므로 그만큼만 카메라를 옮겨 그 층이 화면에서 제자리에 있게 한다.
 ##     내부 화면에서 외부 최소 배율보다 더 축소한 채 나오면 외부 최소 배율로 맞춘다.
 ##     화면에 맞추는 것은 층 수 단추(1·2·3개 층)를 누를 때만
-##   내부에서 층 바꿈(층 막대·PgUp): 그 층(과 짝 층)을 가운데로 옮기되 배율은 그대로
+##   내부에서 층 바꿈(층 막대·PgUp): 그 층(과 짝 층)이 엘리베이터처럼 미끄러져 가운데로 온다, 배율은 그대로 (_slide_to_level)
 ##   지도에서 다른 층을 눌러 바꿈(keep_screen): 클릭은 제자리에서 처리하고, 단추를 떼면 그 층이 가운데로 미끄러져 온다
 ##     2개 층: 보고 있던 두 층 안에서 눌렀으면 제자리, 밖의 층을 눌렀으면 한 층만 따라간다
 ##     3개 층: 세 층이 다 보이므로 제자리에 둔다
@@ -524,7 +524,23 @@ func _fit_view_change(was_exterior: bool, old_level: int, keep_screen: bool) -> 
 		camera.position += iso_view.level_shift(old_level, view_level)
 		_glide_pending = interior_span <= 1 or (interior_span == 2 and not in_pair)
 	elif old_level != view_level:
+		_slide_to_level(old_level)
+
+
+## 층 막대·PgUp 로 층을 바꿈 (2026-12-08 사용자 결정): 엘리베이터처럼 — 떠나온 층이 화면 제자리에 있는 데서 시작해
+## 고른 층이 가운데로 미끄러져 온다 (위층이면 층들이 아래로, 아래층이면 위로). 배율은 그대로
+func _slide_to_level(old_level: int) -> void:
+	var t := iso_view.params.floor_slide_s
+	var shift := iso_view.level_shift(old_level, view_level)
+	if t <= 0.0 or shift == Vector2.ZERO or not is_inside_tree():
 		_frame_interior(false)
+		return
+	_stop_arrival_zoom()
+	camera.bounds = _view_bounds()
+	camera.position += shift
+	var target: Vector2 = _interior_target(false)[0]
+	_glide = create_tween()
+	_glide.tween_property(camera, "position", target, t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## 외부 화면에서 그 층이 그려지는 높이만큼의 화면 거리 (world 좌표): 외부 화면은 외벽의 그 층 높이에, 내부 화면은 땅 높이에 그린다.

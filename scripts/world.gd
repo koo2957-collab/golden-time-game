@@ -627,7 +627,8 @@ func _stop_glide() -> void:
 		_glide = null
 
 
-## 다른 층을 눌러 바꾼 뒤 마우스 단추를 뗐으면 그 층을 가운데로 미끄러뜨린다 (배율은 그대로)
+## 다른 층을 눌러 바꾼 뒤 마우스 단추를 뗐으면 그 층을 가운데로 미끄러뜨린다 (배율은 그대로).
+## 화면 안에서 위·아래층을 고른 것이라 층 막대보다 천천히, 천천히 출발해 천천히 선다 (2026-12-08 사용자 결정, split_glide_s)
 func _step_glide() -> void:
 	if not _glide_pending:
 		return
@@ -642,7 +643,7 @@ func _step_glide() -> void:
 		camera.position = target
 		return
 	_glide = create_tween()
-	_glide.tween_property(camera, "position", target, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_glide.tween_property(camera, "position", target, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## 내부 화면으로 들어갈 층:## 줌으로 들어갈 층: 선택한 조 중 건물 안에 있는 조의 층, 없으면 지상층

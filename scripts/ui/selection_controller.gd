@@ -51,6 +51,8 @@ var _last_pick_world := Vector2(-99999, -99999)
 var _vp: ViewParams
 const MARKER_DURATION_MS := 500.0
 const PING_MS := 650.0
+## 관계인 강조·표시 높이 (m) — 사람 키쯤 (화면 설정)
+const WITNESS_H_M := 1.85
 const PING_TEXT_MS := 1400.0
 const PING_FLOOR_MS := 550.0
 ## 지시 → 클릭 표시에 떠오르는 짧은 글 (EquipmentCommand·CommandOrder·TacticalCommand 의 action)
@@ -233,6 +235,8 @@ func crews_spraying() -> Array[int]:
 ## 관계인에게 걸어가는 중 (관계인 번호, -1 = 아님), 지시를 낸 틱, 그때 잡힌 길의 끝 — 길이 바뀌면(다른 이동 지시) 그만둔다.
 ## 지시는 다음 틱에 처리되므로 길 끝은 틱이 지난 뒤에 적는다
 var _ask_walk := -1
+## 이번 클릭의 표시를 땅 핑 대신 이것으로 (관계인을 눌렀을 때 — 그 사람 둘레에 표시) {pos 발 화면 좌표, h 키 px, text}
+var _ping_over := {}
 var _ask_walk_tick := -1
 var _ask_walk_end := Vector3i(-1, -1, -1)
 
@@ -284,7 +288,7 @@ func _process(_delta: float) -> void:
 		_radio_crew = rc
 		_radio_until_ms = now_ms + RADIO_LINGER_MS
 	var radio_on := _radio_crew >= 0 and now_ms < _radio_until_ms
-	if not _pings.is_empty() or not _g_obj.is_empty() or mode == Mode.TARGET or radio_on:
+	if not _pings.is_empty() or not _g_obj.is_empty() or mode == Mode.TARGET or radio_on or _ask_walk >= 0:
 		queue_redraw()
 	_update_cursor()
 	# 합쳐져 없어진 조는 선택에서 뺀다 (분대 합치기)
@@ -407,6 +411,7 @@ func _handle_button(event: InputEventMouseButton) -> void:
 func _click_begin() -> Dictionary:
 	_noticed = false
 	_in_click = true
+	_ping_over = {}
 	return {"issued": sim.issued.size(), "marker": _marker_start_ms}
 
 
@@ -415,6 +420,12 @@ func _click_end(mark: Dictionary, world_pos: Vector2, expect: bool) -> void:
 	_in_click = false
 	var at := _marker_world if _marker_start_ms != float(mark.marker) else world_pos
 	_marker_start_ms = -1.0
+	# 관계인을 눌렀다: 땅이 아니라 그 사람 둘레에 표시 (2026-12-09 사용자)
+	if not _ping_over.is_empty():
+		_pings.append({"pos": _ping_over.pos, "h": _ping_over.h, "t0": Time.get_ticks_msec(), "kind": "ask", "text": _ping_over.text, "lv": -99})
+		_ping_over = {}
+		queue_redraw()
+		return
 	if sim.issued.size() > int(mark.issued):
 		var cmd: RefCounted = sim.issued[-1].command
 		var d := _describe(cmd)
@@ -489,6 +500,9 @@ func _draw_pings() -> void:
 		if kind == "notice":
 			_draw_notice_ping(p, age, z, flat, font)
 			continue
+		if kind == "ask":
+			_draw_ask_ping(p, age, z, flat, font, accent)
+			continue
 		if kind == "bad":
 			if t < 1.0:
 				var s := 10.0 / z
@@ -532,6 +546,54 @@ func _draw_pings() -> void:
 	_pings = keep
 
 
+## 관계인을 눌렀을 때 (2026-12-09 사용자: 땅을 누른 느낌이 아니라 그 사람을 눌렀다는 표시): 발밑 고리가 조여 들고,
+## 몸 둘레 네 귀퉁이 꺾쇠가 안으로 들어오며, 머리 위에 '질문'이 떠오른다
+func _draw_ask_ping(p: Dictionary, age: float, z: float, flat: Vector2, font: Font, col: Color) -> void:
+	var feet: Vector2 = p.pos
+	var h := float(p.get("h", 60.0))
+	var t := clampf(age / PING_MS, 0.0, 1.0)
+	var e := 1.0 - pow(1.0 - t, 3.0)
+	var a := 1.0 - t * t
+	if t < 1.0:
+		draw_set_transform(feet, 0.0, flat)
+		draw_arc(Vector2.ZERO, lerpf(40.0, 16.0, e) / z, 0.0, TAU, 36, Color(col, a), 2.6 / z, true)
+		draw_set_transform(Vector2.ZERO)
+		var half := Vector2(lerpf(34.0, 18.0, e) / z, h * 0.5 + lerpf(14.0, 4.0, e) / z)
+		var c := feet - Vector2(0.0, h * 0.5)
+		var arm := 9.0 / z
+		for sx: float in [-1.0, 1.0]:
+			for sy: float in [-1.0, 1.0]:
+				var q := c + Vector2(half.x * sx, half.y * sy)
+				draw_polyline(PackedVector2Array([q - Vector2(0.0, arm * sy), q, q - Vector2(arm * sx, 0.0)]), Color(col, a), 2.4 / z, true)
+	var text := str(p.text)
+	if text != "":
+		var tt := age / PING_TEXT_MS
+		var fs := maxi(8, roundi(18.0 / z))
+		var w := 300.0 / z
+		# 머리 위 이름표보다 위에
+		var tp := feet + Vector2(-w * 0.5, -h - (34.0 + 18.0 * tt) / z)
+		var ta := 1.0 - tt * tt * tt
+		draw_string_outline(font, tp, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, maxi(1, roundi(3.0 / z)), Color(0.02, 0.04, 0.08, ta * 0.9))
+		draw_string(font, tp, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(col, ta))
+
+
+## 지휘관이 묻으러 가는 동안: 그 관계인 발밑에 노란 고리, 머리 위에 '?' (어디로 가는지 늘 보이게)
+func _draw_ask_target(z: float, font: Font, col: Color) -> void:
+	if _ask_walk < 0 or sim == null or _ask_walk >= sim.command.survey.witnesses.size():
+		return
+	var at := _witness_screen(_ask_walk)
+	var feet: Vector2 = at.pos
+	var pulse := 0.7 + 0.3 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+	var flat := Vector2(1.0, 0.5) if projection is IsoProjection else Vector2.ONE
+	draw_set_transform(feet, 0.0, flat)
+	draw_arc(Vector2.ZERO, 18.0 / z, 0.0, TAU, 32, Color(col, 0.9 * pulse), 2.2 / z, true)
+	draw_set_transform(Vector2.ZERO)
+	var fs := maxi(8, roundi(20.0 / z))
+	var tp := feet + Vector2(-40.0 / z, -float(at.h) - 10.0 / z)
+	draw_string_outline(font, tp, "?", HORIZONTAL_ALIGNMENT_CENTER, 80.0 / z, fs, maxi(1, roundi(3.0 / z)), Color(0.02, 0.04, 0.08, 0.9))
+	draw_string(font, tp, "?", HORIZONTAL_ALIGNMENT_CENTER, 80.0 / z, fs, Color(col, pulse))
+
+
 ## 알림 자리: 종류 색 고리가 바깥으로 두 번 퍼지고(0.9초 간격), 위에 어두운 말풍선 + 종류 색 테두리 글. 끝 0.6초에 옅어진다
 func _draw_notice_ping(p: Dictionary, age: float, z: float, flat: Vector2, font: Font) -> void:
 	var pos: Vector2 = p.pos
@@ -566,6 +628,9 @@ func _draw_notice_ping(p: Dictionary, age: float, z: float, flat: Vector2, font:
 ## 분대를 골랐으면 닫힌 문·깨지 않은 창·(수관 없는 조면) 펌프차, 차량을 골랐으면 소화전·송수구·급수할 펌프차. 우클릭 처리(_issue_target_click·
 ## _issue_vehicle_click)와 같은 순서. 면 전체를 진하게 칠하지 않는다 — 창의 불꽃·연기 색을 읽어야 하므로 옅은 면 + 테두리
 func _hover_obj(world_pos: Vector2) -> Dictionary:
+	var asked := _witness_hover(world_pos)
+	if not asked.is_empty():
+		return asked
 	if sim == null or sim.view_only or not mode in [Mode.NONE, Mode.TARGET, Mode.FLOOR_MISSION] or commander_selected or (selected.is_empty() and selected_vehicles.is_empty()):
 		return {}
 	# 명령판 임무를 들고 있는 동안은 진입구 문만 (그 임무로 이 문을 통해 들어간다)
@@ -591,6 +656,39 @@ func _hover_obj(world_pos: Vector2) -> Dictionary:
 		out["off"] = off
 		out["lv"] = picked
 	return out
+
+
+## 관계인·주민 위 (2026-12-09 사용자): 지휘관을 골랐거나 아무것도 안 골랐으면 우클릭 = 지휘관이 걸어가 묻기.
+## 손 커서·몸 둘레 강조·안내 글로 '누를 수 있다'를 알린다 (땅을 누르는 것과 구분)
+func _witness_hover(world_pos: Vector2) -> Dictionary:
+	if sim == null or sim.view_only or mode != Mode.NONE or click_override.is_valid():
+		return {}
+	if not commander_selected and not (selected.is_empty() and selected_vehicles.is_empty()):
+		return {}
+	if get_viewport().gui_get_hovered_control() != null:
+		return {}
+	var w := _witness_at(world_pos)
+	if w < 0:
+		return {}
+	return {"kind": "witness", "witness": w, "off": _floor_off(sim.building.levels()[0]),
+		"text": "우클릭: 지휘관이 %s에게 가서 묻기" % sim.command.survey.witnesses[w].label()}
+
+
+## 관계인의 발 자리(화면)와 키(px)
+func _witness_screen(w: int) -> Dictionary:
+	var wt = sim.command.survey.witnesses[w]
+	var off := _floor_off(sim.building.levels()[0])
+	if off == NOT_SHOWN:
+		off = Vector2.ZERO
+	var feet := projection.to_screen(wt.pos) + off
+	return {"pos": feet, "h": feet.y - (projection.to_screen(wt.pos, WITNESS_H_M) + off).y}
+
+
+## 지휘관이 관계인에게 가서 묻는다 + 이번 클릭 표시를 그 사람 둘레에
+func _ask_target(w: int) -> void:
+	var at := _witness_screen(w)
+	_ping_over = {"pos": at.pos, "h": at.h, "text": "질문"}
+	walk_to_ask(w)
 
 
 func _hover_obj_at(world_pos: Vector2) -> Dictionary:
@@ -735,6 +833,14 @@ func _draw_hover_obj(z: float, font: Font, gold: Color) -> void:
 			for corner: Vector2 in v.footprint():
 				pts.append(projection.to_screen(corner, 0.0) + off)
 				pts.append(projection.to_screen(corner, v.height_m) + off)
+		"witness":
+			# 사람 둘레 원기둥 (옅은 면 — 사람 그림을 가리지 않게)
+			fill = 0.1
+			var wt = sim.command.survey.witnesses[int(_g_obj.witness)]
+			for k in 12:
+				var d := Vector2.RIGHT.rotated(k * TAU / 12.0) * 0.55
+				pts.append(projection.to_screen(wt.pos + d, 0.0) + off)
+				pts.append(projection.to_screen(wt.pos + d, WITNESS_H_M) + off)
 		"spot":
 			var c: Vector2 = _g_obj.pos
 			for k in 12:
@@ -788,7 +894,8 @@ func _click_select(world_pos: Vector2, add: bool, screen_pos := Vector2(-1, -1))
 		return
 	var witness := _witness_at(world_pos)
 	if not add and witness >= 0:
-		witness_clicked.emit(witness)
+		# 왼쪽 클릭으로는 묻지 않는다 (2026-12-09 사용자: 우클릭으로) — 어떻게 묻는지만 알린다
+		notice.emit("%s — 우클릭하면 지휘관이 가서 묻습니다" % sim.command.survey.witnesses[witness].label())
 		return
 	var crew_id := _crew_at(world_pos)
 	var vehicle_id := -1 if crew_id >= 0 else _vehicle_at(world_pos)
@@ -873,12 +980,17 @@ func _issue_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) -> vo
 		return
 	# 아무것도 안 골랐으면 우클릭은 아무 일도 하지 않는다 — 고른 것만 움직인다 (2026-11-16 사용자 결정: 헷갈리지 않게)
 	if not commander_selected:
+		# 아무것도 안 골랐어도 관계인 우클릭은 지휘관이 가서 묻는다 (묻는 사람은 지휘관뿐 — 2026-12-09 사용자)
+		var asked := _witness_at(world_pos)
+		if asked >= 0:
+			_ask_target(asked)
+			return
 		notice.emit("고른 대상이 없습니다 — 지휘관을 옮기려면 지휘관(파란 헬멧)이나 아래 바의 지휘관 그림을 먼저 고르세요")
 		return
 	# 지휘관을 고른 채 관계인 우클릭 = 걸어가서 묻기 (2026-11-26 사용자 결정): 질문 거리 안에 들어서면 멈춰 질문 창을 연다
 	var witness := _witness_at(world_pos)
 	if witness >= 0:
-		walk_to_ask(witness)
+		_ask_target(witness)
 		return
 	# 지휘관을 고른 채 땅 우클릭 = 현장지휘관 이동
 	_ask_walk = -1
@@ -1494,7 +1606,7 @@ func _view_params() -> ViewParams:
 	return _vp
 
 
-## world_pos 아래에 현장지휘관이 있는지
+## world_pos 아래의 관계인·주민 (index, 없으면 -1). 지상층에만 있다
 func _witness_at(world_pos: Vector2) -> int:
 	var off := _floor_off(sim.building.levels()[0])
 	if off == NOT_SHOWN:
@@ -1615,7 +1727,7 @@ func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commande
 	if mode == Mode.NONE and sim != null:
 		var hint := ""
 		if with_commander:
-			hint = "우클릭: 지휘관 이동"
+			hint = "우클릭 — 땅: 지휘관 이동 · 관계인·주민: 가서 묻기"
 		elif not selected.is_empty():
 			hint = "우클릭 — 건물: 임무 · 문: 진입 · 땅: 이동" \
 				if _outside_crews().size() == selected.size() \
@@ -1646,6 +1758,7 @@ func _draw() -> void:
 		draw_rect(_drag_rect, Color(PlanStyle.SELECTION, 0.12))
 		draw_rect(_drag_rect, PlanStyle.SELECTION, false, 1.5)
 	_draw_pings()
+	_draw_ask_target(get_canvas_transform().get_scale().x, PlanStyle.font(), SidePanelStyle.get_default().accent)
 	_draw_radio_marker()
 
 

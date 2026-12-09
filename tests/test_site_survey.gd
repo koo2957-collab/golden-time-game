@@ -169,3 +169,40 @@ func test_right_click_witness_walks_then_asks() -> void:
 	sel.walk_to_ask(NEIGHBOR)
 	assert_eq(opened.size(), 2, "질문 거리 안이면 바로 질문 창")
 	sel.free()
+
+
+## 2026-12-09 사용자: 관계인은 우클릭으로 (아무것도 안 골랐어도 지휘관이 간다) — 누르면 땅 핑이 아니라 그 사람 둘레 표시,
+## 왼쪽 클릭으로는 질문 창이 바로 뜨지 않는다
+func test_right_click_witness_marks_person_and_left_click_does_not_ask() -> void:
+	var sim := _sim()
+	_put_commander(sim, Vector2(12.5, 26.5))
+	var sel := SelectionController.new()
+	sel.sim = sim
+	sel.projection = IsoProjection.new()
+	sel.level = sim.building.levels()[0]
+	var opened: Array[int] = []
+	var notes: Array[String] = []
+	sel.witness_clicked.connect(func(i: int) -> void: opened.append(i))
+	sel.notice.connect(func(t: String) -> void: notes.append(t))
+	var w = sim.command.survey.witnesses[NEIGHBOR]
+	var at: Vector2 = sel.projection.to_screen(w.pos, sel.projection.pick_height_m)
+	assert_eq(sel._witness_at(at), NEIGHBOR, "그 자리에 관계인")
+	# 왼쪽 클릭: 묻지 않고 방법만 알린다
+	sel._click_select(at, false)
+	assert_true(opened.is_empty(), "왼쪽 클릭으로는 질문 창이 뜨지 않는다")
+	assert_true(not notes.is_empty() and notes[-1].contains("우클릭"), "우클릭으로 묻는다고 알림 (%s)" % [notes])
+	# 아무것도 안 고른 채 우클릭: 지휘관이 걸어간다 + 그 사람 둘레 표시
+	var mark := sel._click_begin()
+	sel._issue_right_click(at)
+	sel._click_end(mark, at, true)
+	assert_eq(sel._ask_walk, NEIGHBOR, "지휘관이 묻으러 간다")
+	assert_eq(str(sel._pings[-1].kind), "ask", "땅 핑이 아니라 관계인 표시")
+	var feet: Vector2 = sel.projection.to_screen(w.pos)
+	assert_true((sel._pings[-1].pos as Vector2).distance_to(feet) < 0.5, "표시는 관계인 발밑")
+	for i in roundi(30.0 / SimClock.TICK_DT):
+		sim.step_ticks(1)
+		sel._step_ask_walk()
+		if not opened.is_empty():
+			break
+	assert_eq(opened, [NEIGHBOR] as Array[int], "닿으면 질문 창")
+	sel.free()

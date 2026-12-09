@@ -38,11 +38,22 @@ func _crew_of_type(sim: SimWorld, type: String) -> Crew:
 	return null
 
 
+## 잠긴 문 파괴 허가 카드(ENTRY-FORCE-01)는 허가한다 — 이 시험은 그 뒤 흐름을 본다 (2026-12-09 문 먼저)
+func _grant_force(sim: SimWorld) -> void:
+	for q: CardSystem.Card in sim.cards.queue.duplicate():
+		if q.id == "ENTRY-FORCE-01":
+			for i in q.options.size():
+				if str(q.options[i].get("effect", "")) == "force_entry":
+					sim.cards.answer(q.uid, i, sim.clock.tick)
+					break
+
+
 ## cond 가 될 때까지 진행 (최대 seconds). 됐으면 true
 func _until(sim: SimWorld, cond: Callable, seconds: float) -> bool:
 	for i in roundi(seconds / SimClock.TICK_DT):
 		if cond.call():
 			return true
+		_grant_force(sim)
 		sim.step_ticks(1)
 	return bool(cond.call())
 

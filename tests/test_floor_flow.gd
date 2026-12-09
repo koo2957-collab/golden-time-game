@@ -4,10 +4,21 @@ extends TestSuite
 const BASEMENT := "res://data/scenarios/stage3_2_basement.json"
 
 
+## 잠긴 문 파괴 허가 카드(ENTRY-FORCE-01)는 허가한다 — 이 시험은 그 뒤 흐름을 본다 (2026-12-09 문 먼저)
+func _grant_force(sim: SimWorld) -> void:
+	for q: CardSystem.Card in sim.cards.queue.duplicate():
+		if q.id == "ENTRY-FORCE-01":
+			for i in q.options.size():
+				if str(q.options[i].get("effect", "")) == "force_entry":
+					sim.cards.answer(q.uid, i, sim.clock.tick)
+					break
+
+
 func _until(sim: SimWorld, cond: Callable, max_s: float) -> bool:
 	for i in roundi(max_s / SimClock.TICK_DT):
 		if cond.call():
 			return true
+		_grant_force(sim)
 		sim.step_ticks(1)
 	return cond.call()
 

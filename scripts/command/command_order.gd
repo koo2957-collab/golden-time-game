@@ -114,7 +114,8 @@ func execute(sim: SimWorld) -> void:
 			for id in squad_ids:
 				sim.order_recall(id, tick)
 		"approach":
-			cmd.order_approach(squad_ids, sim.entries.list[value] if value >= 0 and value < sim.entries.list.size() else null, tick)
+			cmd.order_approach(squad_ids, sim.entries.list[value] if value >= 0 and value < sim.entries.list.size() else null, tick,
+				bool(answers.get("open_only", false)))
 		"floor":
 			var e: EntryPoints.Entry = null
 			var ei := int(answers.get("entry", -1))

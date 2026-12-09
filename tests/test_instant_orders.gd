@@ -77,8 +77,8 @@ func test_entry_request_card_comes_right_away() -> void:
 		sim.step_ticks(1)
 		if arrived < 0 and not c.leader.is_moving() and c.leader.pos.distance_to(Vector2(e.outside.x, e.outside.y) + Vector2(0.5, 0.5)) < 3.0:
 			arrived = i
-		if carded < 0 and sim.cards.queue.any(func(q: CardSystem.Card) -> bool: return q.id == "ENTRY-01"):
+		if carded < 0 and sim.cards.queue.any(func(q: CardSystem.Card) -> bool: return q.id in ["ENTRY-01", "ENTRY-FORCE-01"]):
 			carded = i
 			break
-	assert_true(arrived >= 0 and carded >= 0, "문 앞 도착 → 진입 허가 카드")
+	assert_true(arrived >= 0 and carded >= 0, "문 앞 도착 → 진입 허가 카드 (잠긴 문은 파괴 허가 카드가 먼저)")
 	assert_true(carded - arrived <= roundi(2.0 / SimClock.TICK_DT), "도착하고 2초 안에 카드 (%d틱)" % (carded - arrived))

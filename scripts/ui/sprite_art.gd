@@ -9,6 +9,9 @@ const ART_PATH := "res://data/art.json"
 static var _config: Dictionary = {}
 static var _loaded := false
 static var _sets: Dictionary = {}  # id -> SpriteSet (없으면 null)
+## 열화상 모드 (2026-12-09): 0 이상이면 그림을 그 열(0~1)의 표식 색으로 그린다 — 층 그림의 thermal_people 셰이더가 열화상 색으로 바꾼다.
+## 층 그림이 _draw 동안만 켠다. 헬멧 띠는 그리지 않는다 (열화상에는 색 구분이 없다)
+static var thermal_heat := -1.0
 
 
 class SpriteSet:
@@ -65,6 +68,9 @@ class SpriteSet:
 		if cell.is_empty():
 			return false
 		var k := size / scale
+		if SpriteArt.thermal_heat >= 0.0:
+			_blit(ci, cell, feet, k, Color(1.0, clampf(SpriteArt.thermal_heat, 0.0, 0.98) * 0.5, 1.0, modulate.a))
+			return true
 		_blit(ci, cell, feet, k, modulate)
 		if helmet.a > 0.0:
 			var sc: Array = a.stripe.get(key, [])

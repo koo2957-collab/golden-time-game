@@ -68,6 +68,9 @@ var air_swaps: Dictionary = {}
 ## 식은 곳에서 기다리다가, 길이 열리면 스스로 다시 나오며 "퇴로 확보, 철수 재개"를 보고한다. 밖에 닿거나 다른 지시를 받으면 지운다.
 ## 전에는 막힌 뒤 철수 지시를 잊어, 길이 열려도 건물 안에 서 있다가 쓰러졌다 (튜토리얼 자동 진행)
 var withdrawing: Dictionary = {}
+## 철수한 뒤 모일 바깥 칸 {crew id: Vector3i} (2026-12-09 사용자 결정 — 건물 안 조를 고른 채 바깥 땅 우클릭):
+## 가까운 출구로 나온 뒤(호스를 거두는 조는 다 거둔 뒤) 그 칸으로 간다. 다른 지시를 받으면 지운다
+var rally: Dictionary = {}
 ## 막혔던 길이 다시 열렸는가 (crew, path) -> bool · 열기로 나갈 길이 없음을 알린다 (crew, tick) — CrewConditionSystem. SimWorld가 넣는다
 var way_reopened := Callable()
 var note_blocked := Callable()
@@ -250,6 +253,7 @@ func _mark_withdraw(c: Crew, tick: int, reason: String, goal: Vector3i) -> void:
 func forget_return(crew_id: int) -> void:
 	air_swaps.erase(crew_id)
 	withdrawing.erase(crew_id)
+	rally.erase(crew_id)
 
 
 ## 철수하던 조가 열기에 길이 막혔다 (SimWorld._on_heat_stop): 식은 곳으로 물러나 길이 열리기를 기다린다. 철수 중이었으면 true
@@ -283,6 +287,10 @@ func step_withdrawing(tick: int) -> void:
 			withdrawing.erase(id)
 			if str(w.reason) == "air_swap" and leader.cell3().distance_to(goal) > 2.0:
 				units.order_move([id] as Array[int], goal, pathfinder)
+			elif rally.has(id):
+				# 지휘관이 우클릭한 바깥 자리로 모인다
+				units.order_move([id] as Array[int], rally[id], pathfinder)
+				rally.erase(id)
 			continue
 		if tick % roundi(1.0 / SimClock.TICK_DT) != 0:
 			continue

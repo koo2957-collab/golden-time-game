@@ -169,6 +169,11 @@ func step(_dt: float, tick: int) -> void:
 			# 진입 허가 요청에 답하지 않음: 대원은 입구에서 기다리고 잠시 뒤 다시 묻는다 (P10-2)
 			if c.ctx.has("squad_id") and str(c.spec.get("trigger", "")) == "entry_request" and sim:
 				sim.command.entry_request_expired(int(c.ctx.squad_id), tick)
+			# 파괴 개방 허가에 답하지 않음: 문 앞에서 기다리다 다시 묻는다
+			if str(c.spec.get("trigger", "")) == "force_request" and sim and c.ctx.has("door"):
+				var od := _opening(c.ctx.door)
+				if od:
+					sim.command.force_request_expired(od.index, tick)
 
 
 ## 답하기 (CommandOrder "card_answer"). index는 화면에 보인 순서
@@ -335,7 +340,7 @@ func _trigger_of(e: Dictionary) -> String:
 			return "fire_found"
 		"phase":
 			return "arrival" if int(e.get("index", -1)) == 1 else ""
-		"entry_request", "rescue_no_point", "triage_needed", "nozzle_choice", "equipment_missing", "fire_not_found", "ppv_no_exhaust", 				"monitor_crew_check", "post_danger":
+		"entry_request", "force_request", "rescue_no_point", "triage_needed", "nozzle_choice", "equipment_missing", "fire_not_found", "ppv_no_exhaust", 				"monitor_crew_check", "post_danger":
 			return str(e.type)
 		# P9 아파트 카드 (기획안 7-3)
 		"vehicle_arrived":
@@ -568,7 +573,7 @@ func _nearest_crew(p: Vector2, level := -1, type := "") -> int:
 func _apply(effect: String, c: Card, tick: int) -> void:
 	var crew := units.get_crew(c.crew_id)
 	# 조가 없어도 되는 행동 (차량·대피 방송·안전구역·RIT 등)
-	const NO_CREW := ["entry_grant", "entry_wait", "entry_deny", "dropoff_wait", "dropoff_ambulance", "dropoff_entrance",
+	const NO_CREW := ["entry_grant", "entry_wait", "entry_deny", "force_entry", "force_hold", "dropoff_wait", "dropoff_ambulance", "dropoff_entrance",
 		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "evac_zone", "foam_inject", "staging2", "hospital_split", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
 		"tanker_supply", "tanker_hydrant", "tanker_idle", "evac_fire_first", "evac_bottom_up", "rit_help", "monitor_now", "aerial_rescue", "post_move_safe"]
 	if crew == null and not effect in NO_CREW:
@@ -607,6 +612,10 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 		"entry_grant", "entry_wait", "entry_deny":
 			if sim:
 				sim.command.answer_entry(int(c.ctx.get("squad_id", -1)), effect.trim_prefix("entry_"), tick)
+		"force_entry", "force_hold":
+			# 잠긴 바깥 문 파괴 개방 허가 (2026-12-09, SOP 202-3.3)
+			if door and sim:
+				sim.command.answer_force(door.index, effect == "force_entry", tick)
 		"open_door", "force_door":
 			if door:
 				tactical.allow_door(c.crew_id, door.index)

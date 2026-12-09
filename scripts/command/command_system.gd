@@ -203,6 +203,14 @@ var exposure: ExposureSystem
 var _floor_routed: Dictionary = {}  # crew id -> 계단 답을 보낸 틱 (무전 가는 중), -1 = 계단으로 가는 중
 ## 진입구로 가는 조 {crew id: 진입구 index} (P4-5)
 var approach: Dictionary = {}
+## 문만 여는 조 (명령판 '문 개방', 2026-12-09 사용자): 문을 연 뒤 들어가지 않고 입구에서 대기한다. crew id → true
+var open_only: Dictionary = {}
+## 지휘관이 파괴 개방을 허가한 바깥 문 (SOP 202-3.3 진입구 설정을 위한 파괴는 현장지휘관의 명령). opening index → true
+var force_allowed: Dictionary = {}
+## 파괴 허가를 묻는 중인 문 (opening index → 묻는 조 id) — 답이 오기 전에는 다시 묻지 않는다
+var _force_asking: Dictionary = {}
+## 문 index -> 파괴 허가 물음이 답 없이 끝난 틱 (그 뒤 _entry_wait_ticks 동안은 다시 묻지 않는다)
+var _force_hold: Dictionary = {}
 ## 계단 답 무전이 닿기를 기다리는 최대 틱 (radio_params stair_answer_wait_s)
 var _stair_wait_ticks := 200
 
@@ -503,6 +511,12 @@ func answer_entry(sid: int, answer: String, tick: int) -> void:
 
 
 ## 진입 허가 요청 카드에 답하지 않고 시간이 지남: 정한 시간 뒤 다시 묻는다
+## 파괴 개방 허가 카드에 답이 없었다: 그 문 앞 조는 기다리고, 잠시 뒤 다시 묻는다
+func force_request_expired(opening_index: int, tick: int) -> void:
+	_force_asking.erase(opening_index)
+	_force_hold[opening_index] = tick
+
+
 func entry_request_expired(sid: int, tick: int) -> void:
 	if entry_requests.has(sid):
 		entry_requests.erase(sid)
@@ -1523,7 +1537,8 @@ func entry_inner(e: EntryPoints.Entry) -> Vector3i:
 
 ## 밖의 조를 고른 진입구 앞으로 보낸다 (대면 지시라 바로). 이미 안에 있는 조는 그대로.
 ## 문 앞에 닿으면 진입 허가를 묻고(_step_approach), 허가가 있으면 문을 열고 로비로 들어간다
-func order_approach(crew_ids: Array, e: EntryPoints.Entry, tick: int) -> void:
+## only_open = 문만 연다 (명령판 '문 개방', 2026-12-09): 열고 나면 들어가지 않고 입구에서 대기
+func order_approach(crew_ids: Array, e: EntryPoints.Entry, tick: int, only_open := false) -> void:
 	if e == null:
 		return
 	var out: Array[int] = []
@@ -1536,14 +1551,20 @@ func order_approach(crew_ids: Array, e: EntryPoints.Entry, tick: int) -> void:
 			if doors:
 				doors.cancel(c.id)
 			approach[c.id] = e.index
+			if only_open:
+				open_only[c.id] = true
+				floor_goals.erase(c.id)
+				floor_missions.erase(c.id)
+			else:
+				open_only.erase(c.id)
 	if out.is_empty():
 		return
 	units.order_move(out, e.outside, pathfinder, Vector3i(-1, -1, -1), true)
 	var names := PackedStringArray()
 	for id in out:
 		names.append(_crew_name(units.get_crew(id)))
-	events.add(tick, "entry_approach", {"crew": ", ".join(names), "entry": e.name})
-	_decide(tick, "%s 진입구 %s" % [", ".join(names), e.name])
+	events.add(tick, "entry_approach", {"crew": ", ".join(names), "entry": e.name, "open_only": only_open})
+	_decide(tick, ("%s %s 문 개방" if only_open else "%s 진입구 %s") % [", ".join(names), e.name])
 
 
 ## 지휘관이 층을 골랐다. 안의 조는 무전으로, 밖의 조는 대면으로. 밖의 조는 진입구(e, 없으면 가까운 문)로 들어간다
@@ -1586,6 +1607,16 @@ func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind
 			continue
 		# 새 임무: '교체 뒤 관창으로 돌아가기'·'막힌 철수 다시 잇기'는 잊는다 (2026-11-24 검사)
 		safety.forget_return(c.id)
+		# 호스를 든 조가 인명검색을 받았다 (2026-12-09 사용자 결정, 소방전술1 화재 1차·2차 검색 · SOP 202-5.3 정밀탐색):
+		# 그 층이나 관창이 있는 층에 아직 불이 있으면 호스를 든 채 1차 검색(호스 줄을 따라 양옆), 불이 꺼졌으면
+		# 관창을 그 자리에 두고 맨몸으로 정밀검색 (호스를 든 채 하는 검색은 잔불정리 임무 — 화장실·발코니 인명검색 병행)
+		if kind == "search" and water and water.held_hose(c.id) != null:
+			if _fire_near_hose(c.id, level):
+				events.add(tick, "search_with_hose", {"crew": _crew_name(c), "crew_id": c.id})
+				radio.send(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "불이 남아 있어 호스를 든 채 1차 검색 실시.", tick)
+			elif water.drop_nozzle(c.id, tick):
+				events.add(tick, "search_hose_left", {"crew": _crew_name(c), "crew_id": c.id})
+				radio.send(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "관창 두고 정밀검색 실시.", tick)
 		# 층 검색을 받았으면 꺼내러 가던 호스는 거두고 놓고 간 관창은 주인을 푼다 (2026-11-24 — 호스가 필요 없는 임무)
 		if kind != "attack" and water:
 			water.cancel_fetch(c.id, tick)
@@ -1607,6 +1638,17 @@ func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind
 	order_floor(now, level, e, tick)
 	for id: int in now:
 		floor_missions[id] = kind
+
+
+## 그 조가 든 호스로 아직 불을 상대해야 하는가: 검색할 층이나 관창이 있는 층에 타는 칸이 있다
+func _fire_near_hose(crew_id: int, level: int) -> bool:
+	var h := water.held_hose(crew_id)
+	var nozzle_level := h.points[-1].z if h != null and not h.points.is_empty() else level
+	for i in fire.grid.burning:
+		var z := fire.grid.cell_of(i).z
+		if z == level or z == nozzle_level:
+			return true
+	return false
 
 
 ## 그 조가 놓인 관창을 잡으러(호스를 따라 건물 안으로) 가도 되는가 (2026-11-24 검사): 이미 건물 안이면 된다.
@@ -1761,6 +1803,23 @@ func _step_approach(tick: int) -> void:
 			# 다른 곳에 멈췄다 (다른 명령 등) — 잊는다
 			approach.erase(id)
 			continue
+		# 2026-12-09 사용자 결정: 문 먼저 → 연 뒤 진입 허가. 잠긴 문은 파괴 허가를 묻는다 (SOP 202-3.3 진입구 설정을 위한 파괴는
+		# 현장지휘관의 명령, 202-3.1 진입 지시는 현장지휘관). 문을 여는 것만으로는 들어가지 않는다 (SSG 4-1.1.5 옆 벽에서 천천히 개방)
+		if not e.opening.is_open:
+			if e.opening.locked and not force_allowed.has(e.opening.index):
+				_request_force(c, e, tick)
+				continue
+			if doors:
+				doors.request(id, Vector3i(e.door.x, e.door.y, e.level), true, tick)
+			continue
+		if open_only.has(id):
+			# 문만 열었다: 입구에서 대기 (다른 분대가 들어가거나 배연·관창 배치에 쓴다)
+			approach.erase(id)
+			open_only.erase(id)
+			_stacked_at_entry.erase(id)
+			events.add(tick, "door_opened_hold", {"crew": _crew_name(c), "crew_id": id, "entry": e.name})
+			radio.send(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "%s 개방 완료. 입구에서 대기." % e.name, tick)
+			continue
 		if not can_enter(c.squad_id):
 			if _entry_denied.has(c.squad_id):
 				continue
@@ -1770,13 +1829,52 @@ func _step_approach(tick: int) -> void:
 				events.add(tick, "entry_wait", {"crew": _crew_name(c)})
 			_request_entry(c, tick)
 			continue
-		if not e.opening.is_open:
-			if doors:
-				doors.request(id, Vector3i(e.door.x, e.door.y, e.level), true, tick)
-			continue
 		approach.erase(id)
 		_stacked_at_entry.erase(id)
 		units.order_move([id] as Array[int], entry_inner(e), pathfinder)
+
+
+## 잠긴 바깥 문 앞: 파괴 개방 허가를 무전으로 묻는다 (카드 ENTRY-FORCE-01). 답이 오기 전에는 다시 묻지 않는다
+func _request_force(c: Crew, e: EntryPoints.Entry, tick: int) -> void:
+	if _force_asking.has(e.opening.index):
+		return
+	# 지난 물음에 답이 없었다: 입구에서 잠시 기다렸다가 다시 묻는다 (진입 허가와 같은 간격)
+	if tick - int(_force_hold.get(e.opening.index, -_entry_wait_ticks)) < _entry_wait_ticks:
+		return
+	_force_asking[e.opening.index] = c.id
+	var o := e.opening
+	var ctx := {"crew": _crew_name(c), "crew_id": c.id, "squad_id": c.squad_id, "door_name": e.name, "entry": e.index,
+		"door": [o.cells[0].x, o.cells[0].y, o.level], "fire_door": fire.building.is_fire_door(o.cells[0]), "open_only": open_only.has(c.id)}
+	radio.send_ack(Radio.Priority.TACTICS, _crew_name(c), COMMANDER, "%s 잠겨 있습니다. 파괴 개방 허가 요청." % e.name, tick,
+		func(t: int) -> void: events.add(t, "force_request", ctx))
+
+
+## 파괴 개방 허가 카드의 답 (CardSystem effect force_entry·force_hold).
+## force: 그 문 앞의 조가 파괴해 연다. hold: 파괴하지 않고 문 앞에서 대기 (다른 진입구를 찾거나 다시 지시)
+func answer_force(opening_index: int, force: bool, tick: int) -> void:
+	_force_asking.erase(opening_index)
+	_force_hold.erase(opening_index)
+	var names := PackedStringArray()
+	var at_door: Array[int] = []
+	for id: int in approach.keys():
+		var list: Array = interior.entries.list if interior.entries else []
+		var ei: int = approach[id]
+		if ei < list.size() and (list[ei] as EntryPoints.Entry).opening.index == opening_index:
+			at_door.append(id)
+			names.append(_crew_name(units.get_crew(id)))
+	if force:
+		force_allowed[opening_index] = true
+		_decide(tick, "%s 파괴 개방 허가" % ", ".join(names))
+		return
+	for id in at_door:
+		approach.erase(id)
+		open_only.erase(id)
+		_stacked_at_entry.erase(id)
+		floor_goals.erase(id)
+		floor_missions.erase(id)
+	_decide(tick, "%s 파괴 보류 — 문 앞 대기" % ", ".join(names))
+	if not names.is_empty():
+		radio.send(Radio.Priority.TACTICS, COMMANDER, names[0], "파괴하지 말고 문 앞에서 대기하라.", tick)
 
 
 func _set_floor_goal(crew_ids: Array, level: int, tick: int) -> void:
@@ -1919,6 +2017,7 @@ func _step_floor_goals(tick: int) -> void:
 ## 다른 명령을 받으면 층 목표를 지운다 (MoveCommand·TacticalCommand). 층에 닿은 뒤 시작할 임무도 지운다
 func clear_floor_goal(id: int) -> void:
 	approach.erase(id)
+	open_only.erase(id)
 	_stacked_at_entry.erase(id)
 	floor_goals.erase(id)
 	floor_missions.erase(id)

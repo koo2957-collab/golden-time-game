@@ -229,7 +229,11 @@ func _order(action: String, crew_id: int, target: Vector3i, tick: int) -> bool:
 		safety.forget_return(crew_id)
 	if action == "withdraw":
 		water.stop_spray(crew_id, tick)
+		safety.rally.erase(crew_id)
 		safety.withdraw_crew(c, tick, "withdraw", resume)
+		# 바깥 땅 우클릭 철수 (2026-12-09): target = 나온 뒤 모일 칸 (F 철수는 ZERO — 출구 앞에서 멈춘다)
+		if target != Vector3i.ZERO and safety.withdrawing.has(crew_id):
+			safety.rally[crew_id] = target
 		return true
 	if action == "hold":
 		water.stop_spray(crew_id, tick)

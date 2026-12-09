@@ -7,7 +7,7 @@ extends Node2D
 ## - 우클릭 (분대를 고른 채): 누른 곳에 따라
 ##     층 (외벽 층·내부 화면의 그 층 아무 곳·층 막대) → 지시 창: 임무(분대 종류의 기본 임무가 골라져 있다 — data/commands.json default_mission)
 ##       + 진입구(가까운 문이 골라져 있다) + 지시. 방 단위 지시는 없다 (2026-11-16 사용자 결정)
-##     노란 진입구 → 그 문 앞으로 / 바깥 땅 → 분대 이동 (밖의 분대만)
+##     노란 진입구 → 그 문 앞으로 / 바깥 땅 → 분대 이동 (건물 안 분대는 철수)
 ##     대상(펌프차·방수구·밸브·창·요구조자·환자) → 그 작업. 계단·문 처리는 대원이 질문 카드로 묻는다 (2026-11-17)
 ## - 우클릭 (지휘관을 고른 채): 지휘관 이동. 아무것도 안 골랐으면 우클릭은 아무 일도 하지 않는다 (알림만)
 ## - 우클릭(차량): 이동, 소화전 점령(소화전 우클릭), 급수(물탱크차로 펌프차 우클릭)
@@ -61,7 +61,7 @@ const PING_TEXT := {
 	"hose": "수관 연장", "hose_outlet": "방수구 연결", "rescue": "구조", "rescue_ff": "대원 구조", "ems_treat": "처치", "ems_transport": "이송",
 	"gas_off": "가스 차단", "air_mat": "인명구조매트", "ppv": "송풍기 배연", "monitor": "방수포", "basket": "바스켓 구조",
 	"triage_post": "분류소 설치", "elevator": "승강기로 이동", "exterior": "경계 방수", "approach": "진입구로", "commander_move": "지휘관 이동",
-	"zone": "구역 지정", "declare": "지휘소 지정", "check_below": "직하층 확인", "floor": "층으로 이동",
+	"zone": "구역 지정", "withdraw": "철수", "declare": "지휘소 지정", "check_below": "직하층 확인", "floor": "층으로 이동",
 }
 const PING_MISSION := {"search": "인명검색", "attack": "화재진압", "watch": "재발화 감시"}
 const PING_MOVE: Array[String] = ["vehicle_move", "commander_move", "approach", "floor"]
@@ -87,7 +87,7 @@ const MODE_HINTS := {
 	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
 	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
 	Mode.PUT_DOWN: "여기 내려놓기: 건물 밖 땅을 클릭 — 업은 조가 가서 요구조자를 내려놓는다 (Esc·우클릭 = 취소)",
-	Mode.TARGET: "대상 지시: 노랗게 표시된 문·창·펌프차·요구조자·진입구를 클릭 (Esc·우클릭 = 취소)",
+	Mode.TARGET: "대상 지시: 노랗게 표시된 문(열고 대기)·창·펌프차·요구조자를 클릭 (Esc·우클릭 = 취소)",
 }
 ## 창가 구조대상자 아래 이 거리(칸) 안의 땅을 우클릭하면 인명구조매트
 const MAT_PICK_CELLS := 6.0
@@ -1043,7 +1043,7 @@ func _confirm_move(vid: int, cell: Vector2i) -> bool:
 
 ## 고른 분대 우클릭 (2026-11-16): 지시했으면 true, 시킬 일이 없는 곳이면 false
 ##   밖의 분대 → 대상 작업·노란 진입구 → 층(외벽 층·내부 화면의 그 층 아무 곳): 지시 창 (임무 + 진입구)
-##   → 바깥 땅(분대 이동, 밖의 분대만).
+##   → 바깥 땅(밖의 분대는 이동, 건물 안 분대는 철수 — 가까운 출구로 나와 그 자리로, 2026-12-09).
 ##   문 앞 목록·계단 클릭은 없앴다 (2026-11-17) — 문 처리·계단은 대원이 질문 카드로 묻는다
 func _issue_crew_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) -> bool:
 	var cell_f := projection.to_cell(world_pos)
@@ -1061,13 +1061,49 @@ func _issue_crew_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) 
 	# 내부 화면: 그 층의 건물 안 어디를 눌러도 그 층 임무 (방 단위 지시는 없다 — 2026-11-16 사용자 결정)
 	if sim.command.interior.indoor(level, cell_f):
 		return order_floor(level, screen_pos)
-	# 바깥 땅 → 분대 이동 (보이는 곳은 직접. 건물 안 조는 임무·무전으로)
-	if all_out and level == sim.building.levels()[0] and sim.building.cell(level, cell.x, cell.y) in BuildingData.OUTDOOR:
+	# 바깥 땅 → 분대 이동 (보이는 곳은 직접). 건물 안 조는 철수: 저마다 가까운 출구로 나와 그 자리로 모인다
+	# (2026-12-09 사용자 결정 — RTS의 '바깥 땅 우클릭 = 그리로'. F 철수와 같은 철수 무전·기록)
+	if level == sim.building.levels()[0] and sim.building.cell(level, cell.x, cell.y) in BuildingData.OUTDOOR:
 		var goal := sim.pathfinder.nearest_walkable(level, cell)
-		if goal != Pathfinder.NO_CELL:
-			sim.issue(MoveCommand.new(selected.duplicate(), Vector3i(goal.x, goal.y, level)))
-			_mark(Vector2(goal) + Vector2(0.5, 0.5))
+		if goal == Pathfinder.NO_CELL:
+			return false
+		var at := Vector3i(goal.x, goal.y, level)
+		var outside := _outside_crews()
+		var inside: Array[int] = []
+		for id in selected:
+			if not id in outside:
+				inside.append(id)
+		if not inside.is_empty() and not _confirm_withdraw(inside, goal):
 			return true
+		if not inside.is_empty():
+			sim.issue(TacticalCommand.make("withdraw", inside, at))
+		if not outside.is_empty():
+			sim.issue(MoveCommand.new(outside, at))
+		_mark(Vector2(goal) + Vector2(0.5, 0.5))
+		return true
+	return false
+
+
+## 건물 안 조를 바깥 우클릭으로 철수시키려 한다: 방수 중이거나 요구조자·대원을 옮기는 조가 있으면 첫 우클릭은 알리기만 하고,
+## 같은 곳을 MOVE_CONFIRM_MS 안에 다시 우클릭하면 철수한다 (차량 이동 확인과 같은 방식 — 실수로 빼지 않게). 지금 철수해도 되면 true
+func _confirm_withdraw(inside: Array[int], cell: Vector2i) -> bool:
+	var busy := PackedStringArray()
+	for id in inside:
+		var c := sim.units.get_crew(id)
+		var h := sim.water.held_hose(id)
+		if h != null and h.flowing:
+			busy.append("%s 방수 중" % sim.units.crew_name(c))
+		elif sim.rescue.task_of_crew(id) is RescueSystem.CarryTask:
+			busy.append("%s 구조 중" % sim.units.crew_name(c))
+	if busy.is_empty():
+		return true
+	var now := Time.get_ticks_msec()
+	if _move_confirm.get("withdraw", false) and now - int(_move_confirm.get("ms", 0)) <= MOVE_CONFIRM_MS \
+			and Vector2(cell).distance_to(Vector2(_move_confirm.get("cell", Vector2i(-99, -99)))) <= MOVE_CONFIRM_CELLS:
+		_move_confirm = {}
+		return true
+	_move_confirm = {"withdraw": true, "cell": cell, "ms": now}
+	notice.emit("%s — 철수시키려면 같은 곳을 한 번 더 우클릭" % ", ".join(busy))
 	return false
 
 
@@ -1172,8 +1208,17 @@ func entry_mission(entry: EntryPoints.Entry, kind := "") -> bool:
 		for id: int in groups[k]:
 			names.append(sim.units.crew_name(sim.units.get_crew(id)))
 		parts.append("%s %s" % [" · ".join(names), PING_MISSION.get(k, k)])
-	notice.emit("%s — %s 진입해 %s (문 앞에서 진입 허가를 묻습니다)" % [", ".join(parts), InteriorOrders._with_ro(entry.name), sim.building.floor_name(lv)])
+	notice.emit("%s — %s 진입해 %s (문을 열고%s 진입 허가를 묻습니다)" % [", ".join(parts), InteriorOrders._with_ro(entry.name), sim.building.floor_name(lv),
+		" — 잠겼으면 파괴 허가부터 —" if entry.opening.locked and not entry.opening.is_open else ""])
 	return true
+
+
+## 문만 연다 (대상 지시 → 바깥 출입문, 2026-12-09): 가서 열고(잠겼으면 파괴 허가를 묻고) 입구에서 대기
+func open_door_only(entry: EntryPoints.Entry) -> void:
+	sim.issue(CommandOrder.make("approach", selected.duplicate(), entry.index, Vector3i.ZERO, {"open_only": true}))
+	_marker_world = projection.to_screen(Vector2(entry.outside.x, entry.outside.y) + Vector2(0.5, 0.5))
+	_marker_start_ms = Time.get_ticks_msec()
+	notice.emit("%s 문 개방 — 열고 입구에서 대기%s" % [entry.name, " (잠김: 파괴 허가를 묻습니다)" if entry.opening.locked else ""])
 
 
 ## 진입구 임무를 받을 분대를 임무별로 {kind: [조 id]} (차에 탄 조·건물 안 임무가 없는 조는 뺀다)
@@ -1411,6 +1456,11 @@ func _complete_mode(world_pos: Vector2) -> void:
 				return
 			if _outside_crews().size() != selected.size():
 				notice.emit("건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무(Q·W)나 철수로 지시하세요")
+				return
+			# 바깥 출입문: 문만 연다 (2026-12-09 사용자 — 구조대가 열고 진압대가 들어갈 수도 있다). 우클릭은 '열고 진입'
+			var od := _entry_door_at(world_pos)
+			if od != null and (not od.opening.is_open or od.opening.locked):
+				open_door_only(od)
 				return
 			if not _issue_target_click(world_pos):
 				notice.emit("누를 수 있는 대상이 아닙니다 — 노랗게 표시된 문·창·펌프차·요구조자·진입구를 누르세요")
@@ -1731,7 +1781,7 @@ func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commande
 		elif not selected.is_empty():
 			hint = "우클릭 — 건물: 임무 · 문: 진입 · 땅: 이동" \
 				if _outside_crews().size() == selected.size() \
-				else "우클릭 — 층: 임무(무전) · 곁의 문: 문 행동"
+				else "우클릭 — 층: 임무(무전) · 곁의 문: 문 행동 · 바깥 땅: 철수(가까운 출구로 나와 그 자리로)"
 		EventBus.command_mode_changed.emit(hint)
 	EventBus.selection_changed.emit(selected.duplicate())
 	EventBus.vehicle_selection_changed.emit(selected_vehicles.duplicate())
@@ -1943,6 +1993,8 @@ func _update_guide(mouse_world: Vector2, crew_under: int) -> void:
 		if entry_door:
 			# 진입구 문도 문 전체를 노랗게 (2026-12-08 사용자 결정) — 우클릭하면 이 문으로 들어가 그 층 임무
 			obj["text"] = _entry_tip(entry)
+			if mode == Mode.TARGET and not entry.opening.is_open:
+				obj["text"] = "클릭: %s 문 개방 — 열고 입구에서 대기%s" % [entry.name, " (잠김 — 파괴 허가를 묻는다)" if entry.opening.locked else ""]
 	if obj.hash() != _g_obj.hash():
 		_g_obj = obj
 		queue_redraw()

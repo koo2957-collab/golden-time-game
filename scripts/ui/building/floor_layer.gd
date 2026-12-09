@@ -96,6 +96,9 @@ var selection: SelectionController
 var proj: IsoProjection
 var level := 1
 var thermal := false
+## 열화상에서 사람의 기준 열 (팔레트 위치 0~1, 화면 설정): 대원(방화복)·요구조자(맨살)
+const THERMAL_PERSON_HEAT := 0.42
+const THERMAL_VICTIM_HEAT := 0.6
 var exterior := false
 ## R17 층 쌓기 (IsoView가 정한다): 지금 층에서 몇 층 아래인가(0 = 지금 층), 바로 위·아래에 함께 보이는 층(-1 = 없음)
 var depth := 0
@@ -213,6 +216,8 @@ var _fire_rooms_clear: Dictionary = {}
 ## 이번에 그릴 랜턴 빛 [점들, 색들] — 대원을 그릴 때 모아 덧칠 층(LanternLayer)에 넘긴다 (연기 위, 빛처럼 밝게)
 var _lanterns: Array = []
 var _lantern_layer: LanternLayer
+## 대원 id -> [빛 방향(rad), 빛 길이(m), 마지막 시각(ms)] — 헤드랜턴이 8방향 그림을 따라 45°씩 튀지 않고 천천히 돌도록 (2026-12-09 사용자: 아무 데서나 반짝거린다)
+var _lantern_aim: Dictionary = {}
 ## 방금 그린 대원 그림 [묶음, 동작, 방향, 장] — 헤드랜턴이 그 그림의 헬멧 자리와 보는 방향을 읽는다 (없으면 [] → 도형 대원)
 var _pose_drawn: Array = []
 
@@ -1355,7 +1360,29 @@ func refresh() -> void:
 	queue_redraw()
 
 
+## 열화상 모드 (2026-12-09 사용자: 사람도 지금 그림으로): 그 동안 SpriteArt 그림을 열화상 색 표식으로 그리고 층 그림에 셰이더를 씌운다
 func _draw() -> void:
+	if thermal != (material != null):
+		material = _thermal_material() if thermal else null
+	SpriteArt.thermal_heat = THERMAL_PERSON_HEAT if thermal else -1.0
+	_draw_layer()
+	SpriteArt.thermal_heat = -1.0
+
+
+static var _thermal_mat: ShaderMaterial
+
+
+static func _thermal_material() -> ShaderMaterial:
+	if _thermal_mat == null:
+		_thermal_mat = ShaderMaterial.new()
+		_thermal_mat.shader = load("res://shaders/thermal_people.gdshader")
+		var tex := GradientTexture1D.new()
+		tex.gradient = FireView.thermal_gradient()
+		_thermal_mat.set_shader_parameter("palette", tex)
+	return _thermal_mat
+
+
+func _draw_layer() -> void:
 	if sim == null:
 		return
 	if _mark_select:
@@ -2850,7 +2877,12 @@ func _draw_lantern(ff: Firefighter, p: Vector2, feet: Vector2) -> void:
 	if not _pose_drawn.is_empty():
 		k8 = int(_pose_drawn[2])
 		helm = (_pose_drawn[0] as SpriteArt.SpriteSet).helmet_rect(str(_pose_drawn[1]), k8, int(_pose_drawn[3]))
-	var ang := k8 * PI / 4.0
+	# 방향·길이는 목표를 향해 천천히 따라간다 (실제 시간 — 멈춤·배속과 상관없는 화면 움직임)
+	var aim := _lantern_follow(ff.id, k8 * PI / 4.0, len_m, cfg)
+	var ang: float = aim[0]
+	len_m = aim[1]
+	k = (len_m - lo) / maxf(0.01, hi - lo)
+	half = deg_to_rad(lerpf(float(cfg.get("min_angle_deg", 18.0)), float(cfg.get("max_angle_deg", 50.0)), k)) * 0.5
 	var rgb: Array = cfg.get("color", [1.0, 0.95, 0.75])
 	var base := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
 	# 연기가 짙을수록 빛줄기 자체가 뿌옇게 보이고(연기 입자에 흩어짐) 바닥 빛은 흐리다. 맑으면 그 반대
@@ -2886,8 +2918,9 @@ func _draw_lantern(ff: Firefighter, p: Vector2, feet: Vector2) -> void:
 			var d0 := Vector2.from_angle(ang + t0)
 			var d1 := Vector2.from_angle(ang + t1)
 			# 가운데 점: 빛줄기를 따라 내려오는 중간 (헬멧과 바닥 끝 사이)
-			var f0 := proj.to_screen(p + d0 * r, 0.02)
-			var f1 := proj.to_screen(p + d1 * r, 0.02)
+			# 벽·닫힌 문에서 빛이 멈춘다 (2026-12-09 사용자: 벽을 통과하지 못한다)
+			var f0 := proj.to_screen(p + d0 * _lamp_ray(ff.level, p, d0, r), 0.02)
+			var f1 := proj.to_screen(p + d1 * _lamp_ray(ff.level, p, d1, r), 0.02)
 			var m0 := src.lerp(f0, mid_at)
 			var m1 := src.lerp(f1, mid_at)
 			var cm0 := Color(base, la * e0)
@@ -2899,17 +2932,26 @@ func _draw_lantern(ff: Firefighter, p: Vector2, feet: Vector2) -> void:
 	# 바닥에 닿는 빛 웅덩이: 빛줄기 끝 쪽에 빛 방향으로 긴 타원 (가운데가 밝고 가장자리 0), 가운데 작은 밝은 점
 	var across := r * sin(half) * float(cfg.get("pool_width_ratio", 0.9))
 	var along := r * float(cfg.get("pool_len_ratio", 0.3))
-	var c0 := p + dir * r * float(cfg.get("pool_at", 0.75))
+	# 웅덩이도 벽 앞에서: 가운데는 벽까지 길이의 pool_at, 타원의 점마다 가운데에서 그 점까지 벽에 막히면 벽 앞으로 당긴다.
+	# 잘린 타원은 모양이 찌그러져 한 다각형으로는 삼각형 나누기가 실패하므로 가운데에서 부채꼴 세모로 나눠 그린다
+	var c0 := p + dir * minf(r * float(cfg.get("pool_at", 0.75)), _lamp_ray(ff.level, p, dir, r) * 0.85)
 	var side := dir.orthogonal()
+	var c0s := proj.to_screen(c0, 0.02)
 	for ring: Array in [[1.0, pool_a], [float(cfg.get("hot_ratio", 0.4)), pool_a * float(cfg.get("hot_alpha", 0.9))]]:
 		var s := float(ring[0])
-		var pts := PackedVector2Array([proj.to_screen(c0, 0.02)])
-		var cols := PackedColorArray([Color(base, float(ring[1]))])
+		var mid_c := Color(base, float(ring[1]))
+		var rim: Array[Vector2] = []
 		for j in 17:
 			var t := TAU * j / 16.0
-			pts.append(proj.to_screen(c0 + (dir * cos(t) * along + side * sin(t) * across) * s, 0.02))
-			cols.append(Color(base, 0.0))
-		_lanterns.append([pts, cols])
+			var q := c0 + (dir * cos(t) * along + side * sin(t) * across) * s
+			var dq := q - c0
+			var lq := dq.length()
+			if lq > 0.01:
+				q = c0 + dq / lq * _lamp_ray(ff.level, c0, dq / lq, lq)
+			rim.append(proj.to_screen(q, 0.02))
+		for j in 16:
+			_lanterns.append([PackedVector2Array([c0s, rim[j], rim[j + 1]]),
+				PackedColorArray([mid_c, Color(base, 0.0), Color(base, 0.0)])])
 	# 헬멧의 작은 광원 (어두운 연기 속에서 대원 위치를 알려 주는 점)
 	var lamp_px := float(cfg.get("lamp_px", 6.0))
 	var lp := PackedVector2Array([src])
@@ -2919,6 +2961,52 @@ func _draw_lantern(ff: Firefighter, p: Vector2, feet: Vector2) -> void:
 		lp.append(src + Vector2(cos(t), sin(t) * 0.8) * lamp_px)
 		lc.append(Color(base, 0.0))
 	_lanterns.append([lp, lc])
+
+
+## 헤드랜턴 방향·길이를 목표 쪽으로 천천히 옮긴다 → [방향 rad, 길이 m]. 처음 보는 대원은 바로 목표.
+## 그림은 8방향이라 고개가 45°씩 바뀌는데 빛까지 그대로 따라 튀면 깜빡이는 것처럼 보였다 (2026-12-09 사용자)
+func _lantern_follow(id: int, ang: float, len_m: float, cfg: Dictionary) -> Array:
+	var now := Time.get_ticks_msec()
+	var st: Array = _lantern_aim.get(id, [])
+	if st.is_empty():
+		_lantern_aim[id] = [ang, len_m, now]
+		return [ang, len_m]
+	var dt := clampf((now - int(st[2])) / 1000.0, 0.0, 0.25)
+	var cur := float(st[0])
+	var diff := wrapf(ang - cur, -PI, PI)
+	var step := deg_to_rad(float(cfg.get("turn_deg_s", 240.0))) * dt
+	cur = ang if absf(diff) <= step else cur + signf(diff) * step
+	var l := move_toward(float(st[1]), len_m, float(cfg.get("len_m_s", 3.0)) * dt)
+	_lantern_aim[id] = [cur, l, now]
+	return [cur, l]
+
+
+## 대원 자리 p 에서 d(단위 벡터) 쪽으로 빛이 닿는 길이(셀) — 벽·창·건물 밖 빈 곳·닫힌 문 칸에 들어서기 직전에 멈춘다. 최대 max_r.
+## 칸 경계를 하나씩 넘어가며 본다 (일정 간격으로 찍으면 벽 모서리를 대각선으로 빠져나갔다)
+func _lamp_ray(level: int, p: Vector2, d: Vector2, max_r: float) -> float:
+	var c := Vector2i(floori(p.x), floori(p.y))
+	var sx := 1 if d.x > 0.0 else -1
+	var sy := 1 if d.y > 0.0 else -1
+	var tdx := INF if absf(d.x) < 1e-6 else 1.0 / absf(d.x)
+	var tdy := INF if absf(d.y) < 1e-6 else 1.0 / absf(d.y)
+	var tx := INF if is_inf(tdx) else ((c.x + 1 - p.x) if sx > 0 else (p.x - c.x)) * tdx
+	var ty := INF if is_inf(tdy) else ((c.y + 1 - p.y) if sy > 0 else (p.y - c.y)) * tdy
+	while true:
+		var t: float
+		if tx < ty:
+			t = tx
+			c.x += sx
+			tx += tdx
+		else:
+			t = ty
+			c.y += sy
+			ty += tdy
+		if t >= max_r:
+			return max_r
+		if not sim.pathfinder.passable(level, c.x, c.y):
+			# 벽 면에서 wall_gap_cells 앞에서 멈춘다 — 빛이 벽 그림 위로 번지지 않게
+			return maxf(0.0, t - float(SpriteArt.config().get("lantern", {}).get("wall_gap_cells", 0.05)))
+	return max_r
 
 
 ## 모은 랜턴 빛을 덧칠 층에 넘긴다 (연기 위 — 짙은 연기 속에서도 빛줄기가 보인다). 외부 화면은 외벽이 가리므로 그리지 않는다
@@ -2931,8 +3019,6 @@ func _draw_lanterns() -> void:
 
 ## 구운 그림으로 대원 그리기 (P15). 그림이 없거나 열화상이면 false → 도형
 func _draw_unit_sprite(ff: Firefighter, crew: Crew, squad: Squad, feet: Vector2) -> bool:
-	if thermal:
-		return false
 	var art := SpriteArt.crew_set(squad.type)
 	if art == null:
 		return false
@@ -4336,14 +4422,14 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 		var fc := sim.units.get_crew(ff.crew_id)
 		var fh := sim.water.held_hose(fc.id) if fc != null else null
 		if fh != null and fh.fetch_until >= 0:
-			var fart := SpriteArt.get_set(str(SpriteArt.config().get("crew", ""))) if not thermal else null
+			var fart := SpriteArt.get_set(str(SpriteArt.config().get("crew", "")))
 			var fl := _hose_fetch_layout(fc, fart)
 			if not fl.is_empty() and fl.spots.has(ff.id):
 				return fl.spots[ff.id]
 	if not ff.incapacitated and not sim.water.hoses.is_empty():
 		var sc := sim.units.get_crew(ff.crew_id)
 		if sc != null and sc.leader != ff:
-			var sart := SpriteArt.get_set(str(SpriteArt.config().get("crew", ""))) if not thermal else null
+			var sart := SpriteArt.get_set(str(SpriteArt.config().get("crew", "")))
 			# 문을 확인·열거나 부수는 조원은 문 앞 자리가 먼저다 — 자세(_unit_pose)가 문 동작을 방수 줄·호스 끼고 걷기보다 먼저 고르므로
 			# 자리도 같은 순서로 (2026-11-24 사용자: 호스를 가진 조가 문을 열 때 관창수만 문 앞에 남고 다른 조원이 사라졌다 —
 			# 문 여는 자세를 한 채 호스 길 위 자리(문에서 몇 칸 뒤, 펌프차 쪽)에 그려졌다)
@@ -4368,7 +4454,7 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 	if not sim.ems.patients.is_empty() and not ff.incapacitated:
 		var ec := sim.units.get_crew(ff.crew_id)
 		if ec != null:
-			var eart := SpriteArt.crew_set(sim.units.squads[ec.squad_id].type) if not thermal else null
+			var eart := SpriteArt.crew_set(sim.units.squads[ec.squad_id].type)
 			var al := _aid_layout(ec, eart, alpha)
 			if not al.is_empty():
 				return al.spots.get(ff.id, p)
@@ -4377,7 +4463,7 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 				return el.spots.get(ff.id, p)
 	if not ff.incapacitated and (not sim.doors.tasks.is_empty() or sim.cards.checking_door(ff.crew_id) != null):
 		var dc := sim.units.get_crew(ff.crew_id)
-		var dart := SpriteArt.crew_set(sim.units.squads[dc.squad_id].type) if dc != null and not thermal else null
+		var dart := SpriteArt.crew_set(sim.units.squads[dc.squad_id].type) if dc != null else null
 		var dl := _door_check_layout(dc, dart)
 		if not dl.is_empty() and int(dl.opener) == ff.id:
 			return dl.spot
@@ -4402,28 +4488,28 @@ func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
 	if not ff.incapacitated and not sim.gas.workers.is_empty():
 		var gc := sim.units.get_crew(ff.crew_id)
 		if gc != null and gc.leader == ff:
-			var gart := SpriteArt.crew_set(sim.units.squads[gc.squad_id].type) if not thermal else null
+			var gart := SpriteArt.crew_set(sim.units.squads[gc.squad_id].type)
 			var gl := _gas_layout(gc, gart)
 			if not gl.is_empty():
 				return gl.spot
 	if not ff.incapacitated and not sim.rekindle.tasks.is_empty():
 		var oc := sim.units.get_crew(ff.crew_id)
 		if oc != null and oc.partner == ff:
-			var oart := SpriteArt.crew_set(sim.units.squads[oc.squad_id].type) if not thermal else null
+			var oart := SpriteArt.crew_set(sim.units.squads[oc.squad_id].type)
 			var ol := _overhaul_layout(oc, oart, alpha)
 			if not ol.is_empty():
 				return ol.spots.get(ff.id, p)
 	if not sim.rescue.searches.is_empty() and not ff.incapacitated:
 		var scr := sim.units.get_crew(ff.crew_id)
 		if scr != null and scr.leader != ff:
-			var art0 := SpriteArt.get_set(str(SpriteArt.config().get("crew", ""))) if not thermal else null
+			var art0 := SpriteArt.get_set(str(SpriteArt.config().get("crew", "")))
 			var srl := _search_layout(scr, art0, alpha)
 			if not srl.is_empty():
 				return srl.spots.get(ff.id, p)
 	if not sim.doors.tasks.is_empty() and not ff.incapacitated:
 		var dt := sim.doors.task_of_crew(ff.crew_id)
 		if dt != null and _forcing(dt, ff):
-			var art := SpriteArt.get_set(str(SpriteArt.config().get("crew", ""))) if not thermal else null
+			var art := SpriteArt.get_set(str(SpriteArt.config().get("crew", "")))
 			if art != null and art.frames("force_a") > 0:
 				var lay := _force_layout(dt, sim.units.get_crew(ff.crew_id), art)
 				return lay.spots.get(ff.id, p)
@@ -4534,7 +4620,7 @@ func _draw_commander(alpha: float) -> void:
 	if selection.commander_selected:
 		# 대원과 같은 표시 (2026-11-27 사용자: 지휘관은 클릭해도 선택된 느낌이 없다): 발밑 작은 원 + 몸 노란 외곽선(_draw_select_marks)
 		draw_polyline(_ellipse(feet, 9, 4.5, true), PlanStyle.SELECTION, 1.5)
-	var art := SpriteArt.get_set(str(SpriteArt.config().get("commander", ""))) if not thermal else null
+	var art := SpriteArt.get_set(str(SpriteArt.config().get("commander", "")))
 	var delta := c.pos - c.prev_pos
 	var moving := c.level == c.prev_level and delta.length_squared() > 0.000001
 	if moving:
@@ -4551,7 +4637,7 @@ func _draw_commander(alpha: float) -> void:
 func _draw_witness(w: Witness) -> void:
 	var feet := proj.to_screen(w.pos, 0.0)
 	_contact_shadow(feet, 10, 5, 0.3)
-	var art := SpriteArt.get_set(str(SpriteArt.config().get("witness", ""))) if not thermal else null
+	var art := SpriteArt.get_set(str(SpriteArt.config().get("witness", "")))
 	if art == null or not art.draw(self, "idle", 1, SpriteArt.frame_at("idle", art.frames("idle"), 0.5), feet):
 		_draw_figure(w.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 	var label := proj.to_screen(w.pos, UNIT_LABEL_M)
@@ -4757,7 +4843,7 @@ func _draw_sprays(alpha: float) -> void:
 		var crew := sim.units.get_crew(h.crew_id)
 		var lp := _shown_pos(leader, alpha)
 		var from := proj.to_screen(lp, NOZZLE_M)
-		var crew_art := SpriteArt.crew_set(sim.units.squads[crew.squad_id].type) if not thermal else null
+		var crew_art := SpriteArt.crew_set(sim.units.squads[crew.squad_id].type)
 		var k_nozzle := _spray_k(h.crew_id, leader.pos, h.aim)
 		if crew_art != null and not h.approaching:
 			var feet := proj.to_screen(lp, 0.0)
@@ -5907,7 +5993,7 @@ func _draw_blast_art(at: Vector2, age: float, key: int) -> bool:
 ## 요구조자: 누운 모습, 상태별 색, 이름표. 업혀 있으면 대원 어깨 위에 작게
 func _draw_victim(v: Victim) -> void:
 	var color: Color = PlanStyle.VICTIM_COLORS[v.state]
-	if v.carried_by >= 0 and not thermal:
+	if v.carried_by >= 0:
 		# 구급대 들것 이송 (A10): 들것 위에 누운 그림 (들것까지 함께 구웠다). 박자는 조장과 같게, 멈추면 첫 장
 		var ep := sim.ems.patient_of(v.id)
 		if ep != null and ep.stage == EmsSystem.Stage.CARRYING:
@@ -5924,7 +6010,7 @@ func _draw_victim(v: Victim) -> void:
 		# 옮겨지는 중 (2026-11-15): 누운 그림을 운반 배치대로 — 2인 운반은 두 사람 사이에 들려서(머리가 뒷사람 쪽),
 		# 끌기는 끄는 사람 뒤 바닥에(머리가 끄는 사람 쪽). 누운 그림은 발이 그림 방향을 향한다
 		var lay := _carry_layout(sim.units.get_crew(v.carried_by), sim.clock.alpha())
-		var held_art := SpriteArt.victim_set(v.label()) if not thermal and not lay.is_empty() else null
+		var held_art := SpriteArt.victim_set(v.label()) if not lay.is_empty() else null
 		var held_anim := str(lay.get("victim_anim", ""))
 		if held_art != null and held_anim != "" and held_art.frames(held_anim) > 0:
 			# 2인 운반(lift_v): 두 사람 사이에 들린 그림 / 끌기(drag_v): 대원 앞 바닥에 끌려가는 그림.
@@ -5951,7 +6037,7 @@ func _draw_victim(v: Victim) -> void:
 		var at := proj.to_screen(v.pos, 0.05)
 		# 응급처치 중 (A9): 구급대원 둘 사이에 반듯이 누운 그림 — 구울 때 자리·방향 그대로, 박자는 조장과 같게
 		var ac := sim.units.get_crew(p.crew_id) if p.crew_id >= 0 else null
-		var aart := SpriteArt.crew_set(sim.units.squads[ac.squad_id].type) if ac != null and not thermal else null
+		var aart := SpriteArt.crew_set(sim.units.squads[ac.squad_id].type) if ac != null else null
 		var al := _aid_layout(ac, aart, sim.clock.alpha()) if aart != null else {}
 		var vart := SpriteArt.victim_set(v.label()) if not al.is_empty() else null
 		if vart != null:
@@ -5972,8 +6058,16 @@ func _draw_victim(v: Victim) -> void:
 
 ## 구운 그림으로 요구조자 (P15): 의식 있음 = 서 있음(대피 중이면 걷기), 그 밖 = 누움. 사망은 어둡게
 func _draw_victim_sprite(v: Victim, feet: Vector2) -> bool:
+	# 요구조자는 맨살이 드러나 대원(방화복)보다 밝게 (열화상, 2026-12-09)
+	var keep_heat := SpriteArt.thermal_heat
 	if thermal:
-		return false
+		SpriteArt.thermal_heat = THERMAL_VICTIM_HEAT
+	var drawn := _draw_victim_sprite_art(v, feet)
+	SpriteArt.thermal_heat = keep_heat
+	return drawn
+
+
+func _draw_victim_sprite_art(v: Victim, feet: Vector2) -> bool:
 	var art := SpriteArt.victim_set(v.label())
 	if art == null:
 		return false

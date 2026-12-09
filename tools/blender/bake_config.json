@@ -1746,6 +1746,62 @@
      }
     }
    }
+  },
+  {
+   "target": "driver",
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    256,
+    224
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "name": "driver_fan",
+   "blend": "tools/blender/scenes/fan_pull.blend",
+   "pivot_object": "FF_A",
+   "frames": 8,
+   "note": "송풍기(양압 배연기) 끌기: 운전원 혼자 오른손으로 송풍기 U자 손잡이 위를 잡고 뒤로 28° 기울여 바퀴로 끌며 걷는다 — 받침발이 들리고 철망은 뒤쪽 위를 본다. 송풍기는 사용자 참고 그림 송풍기.jpg(빨간 원통 테·검은 철망·은색 파이프 틀·U자 손잡이·흰 휠 바퀴 2개). 2026-12-09 사용자가 블렌더에서 확인. 송풍기가 뒤로 길어 그림 칸을 넓혔다(256×224, 기준점 128,128)",
+   "actors": {
+    "fan_pull": "FF_A"
+   }
+  },
+  {
+   "target": "ppv_fan",
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    128
+   ],
+   "anchor": [
+    64,
+    80
+   ],
+   "name": "ppv_fan",
+   "blend": "tools/blender/scenes/fan_placed.blend",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "frames": 1,
+   "note": "문 앞에 놓인 송풍기(양압 배연기): 바로 서서 철망(앞)이 바람 방향을 본다. 기준점 = 원통 가운데 아래 바닥. 모델은 driver_fan 과 같다 (tools/blender/build_fan_pull.py -- placed, 사용자 참고 그림 송풍기.jpg) — 2026-12-09",
+   "actors": {
+    "placed": "fan_placed"
+   }
   }
  ]
 }

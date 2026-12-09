@@ -1676,7 +1676,8 @@ func _draw_ppv_ghost() -> void:
 	if pl.has("spot") and not pl.get("stop", false):
 		var at := Vector2(pl.spot as Vector2i) + Vector2(0.5, 0.5)
 		var dir: Vector2 = pl.dir
-		FloorLayer.draw_fan(self, projection, at, dir, cell_m, 0.0, 0.0, col, 0.5)
+		if not FloorLayer.draw_fan_sprite(self, projection, at, dir, Color(Color.WHITE.lerp(col, 0.5), 0.55)):
+			FloorLayer.draw_fan(self, projection, at, dir, cell_m, 0.0, 0.0, col, 0.5)
 		if ok:
 			# 바람 방향: 송풍기에서 문을 지나 방 안으로
 			var a := projection.to_screen(at + dir * 0.6 / cell_m, 0.5)

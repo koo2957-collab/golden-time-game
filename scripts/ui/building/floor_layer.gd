@@ -3505,7 +3505,9 @@ func _pump_operator(v: Vehicle) -> Dictionary:
 	return {"driver": {"anim": "idle", "k": k, "frame": frame, "pos": pos, "depth": pos.x + pos.y}}
 
 
-## 송풍기를 나르는 운전원 (2026-12-08): 자기 차 후면 → 송풍기 실린 차 후면(꺼냄) → 둘이 들고 문 앞으로 → 놓고 켬 → 자기 차로 복귀
+## 송풍기를 나르는 운전원 (2026-12-08): 자기 차 후면 → 송풍기 실린 차 후면(꺼냄) → 문 앞으로 → 놓고 켬 → 자기 차로 복귀.
+## 2026-12-09 사용자: 운전원 1명이 바퀴 달린 송풍기를 끌고 간다 — 끄는 구간은 구운 그림 fan_pull(송풍기가 그림 안에 있다).
+## 운전원은 송풍기 자리에서 art.json ppv_pull 만큼 앞·왼쪽에 선다 (구운 그림 안의 송풍기가 송풍기 자리에 오게)
 func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	var walk_frame := SpriteArt.frame_at("walk", dart.frames("walk"), v.id * 0.37)
 	if str(v.work.kind) == "fan_return":
@@ -3525,8 +3527,10 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	var rears: Array = f.plan.rears
 	var rear: Vector2 = rears[mini(slot, rears.size() - 1)]
 	var w := (b - a).normalized() if (b - a).length_squared() > 0.0001 else f.dir
-	# 들고 걸을 때 송풍기 옆자리: 둘이면 양옆, 혼자면 뒤
+	var pulling := dart.frames("fan_pull") > 0
 	var beside := w.orthogonal() * (1.15 if slot == 0 else -1.15) if f.carriers.size() >= 2 else -w * 1.0
+	if pulling:
+		beside = pull_lead(w, sim.building.cell_size_m)
 	var anim := "walk"
 	var at := a + beside
 	var k := SpriteArt.dir8(w)
@@ -3546,6 +3550,13 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	elif prog < float(p[1]):
 		var fr := (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0]))
 		at = a.lerp(b, fr) + beside
+		if pulling:
+			# 끌기: 발은 끌고 간 거리로 넘긴다 (걷기보다 느리다)
+			anim = "fan_pull"
+			var walked_m := fr * a.distance_to(b) * sim.building.cell_size_m
+			frame = SpriteArt.frame_by_distance(anim, dart.frames(anim), walked_m, v.id * 0.37)
+			if frame < 0:
+				frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
 	else:
 		anim = "cpl_low"
 		at = b + sim.vent.side_of(f, slot)
@@ -6719,16 +6730,37 @@ func _draw_fans() -> void:
 				Color("fde68a") if on and f.exhaust else Color("e2e8f0"))
 
 
-## 송풍기 몸통: 놓였으면 바닥에 문 쪽을 보고, 나르는 중이면 든 높이로 걷는 쪽을 보고 (날개는 가동 중에만 돈다)
+## 끌리는 송풍기 자리에서 앞서 걷는 운전원 발밑까지 (칸). w = 걷는 방향 (art.json ppv_pull — 구운 그림 fan_pull 안의 송풍기 자리)
+static func pull_lead(w: Vector2, cell_m: float) -> Vector2:
+	var cfg: Dictionary = SpriteArt.config().get("ppv_pull", {})
+	return (w * float(cfg.get("lead_m", 0.67)) + w.orthogonal() * float(cfg.get("right_m", 0.23))) / maxf(0.01, cell_m)
+
+
+## 바깥 송풍기를 운전원이 끌고 가는 중인가 (그때 송풍기는 운전원 그림 fan_pull 안에 있다 — 따로 그리지 않는다)
+func _fan_pulled(f: VentSystem.Fan) -> bool:
+	if not f.outside or f.state != "carry" or f.plan.is_empty():
+		return false
+	var prog := 1.0 - f.remain / maxf(0.1, f.total)
+	var p: Array = f.plan.p
+	if prog < float(p[0]) or prog >= float(p[1]):
+		return false
+	var dart := SpriteArt.get_set(str(SpriteArt.config().get("driver", "")))
+	return dart != null and dart.frames("fan_pull") > 0
+
+
+## 송풍기 몸통: 놓였으면 바닥에 문 쪽을 보고, 나르는 중이면 걷는 쪽을 보고 (날개는 가동 중에만 돈다)
 func _draw_fan_body(uid: int) -> void:
 	var f := sim.vent.get_fan(uid)
-	if f == null:
+	if f == null or _fan_pulled(f):
 		return
 	var at := sim.vent.carried_pos(f)
 	var placed := at.distance_to(f.center()) < 0.05
 	var dir := f.dir
 	if not placed and f.outside and not f.plan.is_empty():
 		dir = ((f.plan.b as Vector2) - (f.plan.a as Vector2)).normalized()
+	# 구운 송풍기 그림 (2026-12-09): 바퀴로 굴러가니 들고 띄우지 않고 늘 바닥에
+	if draw_fan_sprite(self, proj, at, dir, Color.WHITE):
+		return
 	var spin := Time.get_ticks_msec() / 1000.0 * 14.0 + f.uid if f.active() else f.uid * 0.7
 	draw_fan(self, proj, at, dir, sim.building.cell_size_m, 0.0 if placed else 0.35, spin, Color("f59e0b"), 1.0)
 
@@ -6750,6 +6782,16 @@ func _draw_fan_wind(f: VentSystem.Fan, t: float, cell: float) -> void:
 		var hh := 0.5 + (r1 - 0.5) * 0.45
 		var a := 0.6 * sin(ph * PI)
 		draw_line(proj.to_screen(p0, hh), proj.to_screen(p1, hh), Color(0.86, 0.94, 1.0, a), 2.0, true)
+
+
+## 구운 송풍기 그림 (art.json ppv_fan, 2026-12-09 — 사용자 참고 그림 송풍기.jpg): 원통 가운데 아래 바닥이 at, 철망이 dir 쪽을 본다.
+## 묶음이 없으면 false (그러면 아래 draw_fan 으로 그린다)
+static func draw_fan_sprite(ci: CanvasItem, pj: IsoProjection, at: Vector2, dir: Vector2, modulate: Color, off := Vector2.ZERO) -> bool:
+	var art := SpriteArt.get_set(str(SpriteArt.config().get("ppv_fan", "")))
+	if art == null or art.frames("placed") <= 0:
+		return false
+	var d := dir if dir.length_squared() > 0.0001 else Vector2.DOWN
+	return art.draw(ci, "placed", SpriteArt.dir8(d), 0, pj.to_screen(at, 0.0) + off, modulate)
 
 
 ## 송풍기 그림 (화면·지시 미리보기가 같이 쓴다): 바닥 받침 + 다리 + 바람 방향(dir)을 보는 둥근 테 + 날개 3장.

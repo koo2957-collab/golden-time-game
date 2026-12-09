@@ -47,6 +47,14 @@ func _initialize() -> void:
 
 
 ## 새 동작만 한 쪽(<id>_<label>.png)에 묶어 기존 설명 파일에 더한다. 같은 쪽 이름으로 다시 하면 그 쪽과 그 동작들만 바뀐다
+## 동작의 기준점: 소품이 길어 넓은 칸으로 구운 동작은 meta.anims[동작].anchor (2026-12-09 송풍기 끌기), 아니면 묶음 기준점
+func _anchor_of(meta: Dictionary, anim: String, fallback: Vector2i) -> Vector2i:
+	var a: Variant = (meta.anims.get(anim, {}) as Dictionary).get("anchor", null)
+	if a is Array and (a as Array).size() == 2:
+		return Vector2i(int(a[0]), int(a[1]))
+	return fallback
+
+
 func _pack_add(folder: String, id: String, label: String, anims_wanted: PackedStringArray) -> void:
 	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder + "/meta.json"))
 	var atlas: Variant = JSON.parse_string(FileAccess.get_file_as_string("%s/%s.json" % [DST, id]))
@@ -73,7 +81,7 @@ func _pack_add(folder: String, id: String, label: String, anims_wanted: PackedSt
 					var used := img.get_used_rect()
 					if used.size.x == 0 or used.size.y == 0:
 						used = Rect2i(0, 0, 1, 1)
-					pieces.append({"anim": anim, "dir": d, "frame": f, "layer": layer, "img": img.get_region(used), "offset": used.position - anchor})
+					pieces.append({"anim": anim, "dir": d, "frame": f, "layer": layer, "img": img.get_region(used), "offset": used.position - _anchor_of(meta, anim, anchor)})
 	if pieces.is_empty():
 		print("  구운 그림이 없다: ", folder)
 		return
@@ -169,7 +177,7 @@ func _pack(folder: String, id: String) -> int:
 					if used.size.x == 0 or used.size.y == 0:
 						used = Rect2i(0, 0, 1, 1)
 					pieces.append({"anim": anim, "dir": d, "frame": f, "layer": layer, "img": img.get_region(used),
-						"offset": used.position - anchor})
+						"offset": used.position - _anchor_of(meta, anim, anchor)})
 	if pieces.is_empty():
 		return 0
 	# 2) 줄(선반) 쌓기: 높이 순으로 왼쪽부터, 넘치면 다음 줄, 쪽 높이를 넘으면 다음 쪽

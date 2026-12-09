@@ -130,7 +130,7 @@ func test_ppv_needs_exhaust_and_clears_smoke() -> void:
 	_put(sim, 2, Vector2(33.5, 12.5))
 	assert_true(sim.vent.order(2, Vector3i(31, 12, 1), sim.pathfinder, sim.clock.tick), "송풍기 지시")
 	var fan := sim.vent.latest()
-	assert_true(fan.outside and fan.crew_id < 0 and fan.carriers.size() == 2, "바깥 문 = 펌프차·물탱크차 운전원 둘이 나른다")
+	assert_true(fan.outside and fan.crew_id < 0 and fan.carriers.size() == 1, "바깥 문 = 운전원 1명이 바퀴 달린 송풍기를 끌고 간다 (2026-12-09)")
 	assert_eq(sim.units.get_vehicle(fan.source).fans, 0, "차에 실린 송풍기를 꺼냄")
 	assert_eq(str(sim.units.get_vehicle(fan.carriers[0]).work.get("kind", "")), "fan", "운전원 작업 = 송풍기 운반")
 	sim.step_ticks(ceili(fan.total / SimClock.TICK_DT) + 2)
@@ -167,13 +167,14 @@ func test_ppv_needs_exhaust_and_clears_smoke() -> void:
 	assert_eq(sim.units.get_vehicle(fan.source).fans, 1, "송풍기는 차로 돌아간다")
 
 
-## 펌프차가 방수 중이면 펌프차 운전원은 조작반을 떠나지 않는다 → 물탱크차 운전원 혼자, 시간 2배 (2026-12-08 사용자 결정)
+## 펌프차가 방수 중이면 펌프차 운전원은 조작반을 떠나지 않는다 → 물탱크차 운전원이 끌고 간다 (2026-12-08 사용자 결정).
+## 바깥 송풍기는 늘 운전원 1명 — 바퀴로 끌어 혼자라도 늦지 않다 (2026-12-09 사용자 결정)
 func test_ppv_pump_flowing_tanker_alone() -> void:
 	var sim := _sim()
 	sim.step_ticks(600)
 	var door := Vector3i(31, 12, 1)
 	var both := sim.vent.plan(-1, door, sim.pathfinder)
-	assert_true(both.ok and (both.carriers as Array).size() == 2, "둘 다 손이 비면 둘이 나른다")
+	assert_true(both.ok and (both.carriers as Array).size() == 1, "둘 다 손이 비어도 1명이 끌고 간다")
 	var h := HoseLine.new()
 	h.vehicle_id = 0
 	h.charged = true
@@ -182,7 +183,7 @@ func test_ppv_pump_flowing_tanker_alone() -> void:
 	sim.water.hoses.erase(h)
 	assert_true(alone.ok, "물탱크차 운전원이 나른다")
 	assert_eq(alone.carriers, [1], "펌프차(방수 중) 운전원은 빠진다")
-	assert_true(float(alone.seconds) > float(both.seconds) * 1.3, "혼자면 오래 걸림 (%.0f초 → %.0f초)" % [both.seconds, alone.seconds])
+	assert_true(float(alone.seconds) < float(both.seconds) * 1.5, "혼자라고 2배가 되지 않는다 (%.0f초 → %.0f초)" % [both.seconds, alone.seconds])
 
 
 ## 안쪽 문: 고른 조(2인1조)가 차에 가서 송풍기를 꺼내 문 앞에 놓고 지킨다. 다른 명령을 주면 끄고 차로 돌린다

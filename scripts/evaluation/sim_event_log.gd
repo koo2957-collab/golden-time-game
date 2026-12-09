@@ -441,7 +441,7 @@ static func describe_text(e: Dictionary) -> String:
 		"ppv_no_door":
 			text = "송풍기를 놓지 못함 — %s" % str(e.get("reason", "문 앞에 놓아야 합니다"))
 		"ppv_carry":
-			text = "%s 송풍기 운반 → %s 문 (약 %d초)%s" % [e.drivers, e.room, int(e.seconds), " — 혼자라 느림" if e.get("alone", false) else ""]
+			text = "%s 송풍기 운반 → %s 문 (약 %d초)" % [e.drivers, e.room, int(e.seconds)]
 		"ppv_fetch":
 			text = "%s 송풍기 가지러 %s로 — %s 문에 설치" % [e.crew, e.vehicle, e.room]
 		"ppv_no_exhaust":

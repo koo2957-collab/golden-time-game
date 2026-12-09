@@ -1092,6 +1092,9 @@ def bake_scene(spec):
         a.z = 0.0  # 높이는 그대로 굽는다 (들린 사람은 그림 안에서 떠 있다)
         meta.setdefault("stand", {})[anim] = {"fwd_m": round(-a.y, 3), "right_m": round(-a.x, 3), "scene": spec["name"]}
         meta["anims"][anim] = {"frames": frames, "note": spec.get("note", "")}
+        # 소품이 길어 묶음 그림 칸보다 넓게 구운 동작 (송풍기 끌기 — 2026-12-09): 그 동작의 기준점을 따로 적는다
+        if list(spec["anchor"]) != list(meta.get("anchor", spec["anchor"])):
+            meta["anims"][anim]["anchor"] = list(spec["anchor"])
         mine = parts(rig)
         tint = [o for o in mine if base(o.name) in TINT_PARTS]
         tint_mats = {sl.material for o in tint for sl in o.material_slots if sl.material}

@@ -1,8 +1,8 @@
 class_name VentSystem
 extends RefCounted
 ## 송풍기 양압배연 (기획안 P3·R11, 소방전술 화재1 배연전술 — 양압배연). 송풍기는 여러 대 — 차마다 실린 수(data/units/vehicles.json ppv_fans).
-##   - 바깥 출입문: 펌프차·물탱크차 운전원이 차에서 꺼내 둘이서 문 앞까지 나른다 (2026-12-08 사용자 결정).
-##     펌프차가 방수 중이면 펌프차 운전원은 조작반을 떠나지 않는다 → 물탱크차 운전원 혼자, 시간 ppv_alone_factor 배
+##   - 바깥 출입문: 운전원 1명이 차에서 꺼내 바퀴 달린 송풍기를 끌고 문 앞까지 간다 (2026-12-09 사용자 결정 — 12-08의 둘이 들기 대신).
+##     펌프차가 방수 중이면 펌프차 운전원은 조작반을 떠나지 않는다 → 다른 차(물탱크차) 운전원
 ##   - 안쪽 문: 고른 진압대·구조대 조(2인1조)가 차에 가서 송풍기를 꺼내 그 문 앞에 놓고 지킨다 (다른 명령을 주면 끈다)
 ##   - 배출구(깨진·열린 창, 다른 열린 바깥 문)가 있으면 송풍기 자리에서부터 바람길 구획의 연기가 서서히 걷힌다 —
 ##     걷힘 선두가 ppv_front_mps 로 나아가고, 선두가 닿은 만큼 그 구획 연기가 줄어든다
@@ -159,8 +159,7 @@ func plan(crew_id: int, target: Vector3i, pathfinder: Pathfinder = null) -> Dict
 		var who: Array[String] = []
 		for vid: int in pick.carriers:
 			who.append(units.get_vehicle(vid).short_name + " 운전원")
-		out.text = "%s이 %s에서 꺼내 운반 (약 %d초)%s" % [" · ".join(who), units.get_vehicle(pick.source).short_name, roundi(times.total),
-			" — 혼자라 느림" if pick.carriers.size() == 1 else ""]
+		out.text = "%s이 %s에서 꺼내 끌고 감 (약 %d초)" % [" · ".join(who), units.get_vehicle(pick.source).short_name, roundi(times.total)]
 		return out
 	var c := units.get_crew(crew_id)
 	if c == null or c.leader.incapacitated:
@@ -210,8 +209,7 @@ func order(p_crew: int, target: Vector3i, pathfinder: Pathfinder, tick: int) -> 
 		var who: Array[String] = []
 		for vid in f.carriers:
 			who.append(units.get_vehicle(vid).driver_label())
-		events.add(tick, "ppv_carry", {"drivers": " · ".join(who), "room": _room_name(f.room), "seconds": roundi(f.total),
-			"alone": f.carriers.size() == 1})
+		events.add(tick, "ppv_carry", {"drivers": " · ".join(who), "room": _room_name(f.room), "seconds": roundi(f.total)})
 		return true
 	cancel(p_crew, tick, false)
 	f.crew_id = p_crew
@@ -424,7 +422,7 @@ func carried_pos(f: Fan) -> Vector2:
 	return f.center()
 
 
-## 둘이 나를 때 i번째 운전원이 송풍기 옆에 서는 자리 (칸)
+## 설치할 때 i번째 운전원이 송풍기 옆에 서는 자리 (칸) — 혼자면 송풍기 뒤
 func side_of(f: Fan, i: int) -> Vector2:
 	if f.carriers.size() < 2:
 		return -f.dir * 0.9
@@ -512,8 +510,9 @@ func _geometry(o: Opening, crew_id: int, pathfinder: Pathfinder) -> Dictionary:
 	return {"spot": at, "dir": dir2.normalized() if dir2.length_squared() > 0.0001 else Vector2.UP, "room": o.other_side(up)}
 
 
-## 바깥 송풍기를 나를 운전원: 그 층에 선 펌프차·물탱크차 중 손이 빈 운전원 가까운 둘. 펌프차가 방수 중이면 그 운전원은 뺀다.
-## 송풍기는 나르는 차에서 먼저, 없으면 다른 차에서. {carriers, source} 또는 {reason}
+## 바깥 송풍기를 끌고 갈 운전원 1명 (2026-12-09 사용자: 바퀴 달린 송풍기를 운전원 혼자 끈다): 그 층에 선 펌프차·물탱크차 중
+## 손이 빈 운전원 — 자기 차에 송풍기가 실린 사람 먼저, 그다음 가까운 사람. 펌프차가 방수 중이면 그 운전원은 뺀다.
+## 송풍기는 그 운전원의 차에서, 없으면 가까운 다른 차에서. {carriers, source} 또는 {reason}
 func _drivers_for(lv: int, at: Vector2) -> Dictionary:
 	var free: Array[Vehicle] = []
 	var pumping := false
@@ -529,14 +528,12 @@ func _drivers_for(lv: int, at: Vector2) -> Dictionary:
 	if free.is_empty():
 		return {"reason": "송풍기를 나를 운전원이 없습니다" + (" — 펌프차 운전원은 방수 중이라 조작반을 떠날 수 없음" if pumping else " — 펌프차·물탱크차 운전원이 다른 작업 중")}
 	free.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.pos.distance_squared_to(at) < b.pos.distance_squared_to(at))
-	# 펌프차 하나·물탱크차 하나를 먼저 (2026-12-08 사용자: 펌프차 운전원과 물탱크차 운전원이 같이)
-	var carriers: Array[int] = [free[0].id]
-	for v in free.slice(1):
-		if v.is_pump() != free[0].is_pump():
-			carriers.append(v.id)
+	var pick := free[0]
+	for v in free:
+		if v.fans > 0:
+			pick = v
 			break
-	if carriers.size() < 2 and free.size() >= 2:
-		carriers.append(free[1].id)
+	var carriers: Array[int] = [pick.id]
 	var source := -1
 	for vid in carriers:
 		if units.get_vehicle(vid).fans > 0:
@@ -553,7 +550,7 @@ func _drivers_for(lv: int, at: Vector2) -> Dictionary:
 	return {"carriers": carriers, "source": source}
 
 
-## 운반 시간: 꺼내기(다른 차 운전원이 오는 동안) + 나르기 + 설치. 혼자면 나르기·설치가 ppv_alone_factor 배
+## 운반 시간: 꺼내기(다른 차에서 꺼내면 그 차까지 걷는 동안) + 끌고 가기 + 설치. 바퀴로 끌어 혼자라도 늦지 않다 (2026-12-09)
 func _driver_times(carriers: Array, source: int, b: Vector2) -> Dictionary:
 	var src := units.get_vehicle(source)
 	var a := src.rear_point(1.0)
@@ -564,9 +561,8 @@ func _driver_times(carriers: Array, source: int, b: Vector2) -> Dictionary:
 		var r := v.rear_point(1.0)
 		rears.append(r)
 		t1 = maxf(t1, r.distance_to(a) / _carry_cps)
-	var k := _alone_k if carriers.size() <= 1 else 1.0
-	var t2 := a.distance_to(b) / _carry_cps * k
-	var t3 := _setup_s * k
+	var t2 := a.distance_to(b) / _carry_cps
+	var t3 := _setup_s
 	var total := t1 + t2 + t3
 	return {"a": a, "b": b, "rears": rears, "total": total, "p": [t1 / total, (t1 + t2) / total, 1.0]}
 

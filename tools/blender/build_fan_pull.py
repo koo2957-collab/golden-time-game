@@ -2,6 +2,8 @@
 #   운전원 1명이 바퀴가 있는 송풍기를 끌고 가는 것 하나만. 참고 그림: 저장소 맨 위 송풍기.jpg)
 #   실행: blender -b --factory-startup tools/blender/scenes/driver_walk.blend -P tools/blender/build_fan_pull.py
 #   결과: tools/blender/scenes/fan_pull.blend (운전원 걷기 장면에 송풍기를 더한다 — 걷기 동작을 그대로 쓰고 오른팔만 손잡이로)
+#   진압대원 차림: ... driver_walk.blend -P tools/blender/build_fan_pull.py -- crew → scenes/fan_pull_crew.blend
+#     (안쪽 문 송풍기는 진압대·구조대 조가 끈다 — 2026-12-09 사용자. 운전원 장면의 사람에 숨어 있는 진압대원 차림 조각을 켠다, build_hose_carry.py 와 같다)
 #   놓인 송풍기만: blender -b --factory-startup -P tools/blender/build_fan_pull.py -- placed
 #     → tools/blender/scenes/fan_placed.blend (빈 장면에 바로 선 송풍기 하나, 철망이 -Y(굽기의 앞)를 보고 원통 가운데가 원점)
 # 참고 그림의 송풍기: 빨간 원통 테(앞은 검은 철망·가운데 둥근 상표), 은색 파이프 틀, 뒤로 솟은 높은 U자 손잡이,
@@ -12,8 +14,17 @@ import bpy, math, os, sys
 from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLACED = "placed" in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-OUT = os.path.join(HERE, "scenes", "fan_placed.blend" if PLACED else "fan_pull.blend")
+_ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+PLACED = "placed" in _ARGS
+CREW_LOOK = "crew" in _ARGS
+OUT = os.path.join(HERE, "scenes", "fan_placed.blend" if PLACED else ("fan_pull_crew.blend" if CREW_LOOK else "fan_pull.blend"))
+# 진압대원 차림으로 보일 조각 (build_hose_carry.py CREW 와 같다 — 공기호흡기·방화복·헬멧)
+CREW = """badge band_chest band_chest_s band_fa1_L band_fa1_L_s band_fa1_R band_fa1_R_s band_fa2_L band_fa2_L_s band_fa2_R band_fa2_R_s
+band_sh1_L band_sh1_L_s band_sh1_R band_sh1_R_s band_sh2_L band_sh2_L_s band_sh2_R band_sh2_R_s band_ua_L band_ua_L_s band_ua_R band_ua_R_s
+belt boot_L boot_R boot_shaft_L boot_shaft_R brim buckle coat_skirt coat_upper collar cuff_L cuff_R elbow_L elbow_R forearm_L forearm_R
+glove_L glove_R harness_plate helmet helmet_band helmet_crest hood knee_L knee_R mask patch regulator scba scba_bottom scba_strap scba_top
+scba_valve shin_L shin_R shoulder_L shoulder_R sole_L sole_R strap_L strap_R strap_top_L strap_top_R thigh_L thigh_R thumb_L thumb_R
+upper_arm_L upper_arm_R""".split()
 
 # 송풍기 치수 (m, 바로 선 모습, 원점 = 바퀴 축 가운데). 앞(철망) = +Y, 뒤(바퀴·손잡이) = -Y
 WHEEL_R = 0.10
@@ -329,6 +340,30 @@ for hub in wheels:
         for fc in fcs:
             for kp in fc.keyframe_points:
                 kp.interpolation = "LINEAR"
+
+if CREW_LOOK:
+    # 진압대원 차림: 사람 조각 중 정해 둔 것만 보이고 운전원 옷·얼굴·도구는 숨긴다 (송풍기 조각은 그대로)
+    todo, mine = [ff], []
+    while todo:
+        cur = todo.pop()
+        for o in bpy.data.objects:
+            if o.parent == cur:
+                mine.append(o)
+                todo.append(o)
+    for o in mine:
+        if o.type in ("MESH", "CURVE") and not o.name.startswith("fan_"):
+            show = o.name.split(".")[0] in CREW
+            o.hide_render = not show
+    for o in bpy.data.objects:
+        if o.name.startswith(("hdrag_", "hyd_", "hroll_", "hcon_")):
+            o.hide_render = True
+    for o in bpy.data.objects:
+        if o.type in ("MESH", "CURVE"):
+            o.hide_viewport = o.hide_render
+            try:
+                o.hide_set(o.hide_render)
+            except RuntimeError:
+                pass
 
 sc.frame_set(1)
 upd()

@@ -136,7 +136,27 @@ func _run() -> void:
 	world._set_interior(true)
 	world.set_view_level(ground)
 	await _hover(world, sel, proj.to_screen(fan.center() + fan.dir * 4.0, 0.5), "ppv_on")
+	# 5) 안쪽 문: 조장이 송풍기를 끌고 간다 (2026-12-09)
+	if in_door:
+		sim.vent.order(crew.id, Vector3i(in_door.cells[0].x, in_door.cells[0].y, ground), sim.pathfinder, sim.clock.tick)
+		var fi := sim.vent.latest()
+		sim.clock.paused = false
+		for i in 4000:
+			sim.step_ticks(1)
+			if fi.state == "carry":
+				break
+		sim.step_ticks(roundi(12.0 / SimClock.TICK_DT))
+		sim.clock.paused = true
+		sel._set_selection([] as Array[int], [] as Array[int])
+		print("안쪽 송풍기 ", fi.state, " 조장 ", crew.leader.pos)
+		world._set_interior(not _outdoor(sim, crew.leader.pos))
+		world.set_view_level(ground)
+		await _hover(world, sel, proj.to_screen(crew.leader.pos, 0.5), "ppv_crew_carry")
 	quit()
+
+
+func _outdoor(sim: SimWorld, p: Vector2) -> bool:
+	return not sim.building.footprint(sim.building.levels()[0]).has_point(Vector2i(floori(p.x), floori(p.y)))
 
 
 func _hover(world, sel, at: Vector2, name: String) -> void:

@@ -1802,6 +1802,32 @@
    "actors": {
     "placed": "fan_placed"
    }
+  },
+  {
+   "target": "firefighter_v2",
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    256,
+    224
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "name": "crew_fan",
+   "blend": "tools/blender/scenes/fan_pull_crew.blend",
+   "pivot_object": "FF_A",
+   "frames": 8,
+   "note": "송풍기 끌기(진압대원 — 안쪽 문 송풍기): driver_fan 과 같은 동작을 공기호흡기를 멘 진압대원 차림으로 (tools/blender/build_fan_pull.py -- crew). 2026-12-09 사용자: 진압대원도 구워 달라",
+   "actors": {
+    "fan_pull": "FF_A"
+   }
   }
  ]
 }

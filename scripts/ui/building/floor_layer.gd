@@ -3096,6 +3096,12 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		anim = "gas_off"
 		dir = int(gl.k)
 		moving = false
+	elif ff == crew.leader and _crew_pulls_fan(crew, art):
+		# 안쪽 문 송풍기 끌기 (2026-12-09 사용자): 조장이 바퀴 달린 송풍기를 오른손으로 끌고 간다 — 송풍기는 그림 안에 있다.
+		# 멈춰 있어도 첫 장으로 (송풍기가 사라지지 않게)
+		anim = "fan_pull"
+		if not moving:
+			fixed_frame = 0
 	elif ff.swap_timer > 0.0 and not moving and art.frames("scba_swap") > 0:
 		# 공기호흡기 용기 교체 (B5, 2026-11-16 사용자가 블렌더에서 확인): 각자 앉아 등지게를 바닥에 놓고 공병을 바꾼다
 		anim = "scba_swap"
@@ -4255,7 +4261,7 @@ func _door_work_spot(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> V
 
 
 ## 옮겨 서기를 하지 않는 동작: 쓰러짐·들려 감·들것·응급처치처럼 자리가 다른 사람·환자에 묶인 것
-const NO_SETTLE_ANIMS: Array[String] = ["down", "lift_f", "lift_b", "drag", "carry", "cot_a", "cot_b", "stretcher_a", "stretcher_b", "aid_a", "aid_b"]
+const NO_SETTLE_ANIMS: Array[String] = ["down", "fan_pull", "lift_f", "lift_b", "drag", "carry", "cot_a", "cot_b", "stretcher_a", "stretcher_b", "aid_a", "aid_b"]
 
 
 ## 대원을 그리는 자리. 배치 자리(_shown_pos_raw)가 한순간에 뛰면 그리로 걸어서 옮겨 간다 (2026-11-27 — 스타크래프트·CoH 처럼 순간이동 없이):
@@ -6736,9 +6742,21 @@ static func pull_lead(w: Vector2, cell_m: float) -> Vector2:
 	return (w * float(cfg.get("lead_m", 0.67)) + w.orthogonal() * float(cfg.get("right_m", 0.23))) / maxf(0.01, cell_m)
 
 
-## 바깥 송풍기를 운전원이 끌고 가는 중인가 (그때 송풍기는 운전원 그림 fan_pull 안에 있다 — 따로 그리지 않는다)
+## 조가 안쪽 문 송풍기를 나르는 중이고 조장 그림에 끄는 동작이 있는가 (2026-12-09)
+func _crew_pulls_fan(crew: Crew, art: SpriteArt.SpriteSet) -> bool:
+	if crew == null or art == null or art.frames("fan_pull") <= 0 or crew.leader.incapacitated:
+		return false
+	var f := sim.vent.fan_of_crew(crew.id)
+	return f != null and not f.outside and f.state == "carry"
+
+
+## 송풍기를 끌고 가는 중인가 (그때 송풍기는 끄는 사람 그림 fan_pull 안에 있다 — 따로 그리지 않는다).
+## 바깥 문 = 운전원, 안쪽 문 = 조장 (2026-12-09)
 func _fan_pulled(f: VentSystem.Fan) -> bool:
-	if not f.outside or f.state != "carry" or f.plan.is_empty():
+	if not f.outside:
+		var c := sim.units.get_crew(f.crew_id)
+		return c != null and _crew_pulls_fan(c, SpriteArt.crew_set(sim.units.squads[c.squad_id].type))
+	if f.state != "carry" or f.plan.is_empty():
 		return false
 	var prog := 1.0 - f.remain / maxf(0.1, f.total)
 	var p: Array = f.plan.p

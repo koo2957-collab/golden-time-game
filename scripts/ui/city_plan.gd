@@ -4,7 +4,7 @@ extends RefCounted
 ## 현장 앞 도로를 큰길로 이어 격자 도로망을 만들고, 블록을 필지로 나눠 건물(흰 덩어리)을 세운다.
 ##   - 화면을 꽉 채운다: 원경 배율에서 화면에 들어오는 땅(화면 축으로 가로 overview_width_m)을 모두 덮는다
 ##   - 가리지 않는다: 현장과 출동 경로의 앞쪽(남·동쪽 = 화면 아래쪽)에 오는 건물은 층수를 낮춘다
-##   - 안전센터와 출동 경로: 서북쪽 안전센터 → 남북 길 → 큰길 → 현장 지도 서쪽 끝
+##   - 안전센터와 출동 경로: 동북쪽 안전센터 → 남북 길 → 큰길 → 현장 지도 동쪽 끝 (station_side, 2026-12-09)
 ## 같은 건물·같은 시드면 늘 같은 도시. 수치는 data/ui/city.json. 좌표는 현장 지도의 칸(0.5m), 지도 밖은 음수·큰 값.
 
 const PATH := "res://data/ui/city.json"
@@ -38,7 +38,7 @@ var yards: Array[Rect2i] = []
 var lots: Array[Dictionary] = []
 ## 안전센터 {rect, floors} (lots에도 들어 있다)
 var station: Dictionary = {}
-## 출동 경로 (칸): 안전센터 앞 → 남북 길 → 큰길 → 현장 지도 서쪽 끝
+## 출동 경로 (칸): 안전센터 앞 → 남북 길 → 큰길 → 현장 지도 끝 (station_side 쪽)
 var route := PackedVector2Array()
 ## 가리면 안 되는 곳 [{rect: Rect2i, cover: float}]
 var protected: Array[Dictionary] = []
@@ -138,28 +138,39 @@ func generate(map_size: Vector2i, road_rows: Vector2i, p_seed: int, lane_y := -1
 		return (ra.position.x + ra.end.x + ra.position.y + ra.end.y) < (rc.position.x + rc.end.x + rc.position.y + rc.end.y))
 
 
-## 안전센터·출동 경로·가리면 안 되는 곳
+## 안전센터·출동 경로·가리면 안 되는 곳.
+## station_side "east"(2026-12-09 사용자: 차량은 동쪽에서 서쪽을 보고 들어온다 — 화면 아래 → 위): 동북쪽 안전센터 → 남북 길 → 큰길 → 현장 지도 동쪽 끝.
+## "west"(예전): 서북쪽 안전센터 → … → 현장 지도 서쪽 끝
 func _place_station(s: int, b: int, lane_y: float) -> void:
-	var west := maxi(1, int(num("station_blocks_west", 3)))
+	var east := str(p.get("station_side", "west")) == "east"
+	var blocks := maxi(1, int(num("station_blocks_east" if east else "station_blocks_west", 3)))
 	var north := maxi(1, int(num("station_blocks_north", 1)))
 	var step := s + b
-	# 서쪽 west번째 블록 줄의 동쪽 끝 = 그 옆 남북 길의 서쪽 끝
-	var street_x0 := -(west - 1) * step - s
+	# 그 쪽 blocks번째 블록 줄 옆 남북 길의 서쪽 끝
+	var street_x0 := map_rect.end.x + (blocks - 1) * step if east else -(blocks - 1) * step - s
 	var band_y0 := -north * step
 	var side := int(num("sidewalk_cells", 2))
 	var depth := mini(26, b - side * 2)
 	var width := mini(30, b - side * 2)
-	var rect := Rect2i(street_x0 - side - depth, band_y0 + (b - width) / 2, depth, width)
+	var rect := Rect2i(street_x0 + s + side if east else street_x0 - side - depth, band_y0 + (b - width) / 2, depth, width)
 	station = {"rect": rect, "floors": int(num("station_floors", 2))}
 	var lane_x := street_x0 + s * 0.5
 	var door_y := rect.position.y + rect.size.y * 0.5
+	var door_x := float(rect.position.x) if east else float(rect.end.x)
+	var end_x := float(map_rect.end.x) if east else 0.0
 	var ly := lane_y if lane_y >= 0.0 else avenue.x + 2.5
-	route = PackedVector2Array([Vector2(rect.end.x, door_y), Vector2(lane_x, door_y), Vector2(lane_x, ly), Vector2(0.0, ly)])
+	route = PackedVector2Array([Vector2(door_x, door_y), Vector2(lane_x, door_y), Vector2(lane_x, ly), Vector2(end_x, ly)])
+	var avenue_rect := Rect2i(map_rect.end.x, avenue.x, street_x0 + s - map_rect.end.x, avenue.y - avenue.x) if east 		else Rect2i(street_x0, avenue.x, -street_x0, avenue.y - avenue.x)
 	protected = [
 		{"rect": map_rect, "cover": num("site_cover_cells", 2)},
 		{"rect": Rect2i(street_x0, floori(door_y), s, avenue.y - floori(door_y)), "cover": num("route_cover_cells", 6)},
-		{"rect": Rect2i(street_x0, avenue.x, -street_x0, avenue.y - avenue.x), "cover": num("route_cover_cells", 6)},
+		{"rect": avenue_rect, "cover": num("route_cover_cells", 6)},
 	]
+
+
+## 출동 경로 끝(현장 지도에 닿는 곳)에서 달리는 방향 — 동쪽에서 오면 서쪽(-x)
+func end_heading() -> Vector2:
+	return route_heading(1.0)
 
 
 ## 블록 하나를 필지로 나눠 건물을 세운다
@@ -267,7 +278,7 @@ func route_length() -> float:
 	return total
 
 
-## 출동 경로 위의 자리 (t = 0 안전센터 앞 … 1 현장 지도 서쪽 끝)
+## 출동 경로 위의 자리 (t = 0 안전센터 앞 … 1 현장 지도 끝)
 func route_point(t: float) -> Vector2:
 	if route.is_empty():
 		return Vector2.ZERO

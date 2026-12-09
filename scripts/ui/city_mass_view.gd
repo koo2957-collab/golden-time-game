@@ -263,7 +263,7 @@ func _process(delta: float) -> void:
 
 # --- 출동 행렬 (2026-11-15 출동 4단계: 도시의 차가 현장에 들어오는 차량으로 끊김 없이 이어진다) ---
 #   · 행렬 = 처음 현장에 오는 모든 차량, 들어오는 순서대로 (선착 펌프차 먼저 — ResourceSystem.arrival_order)
-#   · 차마다 자기가 들어올 자리(지도 서쪽 끝 밖, 자기 차로)로 간다. 출동 중에 차량 배치를 고르면 그 자리로 맞춘다
+#   · 차마다 자기가 들어올 자리(지도 끝 밖 — 2026-12-09부터 동쪽, 자기 차로)로 간다. 출동 중에 차량 배치를 고르면 그 자리로 맞춘다
 #   · 차 사이 간격 = 현장에 들어올 때의 간격 (arrival_gap_s × 차 속도) — 도착하면 뒤차가 같은 자리에서 이어 달려 들어온다
 #   · 들어올 자리에 가까워지면 그림을 실제 크기로 줄인다 (현장 차량 그림과 크기가 같아지게)
 
@@ -274,7 +274,7 @@ func convoy() -> Array[Vehicle]:
 	return _sim.command.resources.arrival_order(false) if _sim else none
 
 
-## 그 차가 현장 지도에 들어오기 시작하는 자리 {start 차 중심(칸), heading, west 서쪽 끝에서 들어오는가}.
+## 그 차가 현장 지도에 들어오기 시작하는 자리 {start 차 중심(칸), heading, along 출동 경로 끝 방향으로 들어오는가}.
 ## 출동 중에 차량 배치를 골랐으면(아직 시뮬레이션에 넣기 전) 그 자리 기준
 func entry_of(v: Vehicle) -> Dictionary:
 	var target := v.pos
@@ -290,13 +290,22 @@ func entry_of(v: Vehicle) -> Dictionary:
 			var h: Array = spec.get("heading", [heading.x, heading.y])
 			target = Vector2(int(sp[0]) + 0.5, int(sp[1]) + 0.5)
 			heading = Vector2(float(h[0]), float(h[1])).normalized()
-	return {"start": _sim.command.resources.entry_start(v, target, heading), "heading": heading, "west": heading.x > 0.7}
+	return {"start": _sim.command.resources.entry_start(v, target, heading), "heading": heading, "along": _along(heading)}
 
 
-## 그 차가 길 끝(지도 서쪽 끝, x = 0)에서 멈추는 자리의 x (음수 = 지도 밖). 서쪽에서 들어오지 않는 차는 지도 바로 밖
+## 출동 경로 끝 방향(큰길을 따라 현장 지도로)으로 달려 들어오는 차인가 — 그런 차만 행렬에서 자기 차로로 곧장 이어진다
+func _along(heading: Vector2) -> bool:
+	return plan != null and plan.route.size() >= 2 and heading.dot(plan.end_heading()) > 0.7
+
+
+## 그 차가 길 끝(지도에 닿는 곳)을 지나 더 달리는 거리 (칸, 음수 = 지도 밖에서 멈춤).
+## 경로 끝 방향으로 들어오지 않는 차는 지도 바로 밖에서 멈춘다 (2026-12-09: 동쪽에서 들어오면 지도 동쪽 끝)
 func _end_x(v: Vehicle) -> float:
 	var e := entry_of(v)
-	return float((e.start as Vector2).x) if bool(e.west) else -(v.length_cells * 0.5 + 1.0)
+	if plan == null or plan.route.is_empty():
+		return -(v.length_cells * 0.5 + 1.0)
+	var end := plan.route[plan.route.size() - 1]
+	return ((e.start as Vector2) - end).dot(plan.end_heading()) if bool(e.along) else -(v.length_cells * 0.5 + 1.0)
 
 
 ## 행렬에서 index번째 차가 맨 앞차보다 늦게 들어오는 만큼의 거리 (칸)
@@ -320,7 +329,7 @@ func truck_cell(f: float, index: int, v: Vehicle) -> Vector2:
 	var total := maxf(1.0, plan.route_length())
 	var at := plan.route_point(d / total)
 	var e := entry_of(v)
-	if bool(e.west):
+	if bool(e.along):
 		# 마지막 구간에서 자기 차로로 (큰길은 동서로 뻗어 있다). 맨 앞차가 도착하는 순간(진행률 1)의 자기 자리보다 앞서 끝낸다
 		# — 뒤차는 그때 아직 지도에서 떨어져 있고, 거기서부터는 자기 차로를 따라 곧장 들어온다
 		var shift := plan.num("lane_shift_cells", 40)
@@ -335,7 +344,7 @@ func truck_scale(remain: float) -> float:
 
 
 ## 도착한 뒤 아직 지도에 들어오지 않은 뒤차 [{vehicle, pos 칸, heading, remain 남은 거리}]:
-## 들어올 자리로 달려오는 중 — 그 자리에 닿는 순간 시뮬레이션 차량이 이어받는다 (서쪽에서 들어오는 차만)
+## 들어올 자리로 달려오는 중 — 그 자리에 닿는 순간 시뮬레이션 차량이 이어받는다 (경로 끝 방향으로 들어오는 차만)
 func followers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if _sim == null:
@@ -346,7 +355,7 @@ func followers() -> Array[Dictionary]:
 		if bool(a.started) or bool(a.get("late", false)):
 			continue
 		var v := _sim.units.get_vehicle(int(a.vehicle))
-		if v == null or v.heading.x <= 0.7:
+		if v == null or not _along(v.heading):
 			continue
 		var remain := maxf(0.0, (int(a.start_tick) - now) * SimClock.TICK_DT) * v.speed_cells
 		out.append({"vehicle": v, "pos": (a.start as Vector2) - v.heading * remain, "heading": v.heading, "remain": remain})

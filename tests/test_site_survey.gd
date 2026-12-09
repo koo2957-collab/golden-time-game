@@ -110,7 +110,7 @@ func test_command_post_evaluation() -> void:
 	assert_eq(corner.observe, "좋음", "모서리에서는 두 면 (%s)" % [corner])
 	assert_eq(corner.faces, "A·D", "A·D면")
 	assert_eq(survey.evaluate_post(Vector2(6.5, 43.5), 1).route, "방해 (차도 위)", "차도 위는 차량 동선 방해")
-	assert_eq(survey.evaluate_post(Vector2(50.5, 48.5), 1).route, "방해 (대기 장소)", "대기 장소")
+	assert_eq(survey.evaluate_post(Vector2(70.5, 56.5), 1).route, "방해 (대기 장소)", "대기 장소 (동쪽 길 건너 공터, 2026-12-09)")
 	assert_eq(survey.evaluate_post(Vector2(13.5, 21.5), 1).safety, "위험", "건물 바로 앞은 위험반경")
 	assert_eq(survey.evaluate_post(Vector2(13.5, 34.5), 1).safety, "안전", "건물 높이(6m) 밖")
 	assert_true(survey.fixed_s >= 30.0, "고정 지휘 시간 기록")

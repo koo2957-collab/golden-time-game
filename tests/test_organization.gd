@@ -75,8 +75,10 @@ func test_reinforcement_drives_in_and_stages() -> void:
 	assert_true(v.pos.x > sim.building.width, "차량은 지도 동쪽 밖에서 들어온다")
 	assert_true(squad.crews.is_empty(), "차량이 서기 전에는 조가 내리지 않는다")
 	assert_true(_until(sim, func() -> bool: return res.is_staged(squad.id), 30.0), "대기1단계 장소에 선다")
-	assert_true(absf(v.pos.x - v.length_cells * 0.5 - 43.0) < 0.01 and absf(v.pos.y - 48.5) < 0.01,
-		"첫 차량은 첫 차로 맨 앞에 선다 (결과: %s)" % v.pos)
+	# 대기1단계 = 동쪽 길 건너 공터 첫 줄 (2026-12-09, 시나리오 staging.lanes[0])
+	var lane: Dictionary = sim.scenario.staging.lanes[0]
+	assert_true(absf(v.pos.x - v.length_cells * 0.5 - float(lane.x_min)) < 0.01 and absf(v.pos.y - (float(lane.y) + 0.5)) < 0.01,
+		"첫 차량은 첫 줄 맨 앞에 선다 (결과: %s)" % v.pos)
 	assert_eq(squad.crews.size(), 2, "조 2개가 내린다")
 	for c in squad.crews:
 		for ff in c.members():

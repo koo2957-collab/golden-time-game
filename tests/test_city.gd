@@ -81,7 +81,7 @@ func test_streets_site_and_station() -> void:
 	var stations := plan.lots.filter(func(l: Dictionary) -> bool: return l.kind == "station")
 	assert_eq(stations.size(), 1, "안전센터 하나")
 	var st: Rect2i = plan.station.rect
-	assert_true(st.end.x < 0 and st.end.y < 0, "안전센터는 현장 서북쪽 (%s)" % st)
+	assert_true(st.position.x > MAP.x and st.end.y < 0, "안전센터는 현장 동북쪽 (%s) — 2026-12-09 동쪽에서 들어온다" % st)
 	var overlap := plan.lots.filter(func(l: Dictionary) -> bool: return l.kind != "station" and (l.rect as Rect2i).intersects(st))
 	assert_true(overlap.is_empty(), "안전센터 자리에 다른 건물이 없다")
 
@@ -90,16 +90,16 @@ func test_route_follows_streets() -> void:
 	var plan := _plan()
 	var route := plan.route
 	assert_true(route.size() >= 3, "경로 점")
-	assert_eq(route[0].x, float((plan.station.rect as Rect2i).end.x), "안전센터 앞에서 출발")
-	assert_eq(route[route.size() - 1], Vector2(0.0, 30.5), "현장 지도 서쪽 끝, 차량이 들어오는 행에서 끝")
+	assert_eq(route[0].x, float((plan.station.rect as Rect2i).position.x), "안전센터 앞(서쪽 문)에서 출발")
+	assert_eq(route[route.size() - 1], Vector2(float(MAP.x), 30.5), "현장 지도 동쪽 끝, 차량이 들어오는 행에서 끝")
 	for i in route.size() - 1:
 		assert_true(is_equal_approx(route[i].x, route[i + 1].x) or is_equal_approx(route[i].y, route[i + 1].y), "길을 따라 직각으로 (%d번 구간)" % i)
-	assert_true(plan.route_length() > 250.0, "달릴 거리가 있다 (%.0f칸)" % plan.route_length())
+	assert_true(plan.route_length() > 200.0, "달릴 거리가 있다 (%.0f칸)" % plan.route_length())
 	# 안전센터 앞마당을 지난 뒤로는 늘 길 위
 	var on_street := true
 	for k in 101:
 		var c := plan.route_point(k / 100.0)
-		if c.x < float((plan.station.rect as Rect2i).end.x) + 2.5:
+		if c.x > float((plan.station.rect as Rect2i).position.x) - 2.5:
 			continue
 		var ok := false
 		for s in plan.row_streets:
@@ -113,7 +113,7 @@ func test_route_follows_streets() -> void:
 	assert_true(on_street, "경로는 길 위로만 간다")
 	assert_eq(plan.route_point(0.0), route[0], "진행률 0 = 출발점")
 	assert_eq(plan.route_point(1.0), route[route.size() - 1], "진행률 1 = 도착점")
-	assert_eq(plan.route_heading(1.0), Vector2(1, 0), "마지막에는 큰길을 따라 동쪽으로 (현장 차량과 같은 방향)")
+	assert_eq(plan.route_heading(1.0), Vector2(-1, 0), "마지막에는 큰길을 따라 서쪽으로 (현장 차량과 같은 방향)")
 	assert_true(plan.in_view(route[0]), "안전센터가 원경 화면 안에 있다")
 
 
@@ -143,11 +143,11 @@ func test_buildings_do_not_hide_site_or_route() -> void:
 	assert_true(capped > 0, "현장·경로 앞 건물은 낮춘다 (%d채)" % capped)
 	assert_true(tall > 0, "다른 곳에는 높은 건물도 있다 (%d채)" % tall)
 	# 큰길 바로 남쪽(경로 구간)의 건물: 윗부분이 큰길을 가리는 깊이가 허용(길 폭의 절반) 안
-	var st_x := (plan.station.rect as Rect2i).end.x
+	var st_x := (plan.station.rect as Rect2i).position.x
 	var first_row := 0
 	for lot: Dictionary in plan.lots:
 		var r: Rect2i = lot.rect
-		if r.position.y >= plan.avenue.y and r.position.y < plan.avenue.y + 6 and r.end.x > st_x + 20 and r.position.x < 0:
+		if r.position.y >= plan.avenue.y and r.position.y < plan.avenue.y + 6 and r.position.x < st_x - 20 and r.position.x >= MAP.x:
 			first_row += 1
 			var covered := int(lot.floors) * floor_m * CityPlan.SHIFT_PER_M - (r.position.y - plan.avenue.y)
 			assert_true(covered <= plan.num("route_cover_cells") + 0.01, "큰길 남쪽 첫 줄은 낮게 (%s %d층, 가림 %.1f칸)" % [r, int(lot.floors), covered])
@@ -156,7 +156,8 @@ func test_buildings_do_not_hide_site_or_route() -> void:
 
 
 func test_night_windows_and_draw_budget() -> void:
-	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH)
+	# 실제 출동 편성(squad_roster — 동쪽에서 서쪽을 보고 들어온다, 2026-12-09) 시나리오
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop214_1_day_living.json")
 	var day := CityMassView.new()
 	day.night = 0.0
 	day.setup(sim.building, IsoProjection.new(), 3, sim)
@@ -183,8 +184,8 @@ func test_night_windows_and_draw_budget() -> void:
 		# 진행률 1 = 시뮬레이션 차량이 들어오기 시작하는 자리 (도착하면 그 자리에서 이어 들어온다)
 		var stop := night.truck_cell(1.0, 0, v)
 		var start := sim.command.resources.entry_start(v, v.pos, v.heading)
-		assert_true(stop.is_equal_approx(start) and start.x < 0.0, "진행률 1 = 현장 차량이 출발하는 자리 (%s / %s)" % [stop, start])
-		assert_true(night.truck_cell(0.5, 0, v).x < 0.0, "가는 동안은 지도 밖")
+		assert_true(stop.is_equal_approx(start) and start.x > float(sim.building.width), "진행률 1 = 현장 차량이 출발하는 자리 (%s / %s)" % [stop, start])
+		assert_true(night.truck_cell(0.5, 0, v).x > float(sim.building.width), "가는 동안은 지도 밖")
 		assert_true(night.truck_distance(0.0, 1, night.convoy()[1]) < 0.0, "뒤차는 처음에 출발 전")
 	day.free()
 	night.free()
@@ -210,7 +211,7 @@ func test_convoy_joins_arriving_vehicles() -> void:
 		var want := start - v.heading * (i * gap_s * v.speed_cells)
 		assert_true(view.truck_cell(1.0, i, v).is_equal_approx(want), "%s: 도착 순간의 자리 (%s / %s)" % [v.short_name, view.truck_cell(1.0, i, v), want])
 	for i in range(1, list.size()):
-		assert_true(view.truck_cell(1.0, i, list[i]).x < view.truck_cell(1.0, i - 1, list[i - 1]).x - 2.0, "뒤차는 앞차 뒤에")
+		assert_true((view.truck_cell(1.0, i, list[i]) - view.truck_cell(1.0, i - 1, list[i - 1])).dot(list[0].heading) < -2.0, "뒤차는 앞차 뒤에")
 	# 들어올 자리에 가까워지면 그림이 실제 크기
 	assert_eq(view.truck_scale(0.0), 1.0, "다 오면 실제 크기")
 	assert_eq(view.truck_scale(1000.0), view.plan.num("truck_scale"), "멀리서는 크게")

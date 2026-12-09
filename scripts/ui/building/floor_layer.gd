@@ -3518,10 +3518,10 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	var walk_frame := SpriteArt.frame_at("walk", dart.frames("walk"), v.id * 0.37)
 	if str(v.work.kind) == "fan_return":
 		var from: Vector2 = v.work.get("from", v.pos)
-		var to := v.rear_point(1.0)
-		var pr := sim.water.work_progress(v)
-		var at := from.lerp(to, clampf(pr, 0.0, 1.0))
-		return {"driver": {"anim": "walk", "k": SpriteArt.dir8(to - from), "frame": walk_frame, "pos": at, "depth": at.x + at.y}}
+		var back: PackedVector2Array = v.work.get("route", PackedVector2Array([from, v.rear_point(1.0)]))
+		var d := clampf(sim.water.work_progress(v), 0.0, 1.0) * VentSystem.route_length(back)
+		var at := VentSystem.route_at(back, d)
+		return {"driver": {"anim": "walk", "k": SpriteArt.dir8(VentSystem.route_dir(back, d)), "frame": walk_frame, "pos": at, "depth": at.x + at.y}}
 	var f := sim.vent.fan_of_vehicle(v.id)
 	if f == null or f.plan.is_empty():
 		return {}
@@ -3544,10 +3544,13 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	if prog < float(p[0]):
 		# 꺼내기: 자기 차에서 송풍기 실린 차 뒤로 걸어온 뒤 꺼낸다
 		var walked := prog * f.total * sim.vent.carry_cps()
-		var dist := rear.distance_to(a + beside)
+		var fetches: Array = f.plan.get("fetch", [])
+		var walk: PackedVector2Array = fetches[mini(slot, fetches.size() - 1)] if not fetches.is_empty() else PackedVector2Array([rear, a])
+		var dist := VentSystem.route_length(walk)
 		if walked < dist:
-			at = rear.lerp(a + beside, walked / maxf(0.01, dist))
-			k = SpriteArt.dir8(a + beside - rear)
+			# 바깥 길을 따라 걷고, 다 와 갈수록 꺼내는 자리(차 뒤 옆)로 비켜 선다
+			at = VentSystem.route_at(walk, walked) + beside * clampf(walked / maxf(0.01, dist), 0.0, 1.0)
+			k = SpriteArt.dir8(VentSystem.route_dir(walk, walked))
 		else:
 			anim = "cpl_mid"
 			at = a + beside
@@ -3555,11 +3558,18 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 			frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
 	elif prog < float(p[1]):
 		var fr := (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0]))
-		at = a.lerp(b, fr) + beside
+		# 바깥 길을 따라 끈다 (건물을 가로지르지 않게, 2026-12-09)
+		var path: PackedVector2Array = f.plan.get("path", PackedVector2Array([a, b]))
+		var pd := fr * VentSystem.route_length(path)
+		var wd := VentSystem.route_dir(path, pd)
+		if pulling:
+			beside = pull_lead(wd, sim.building.cell_size_m)
+		at = VentSystem.route_at(path, pd) + beside
+		k = SpriteArt.dir8(wd)
 		if pulling:
 			# 끌기: 발은 끌고 간 거리로 넘긴다 (걷기보다 느리다)
 			anim = "fan_pull"
-			var walked_m := fr * a.distance_to(b) * sim.building.cell_size_m
+			var walked_m := pd * sim.building.cell_size_m
 			frame = SpriteArt.frame_by_distance(anim, dart.frames(anim), walked_m, v.id * 0.37)
 			if frame < 0:
 				frame = SpriteArt.frame_at(anim, dart.frames(anim), v.id * 0.37)
@@ -6775,7 +6785,7 @@ func _draw_fan_body(uid: int) -> void:
 	var placed := at.distance_to(f.center()) < 0.05
 	var dir := f.dir
 	if not placed and f.outside and not f.plan.is_empty():
-		dir = ((f.plan.b as Vector2) - (f.plan.a as Vector2)).normalized()
+		dir = sim.vent.carried_dir(f)
 	# 구운 송풍기 그림 (2026-12-09): 바퀴로 굴러가니 들고 띄우지 않고 늘 바닥에
 	if draw_fan_sprite(self, proj, at, dir, Color.WHITE):
 		return

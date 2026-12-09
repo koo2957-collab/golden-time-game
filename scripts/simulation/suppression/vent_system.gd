@@ -152,7 +152,7 @@ func plan(crew_id: int, target: Vector3i, pathfinder: Pathfinder = null) -> Dict
 		var pick := _drivers_for(o.level, Vector2(geo.spot) + Vector2(0.5, 0.5))
 		if not str(pick.get("reason", "")).is_empty():
 			return {"ok": false, "reason": pick.reason, "spot": geo.spot, "dir": geo.dir, "level": o.level}
-		var times := _driver_times(pick.carriers, pick.source, Vector2(geo.spot) + Vector2(0.5, 0.5))
+		var times := _driver_times(pick.carriers, pick.source, Vector2(geo.spot) + Vector2(0.5, 0.5), o.level, pathfinder if pathfinder else _pf)
 		out.carriers = pick.carriers
 		out.source = pick.source
 		out.seconds = times.total
@@ -195,7 +195,7 @@ func order(p_crew: int, target: Vector3i, pathfinder: Pathfinder, tick: int) -> 
 	f.source = int(p.source)
 	if f.outside:
 		f.carriers = p.carriers
-		var times := _driver_times(f.carriers, f.source, f.center())
+		var times := _driver_times(f.carriers, f.source, f.center(), f.level, pathfinder)
 		f.state = "carry"
 		f.total = times.total
 		f.remain = f.total
@@ -278,8 +278,9 @@ func _step_drivers(f: Fan, dt: float, tick: int) -> void:
 	var rears: Array = f.plan.rears
 	for i in f.carriers.size():
 		var v := units.get_vehicle(f.carriers[i])
-		var back := maxf(1.0, b.distance_to(rears[i]) / _carry_cps)
-		v.work = {"kind": "fan_return", "label": "복귀", "remain": back, "total": back, "from": b + side_of(f, i), "people": 2, "target": -1}
+		var route := outdoor_route(b + side_of(f, i), rears[i], f.level, _pf)
+		var back := maxf(1.0, route_length(route) / _carry_cps)
+		v.work = {"kind": "fan_return", "label": "복귀", "remain": back, "total": back, "from": b + side_of(f, i), "route": route, "people": 2, "target": -1}
 	events.add(tick, "ppv_start", {"crew": _owner_name(f), "room": _room_name(f.room)})
 
 
@@ -410,7 +411,8 @@ func carried_pos(f: Fan) -> Vector2:
 		if prog < float(p[0]):
 			return a
 		if prog < float(p[1]):
-			return a.lerp(b, (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0])))
+			var path: PackedVector2Array = f.plan.get("path", PackedVector2Array([a, b]))
+			return route_at(path, route_length(path) * (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0])))
 		return b
 	if not f.outside and f.state == "carry":
 		var c := units.get_crew(f.crew_id)
@@ -420,6 +422,62 @@ func carried_pos(f: Fan) -> Vector2:
 				at = (c.list[0].pos + c.list[1].pos) * 0.5
 			return at
 	return f.center()
+
+
+## 운반 중 송풍기가 끌려가는 방향 (놓였으면 바람 방향)
+func carried_dir(f: Fan) -> Vector2:
+	if f.outside and f.state == "carry" and not f.plan.is_empty():
+		var prog := 1.0 - f.remain / maxf(0.1, f.total)
+		var p: Array = f.plan.p
+		if prog >= float(p[0]) and prog < float(p[1]):
+			var path: PackedVector2Array = f.plan.get("path", PackedVector2Array([f.plan.a, f.plan.b]))
+			return route_dir(path, route_length(path) * (prog - float(p[0])) / maxf(0.001, float(p[1]) - float(p[0])))
+	return f.dir
+
+
+## 운전원이 걷는 바깥 길 (칸 좌표 점들, 처음·끝은 from·to 그대로). 건물을 가로지르지 않고 바깥 땅으로 둘러 간다
+## (2026-12-09 사용자: 송풍기를 끌고 건물을 통과해 가던 버그). 길찾기가 없거나 못 찾으면 직선
+static func outdoor_route(from: Vector2, to: Vector2, lv: int, pf: Pathfinder) -> PackedVector2Array:
+	var out := PackedVector2Array([from])
+	if pf != null:
+		var cells := pf.find_path_outdoors(Vector3i(floori(from.x), floori(from.y), lv), Vector3i(floori(to.x), floori(to.y), lv))
+		for i in range(1, cells.size() - 1):
+			out.append(Vector2(cells[i].x + 0.5, cells[i].y + 0.5))
+	out.append(to)
+	return out
+
+
+static func route_length(r: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in r.size() - 1:
+		total += r[i].distance_to(r[i + 1])
+	return total
+
+
+## 길 위 처음에서 d칸 간 자리
+static func route_at(r: PackedVector2Array, d: float) -> Vector2:
+	if r.is_empty():
+		return Vector2.ZERO
+	var left := maxf(0.0, d)
+	for i in r.size() - 1:
+		var seg := r[i].distance_to(r[i + 1])
+		if left <= seg and seg > 0.0:
+			return r[i].lerp(r[i + 1], left / seg)
+		left -= seg
+	return r[r.size() - 1]
+
+
+## 길 위 d칸 자리에서 가는 방향
+static func route_dir(r: PackedVector2Array, d: float) -> Vector2:
+	if r.size() < 2:
+		return Vector2.DOWN
+	var left := maxf(0.0, d)
+	for i in r.size() - 1:
+		var seg := r[i].distance_to(r[i + 1])
+		if seg > 0.0 and (left <= seg or i == r.size() - 2):
+			return (r[i + 1] - r[i]) / seg
+		left -= seg
+	return Vector2.DOWN
 
 
 ## 설치할 때 i번째 운전원이 송풍기 옆에 서는 자리 (칸) — 혼자면 송풍기 뒤
@@ -551,20 +609,25 @@ func _drivers_for(lv: int, at: Vector2) -> Dictionary:
 
 
 ## 운반 시간: 꺼내기(다른 차에서 꺼내면 그 차까지 걷는 동안) + 끌고 가기 + 설치. 바퀴로 끌어 혼자라도 늦지 않다 (2026-12-09)
-func _driver_times(carriers: Array, source: int, b: Vector2) -> Dictionary:
+## 걷는 길은 바깥으로 둘러 가는 길(outdoor_route) — fetch = 운전원마다 자기 차 → 꺼내는 차, path = 꺼내는 차 → 놓는 자리
+func _driver_times(carriers: Array, source: int, b: Vector2, lv: int, pf: Pathfinder) -> Dictionary:
 	var src := units.get_vehicle(source)
 	var a := src.rear_point(1.0)
 	var rears: Array = []
+	var fetch: Array = []
 	var t1 := _unload_s
 	for vid: int in carriers:
 		var v := units.get_vehicle(vid)
 		var r := v.rear_point(1.0)
 		rears.append(r)
-		t1 = maxf(t1, r.distance_to(a) / _carry_cps)
-	var t2 := a.distance_to(b) / _carry_cps
+		var walk := outdoor_route(r, a, lv, pf)
+		fetch.append(walk)
+		t1 = maxf(t1, route_length(walk) / _carry_cps)
+	var path := outdoor_route(a, b, lv, pf)
+	var t2 := route_length(path) / _carry_cps
 	var t3 := _setup_s
 	var total := t1 + t2 + t3
-	return {"a": a, "b": b, "rears": rears, "total": total, "p": [t1 / total, (t1 + t2) / total, 1.0]}
+	return {"a": a, "b": b, "rears": rears, "fetch": fetch, "path": path, "total": total, "p": [t1 / total, (t1 + t2) / total, 1.0]}
 
 
 ## 펌프차가 관창에 물을 보내는 중 (운전원이 조작반을 지킨다 — SOP 206-1.1)

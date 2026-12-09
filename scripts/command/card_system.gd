@@ -656,9 +656,12 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 		"close_room_door", "cool_and_close":
 			var r := _room_named(str(c.ctx.get("room", "")))
 			if r:
-				if effect == "cool_and_close" and water.held_hose(c.crew_id):
+				var inside := sim == null or sim.command.interior.crew_inside(c.crew_id)
+				# 냉각 분무도 건물 안에서만 — 밖에서 현관을 여는 조에게 분무를 시키면 분무 자리로 옮기며 문 작업을 버리고
+				# 진압 임무가 문 단계에 멈췄다 (2026-12-08 ui_radio에서 찾음). 밖의 조는 현관을 연 뒤 문 앞 숏 펄싱(DoorSystem checked)으로 식힌다
+				if effect == "cool_and_close" and water.held_hose(c.crew_id) and inside:
 					water.start_spray(c.crew_id, _cell(c.ctx.get("room_cell", [])), HoseLine.Pattern.FOG, tick)
-				elif sim == null or sim.command.interior.crew_inside(c.crew_id):
+				elif inside:
 					# 화점실 문은 건물 안에서만 닫으러 간다 — 밖의 분대에게 보내면 닿지 못하고, 하던 현관 개방 작업까지 끊겨
 					# 임무가 '문을 열지 못함'으로 멈췄다 (2026-11-17)
 					var d := _door_of(r, crew)

@@ -107,7 +107,7 @@ func test_upper_attack_cards_and_rollover() -> void:
 	assert_true(c.crew_id >= 0, "가까운 조가 묻는다")
 
 
-## 밖에서 현관을 열고 있는 분대에게 롤오버 카드 '화점실 문을 닫고 냉각'(수관 없음)을 답해도 현관 개방이 끊기지 않는다
+## 밖에서 현관을 열고 있는 분대에게 롤오버 카드 '화점실 문을 닫고 냉각'을 답해도 현관 개방이 끊기지 않는다 (수관을 들었어도 밖에서는 분무하러 떠나지 않는다)
 ## (2026-11-17 — 집 안쪽 문을 닫으러 가다 닿지 못하고 현관 작업까지 끊겨 '문을 열지 못함'으로 멈췄다)
 func test_rollover_close_door_keeps_outside_entry() -> void:
 	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH, false)
@@ -115,9 +115,10 @@ func test_rollover_close_door_keeps_outside_entry() -> void:
 	var c := sim.units.get_crew(0)
 	sim.issue(TacticalCommand.make("attack", [0] as Array[int], Vector3i(12, 17, 1)))
 	var door_task := false
-	for i in 3000:
+	for i in 6000:
 		sim.step_ticks(1)
-		if sim.doors.task_of_crew(0) != null and not sim.command.interior.crew_inside(0):
+		# 실제로 문을 부수기 시작한 뒤 (문 앞에 서서 작업 중 — 수관을 든 채)
+		if sim.doors.task_of_crew(0) != null and sim.doors.task_of_crew(0).progress > 5.0 and not sim.command.interior.crew_inside(0):
 			door_task = true
 			break
 	assert_true(door_task, "밖에서 현관 개방 작업 중")
@@ -131,7 +132,55 @@ func test_rollover_close_door_keeps_outside_entry() -> void:
 			if str(card.options[i].get("effect", "")) in ["close_room_door", "cool_and_close"]:
 				sim.cards.answer(card.uid, i, sim.clock.tick)
 				break
+	var dt0 := sim.doors.task_of_crew(0)
+	var before := dt0.progress if dt0 else 0.0
 	sim.step_ticks(20)
 	var failed := sim.events.of_type("tactical_halt").any(func(e: Dictionary) -> bool: return str(e.get("kind", "")) == "door_failed")
 	assert_true(not failed, "현관을 열지 못함으로 멈추지 않는다")
-	assert_true(sim.doors.task_of_crew(0) != null or sim.fire.opening_at(Vector3i(13, 20, 1)).is_open, "현관 개방을 이어 간다")
+	# 작업이 남아 있기만 한 것이 아니라 실제로 나아가야 한다 (수관을 든 조가 분무하러 문을 떠나 멈추던 것, 2026-12-08)
+	sim.step_ticks(roundi(10.0 / SimClock.TICK_DT))
+	var dt1 := sim.doors.task_of_crew(0)
+	assert_true(sim.fire.opening_at(Vector3i(13, 20, 1)).is_open or (dt1 != null and dt1.progress > before), "현관 개방을 이어 간다 (진행 %.1f → %.1f)" % [before, dt1.progress if dt1 else -1.0])
+	assert_true(sim.command.interior.crew_inside(0) or c.leader.pos.distance_to(Vector2(13.5, 20.5)) < 4.0, "조가 현관 앞을 떠나지 않는다")
+
+
+## 수관을 든 분대가 밖에서 잠긴 현관을 부수는 중에 롤오버 카드 최선 답(천장 냉각 후 문 닫기)을 받아도
+## 분무하러 문을 떠나지 않고 현관 개방을 이어 간다 (2026-12-08 — 거실 쪽 분무 자리로 옮기며 문 작업이 멈추고
+## 진압 임무가 문 단계에 서 버려 진입 허가 요청이 오지 않았다. ui_radio 훈련 판에서 찾음)
+func test_rollover_cooling_keeps_forcing_entry() -> void:
+	var sim := SimWorld.from_scenario("res://data/scenarios/tutorial_basics.json", false)
+	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 1.0}))
+	for i in 30:
+		sim.step_ticks(10)
+		sim.cards.queue.clear()
+	sim.issue(TacticalCommand.make("attack", [0] as Array[int], Vector3i(12, 17, 1)))
+	var working := false
+	for i in 4000:
+		sim.step_ticks(2)
+		sim.cards.queue.clear()
+		var dt := sim.doors.task_of_crew(0)
+		if dt != null and dt.progress > 20.0 and sim.water.held_hose(0) != null:
+			working = true
+			break
+	assert_true(working, "수관을 든 채 밖에서 현관을 부수는 중")
+	if not working:
+		return
+	var c := sim.units.get_crew(0)
+	sim.events.add(sim.clock.tick, "rollover_sign", {"room": sim.fire.compartment_at(1, 9, 16).display_name(), "crew": sim.units.crew_name(c), "crew_id": 0})
+	sim.step_ticks(2)
+	var card := _card(sim, "ROLLOVER-01")
+	assert_true(card != null, "롤오버 카드")
+	if card == null:
+		return
+	for i in card.options.size():
+		if str(card.options[i].get("effect", "")) == "cool_and_close":
+			sim.cards.answer(card.uid, i, sim.clock.tick)
+			break
+	var before := sim.doors.task_of_crew(0).progress
+	# 밖에 있는 조에게는 냉각 분무 목표를 주지 않는다 (분무 자리가 잡히면 그리로 옮기며 문을 떠났다)
+	var hose := sim.water.held_hose(0)
+	assert_true(hose == null or hose.target != Vector3i(9, 16, 1), "밖에서는 거실 냉각 분무를 시작하지 않는다")
+	sim.step_ticks(roundi(5.0 / SimClock.TICK_DT))
+	var dt1 := sim.doors.task_of_crew(0)
+	assert_true(sim.fire.opening_at(Vector3i(13, 20, 1)).is_open or (dt1 != null and dt1.progress > before), "현관 부수기를 이어 간다")
+	assert_true(c.leader.pos.distance_to(Vector2(13.5, 21.5)) < 2.5 or sim.command.interior.crew_inside(0), "현관 앞을 떠나지 않는다")

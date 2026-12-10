@@ -276,13 +276,22 @@ func _floor_path(level: int, from: Vector2i, to: Vector2i) -> Array[Vector3i]:
 
 
 ## 길의 출발·도착 칸이 차 몸통 칸이면 그 칸만 잠시 연다 (차에서 내린 자리·차 옆 일감이 몸통 안에 걸쳐도 길이 끊기지 않게) → 연 칸
+## 끝 칸이 차 몸통 안이면 그 차의 몸통 칸을 모두 잠시 연다 — 끝 칸만 열면 몸통 깊숙한 자리(후면 셔터 안 방수구 등)에서
+## 바깥으로 나갈 길이 없어 길찾기가 실패했다 (2026-12-10 — 송풍기 운전원 복귀 길이 건물을 가로질렀다)
 func _open_vehicle_ends(grid: AStarGrid2D, level: int, ends: Array) -> Array[Vector2i]:
 	var opened: Array[Vector2i] = []
 	for c: Vector2i in ends:
-		var key := Vector3i(c.x, c.y, level)
-		if _veh_count.has(key) and not _blocked.has(key) and _building.is_walkable(level, c.x, c.y) and grid.is_point_solid(c):
-			grid.set_point_solid(c, false)
-			opened.append(c)
+		if not _veh_count.has(Vector3i(c.x, c.y, level)):
+			continue
+		for id: int in _veh:
+			var e: Array = _veh[id]
+			if int(e[0]) != level or not c in e[1]:
+				continue
+			for cell: Vector2i in e[1]:
+				var key := Vector3i(cell.x, cell.y, level)
+				if not _blocked.has(key) and grid.is_point_solid(cell) and not cell in opened:
+					grid.set_point_solid(cell, false)
+					opened.append(cell)
 	return opened
 
 

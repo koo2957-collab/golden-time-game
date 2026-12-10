@@ -450,9 +450,60 @@ func arrival_order(with_late := true) -> Array[Vehicle]:
 	return out
 
 
-## 차가 target에 heading 방향으로 설 때 지도 밖에서 출발하는 자리 (화면이 출동 행렬을 이 자리에 이어 붙인다)
+## 차가 target에 heading 방향으로 설 때 지도 밖에서 출발하는 자리 (화면이 출동 행렬을 이 자리에 이어 붙인다).
+## 진행 방향 오른쪽 차로로 들어오는 차는 그 차로 위 (2026-12-10)
 func entry_start(v: Vehicle, target: Vector2, heading: Vector2) -> Vector2:
-	return _edge_start(target, heading, v.length_cells)
+	var shift := _lane_shift(target, heading, v.width_cells)
+	return _edge_start(target, heading, v.length_cells) + Vector2(-heading.y, heading.x) * shift
+
+
+# --- 차선 (2026-12-10 사용자 결정: 역주행하지 않는다) ---
+# 현장으로 들어오는 차는 진행 방향 오른쪽 차로를 달리고, 설 자리 바로 앞에서만 차로를 건너 선다.
+# 현장 안에서 자리를 옮길 때는 차로를 가리지 않는다 (좁은 현장 — 우리나라 도로교통법의 우측 통행을 들어올 때만).
+
+## 설 자리 target 을 지나는 차도 단면을 보고, 진행 방향 오른쪽 차로 가운데로 옮길 거리 (칸, 오른쪽 +).
+## target 이 차도가 아니거나, 차도가 두 차로 폭이 안 되거나, 이미 오른쪽 차로면 0
+func _lane_shift(target: Vector2, heading: Vector2, width: float) -> float:
+	var right := Vector2(-heading.y, heading.x)
+	var lv := building.levels()[0]
+	if not _road_at(lv, target):
+		return 0.0
+	var lo := 0.0
+	while _road_at(lv, target + right * (lo - 0.5)):
+		lo -= 0.5
+	var hi := 0.0
+	while _road_at(lv, target + right * (hi + 0.5)):
+		hi += 0.5
+	var w := hi - lo + 0.5
+	var center := (lo + hi) * 0.5
+	if w < width * 2.0 or center <= 0.25:
+		return 0.0
+	return center + w * 0.25
+
+
+func _road_at(lv: int, p: Vector2) -> bool:
+	return building.cell(lv, floori(p.x), floori(p.y)) == BuildingData.Cell.ROAD
+
+
+## 오른쪽 차로로 들어와 설 자리 앞에서 건너는 길 {start, points} (못 그렇게 오면 빈 것 — 예전처럼 곧장).
+## start = 지도 밖 출발 자리(오른쪽 차로), points = [차로를 건너기 시작하는 점, target]
+func _lane_route(v: Vehicle, start: Vector2, target: Vector2) -> Dictionary:
+	var shift := _lane_shift(target, v.heading, v.width_cells)
+	if shift <= 0.01:
+		return {}
+	var right := Vector2(-v.heading.y, v.heading.x)
+	var along := maxf(v.length_cells, shift / tan(deg_to_rad(_dismount_num("lane_change_deg", 35.0))))
+	var lane_start := start + right * shift
+	var turn := target - v.heading * along + right * shift
+	if (turn - lane_start).dot(v.heading) <= 0.0:
+		return {}
+	# 오른쪽 차로가 트였고, 건너는 길에 다른 차가 없어야 한다
+	if _reach(v, lane_start, turn) < (turn - lane_start).dot(v.heading) - 0.01:
+		return {}
+	for i in range(1, 5):
+		if _blocked(v, turn.lerp(target, i / 4.0)):
+			return {}
+	return {"start": lane_start, "points": [turn, target] as Array[Vector2]}
 
 
 func _step_arrival(tick: int) -> void:
@@ -472,6 +523,13 @@ func _step_arrivals(tick: int) -> void:
 			a.started = true
 			v.away = false
 			var target: Vector2 = a.target
+			# 진행 방향 오른쪽 차로로 와서 설 자리 앞에서 건넌다 (2026-12-10) — 그 길이 트였으면 먼저
+			var lane := _lane_route(v, v.pos, target)
+			if not lane.is_empty():
+				v.pos = lane.start
+				v.prev_pos = lane.start
+				v.drive_route(lane.points, v.heading)
+				continue
 			var reach := _reach(v, v.pos, target)
 			# 이 끝에서 오면 먼저 선 차를 넘어야 한다 → 길의 반대쪽 끝에서 마주 보고 들어온다 (뛰어넘지 않는다)
 			if reach < (target - v.pos).dot(v.heading) - 0.5:
@@ -720,6 +778,15 @@ func drive_off(v: Vehicle, tick: int) -> void:
 func drive_back(v: Vehicle, spot: Vector2, heading: Vector2, tick: int) -> bool:
 	v.heading = heading
 	var start := _edge_start(spot, heading, v.length_cells)
+	# 돌아오는 차도 오른쪽 차로로 와서 설 자리 앞에서 건넌다 (2026-12-10) — 그 길이 트였으면 먼저
+	var lane := _lane_route(v, start, spot)
+	if not lane.is_empty():
+		v.away = false
+		v.pos = lane.start
+		v.prev_pos = lane.start
+		v.drive_route(lane.points, v.heading)
+		trips.append({"vehicle": v.id, "kind": "in"})
+		return true
 	if _reach(v, start, spot) < (spot - start).dot(heading) - 0.5:
 		start = _edge_start(spot, -heading, v.length_cells)
 		v.heading = -heading
@@ -796,7 +863,7 @@ func _blocked(v: Vehicle, center: Vector2) -> bool:
 	for o in units.vehicles:
 		if o == v or o.away:
 			continue
-		var ofp := o.footprint(o.goal if o.moving else o.pos)
+		var ofp := o.footprint(o.final_goal() if o.moving else o.pos)
 		var orr := Rect2(ofp[0], Vector2.ZERO)
 		for p in ofp:
 			orr = orr.expand(p)

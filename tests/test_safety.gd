@@ -215,7 +215,7 @@ func test_par_location_air_and_no_response() -> void:
 	_quiet(sim)
 	sim.issue(CommandOrder.make("par"))
 	_quiet(sim)
-	assert_true(_has(_texts(sim), "1조 ") and _has(_texts(sim), "1층 거실 공기 7"), "건물 안 조는 위치·공기 보고 (%s)" % [_texts(sim).slice(-4)])
+	assert_true(_has(_texts(sim), "1조 ") and _has(_texts(sim), "1층 거실 공기 "), "건물 안 조는 위치·공기 보고 — 공기 8배 압축(2026-12-10)으로 기다리는 사이 72%에서 줄어 숫자는 보지 않는다 (%s)" % [_texts(sim).slice(-4)])
 	assert_true(cmd.safety.par_no_response.is_empty(), "응답 시간 전에는 무응답 아님")
 	sim.step_ticks(roundi(65.0 / SimClock.TICK_DT))
 	assert_true(cmd.safety.par_no_response.has(2), "모두 쓰러진 조는 무응답 (%s)" % [cmd.safety.par_no_response])

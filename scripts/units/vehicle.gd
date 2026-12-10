@@ -23,6 +23,9 @@ var goal := Vector2.ZERO
 var moving := false
 var reversing := false
 var speed_cells := 5.0
+## 남은 경유점 (차로 바꾸기 — 2026-12-10): goal 에 닿으면 다음 점으로. 마지막 점에 닿으면 end_heading 을 본다
+var waypoints: Array[Vector2] = []
+var end_heading := Vector2.ZERO
 
 ## 차체 크기 (셀)
 var length_cells := 14.0
@@ -102,9 +105,32 @@ func cell() -> Vector2i:
 
 ## 차체 축 방향으로 distance(셀)만큼 이동을 시작한다. 음수면 후진.
 func drive(distance: float) -> void:
+	waypoints.clear()
+	end_heading = Vector2.ZERO
 	goal = pos + heading * distance
 	reversing = distance < 0.0
 	moving = absf(distance) > 0.001
+
+
+## 점들을 차례로 앞으로 달린다 (차로 바꾸기 — 2026-12-10). 구간마다 차체가 그 구간 쪽을 보고, 다 오면 p_end_heading 을 본다
+func drive_route(points: Array[Vector2], p_end_heading: Vector2) -> void:
+	waypoints = points.duplicate()
+	end_heading = p_end_heading
+	reversing = false
+	_next_waypoint()
+
+
+func _next_waypoint() -> void:
+	goal = waypoints.pop_front()
+	var d := goal - pos
+	if d.length() > 0.001:
+		heading = d.normalized()
+	moving = true
+
+
+## 지금 가는 마지막 자리 (경유점이 남았으면 마지막 경유점)
+func final_goal() -> Vector2:
+	return waypoints[-1] if not waypoints.is_empty() else goal
 
 
 func step(dt: float) -> void:
@@ -112,11 +138,22 @@ func step(dt: float) -> void:
 	if not moving:
 		return
 	var speed := speed_cells * (REVERSE_SPEED_FACTOR if reversing else 1.0)
-	pos = pos.move_toward(goal, speed * dt)
-	if pos.distance_to(goal) < 0.001:
+	var left := speed * dt
+	while true:
+		var d := pos.distance_to(goal)
+		if d > left:
+			pos = pos.move_toward(goal, left)
+			return
 		pos = goal
-		moving = false
-		reversing = false
+		left -= d
+		if waypoints.is_empty():
+			break
+		_next_waypoint()
+	moving = false
+	reversing = false
+	if end_heading != Vector2.ZERO:
+		heading = end_heading
+		end_heading = Vector2.ZERO
 
 
 ## 차체 바닥의 네 모서리 (셀 좌표). 뒤-왼, 앞-왼, 앞-오, 뒤-오 순서.

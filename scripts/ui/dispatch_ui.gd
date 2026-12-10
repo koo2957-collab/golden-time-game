@@ -22,7 +22,8 @@ const TEXT_COLOR := Color("e2e8f0")
 const DIM_COLOR := Color("94a3b8")
 const HEAD_COLOR := Color("fde68a")
 const DONE_COLOR := Color("86efac")
-const TITLE_COLOR := Color("fca5a5")
+## 준비판 위 띠 (차량 단말기 출동 지령 화면처럼 빨간 띠, 2026-12-10)
+const BAND_COLOR := Color("a61b1b")
 const ACCENT := Color("e2e8f0")
 ## _shown 에 쓰는 값: 마무리 안내 장면이 떠 있다
 const CLOSING := -3
@@ -65,11 +66,20 @@ var _confirm: Button
 var _count: Label
 var _buttons: Array[Button] = []
 var _prep: PanelContainer
+## 위 빨간 띠의 '신고 후 mm:ss'
+var _head_clock: Label
 var _clock: Label
 var _bar: ProgressBar
-var _lines: Label
+## 무전 메시지 줄 (시각 + 한 사실). 받은 사실이 늘 때만 다시 만든다
+var _msgs: VBoxContainer
+var _msg_count := -1
+## 사실마다 처음 받은 때 (출동 중 현장 초) — 메시지 앞 시각
+var _fact_at: Array[int] = []
 var _steps_head: Label
-var _step_rows: Array[Label] = []
+## 결정 점 8개 (마침 ● · 지금 ◐ · 남음 ○). 점에 마우스 = 결정 이름과 고른 답 (2026-12-10 사용자 결정)
+var _step_dots: Array[Control] = []
+var _now_label: Label
+var _bold: FontVariation
 var _go: Button
 var _feedback: Label
 var _feedback_box: PanelContainer
@@ -220,6 +230,8 @@ func open() -> void:
 	skipping = false
 	_gap = num("next_delay_s", 0.6)
 	_shown = -2
+	_fact_at.clear()
+	_msg_count = -1
 	active = true
 	visible = true
 	_refresh()
@@ -527,54 +539,188 @@ func _build_scene() -> void:
 
 
 func _build_prep() -> void:
-	var w := num("prep_w", 450)
+	# 차량 단말기(MDT) 화면 (2026-12-10 사용자 결정 — 예전: 제목·무전 문단·결정 8줄 목록, 종이 지령서 안은 되돌림)
+	# 위 빨간 띠 = 사고 종류 · 신고 후 시각 → 도착까지 막대 → 시각 붙은 무전 메시지(새 것만 밝게) → 결정 점 8개 + 지금 결정 → 도착 단추
+	var w := num("prep_w", 420)
+	_bold = FontVariation.new()
+	_bold.base_font = get_theme_default_font()
+	_bold.variation_embolden = 0.7
 	_prep = PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = PANEL_BG
-	style.border_color = Color("475569")
+	style.border_color = Color("334155")
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(14)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(0)
 	_prep.add_theme_stylebox_override("panel", style)
 	_prep.custom_minimum_size = Vector2(w, 0)
 	add_child(_prep)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	_prep.add_child(box)
-	var inner := w - 28.0
-	var title := _label(str(sim.command.dispatch.get("title", t("prep_title"))), 21, TITLE_COLOR)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.custom_minimum_size = Vector2(inner, 0)
-	box.add_child(title)
-	_clock = _label("", 15, HEAD_COLOR)
-	_clock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_clock.custom_minimum_size = Vector2(inner, 0)
-	box.add_child(_clock)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 0)
+	_prep.add_child(outer)
+	# 빨간 띠
+	var band := PanelContainer.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = BAND_COLOR
+	bs.corner_radius_top_left = 8
+	bs.corner_radius_top_right = 8
+	bs.content_margin_left = 14
+	bs.content_margin_right = 14
+	bs.content_margin_top = 8
+	bs.content_margin_bottom = 8
+	band.add_theme_stylebox_override("panel", bs)
+	outer.add_child(band)
+	var hb := HBoxContainer.new()
+	band.add_child(hb)
+	var head := str(sim.command.dispatch.get("title", t("prep_title")))
+	var kind := _label(head.get_slice("—", 1).strip_edges() if head.contains("—") else head, 19, Color.WHITE)
+	kind.add_theme_font_override("font", _bold)
+	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(kind)
+	_head_clock = _label("", 15, Color(1, 1, 1, 0.92))
+	_head_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_head_clock.size_flags_vertical = Control.SIZE_FILL
+	hb.add_child(_head_clock)
+	# 도착까지 막대 (띠 바로 밑, 폭 전체)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
-	_bar.custom_minimum_size = Vector2(inner, 8)
+	_bar.custom_minimum_size = Vector2(w, 4)
 	_bar.max_value = 1.0
-	box.add_child(_bar)
-	box.add_child(_label(t("prep_lines"), 15, HEAD_COLOR))
-	_lines = _label("", 14, TEXT_COLOR)
-	_lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lines.custom_minimum_size = Vector2(inner, 0)
-	box.add_child(_lines)
-	_steps_head = _label("", 15, HEAD_COLOR)
-	box.add_child(_steps_head)
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(1, 1, 1, 0.08)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = HEAD_COLOR
+	_bar.add_theme_stylebox_override("background", bar_bg)
+	_bar.add_theme_stylebox_override("fill", bar_fill)
+	outer.add_child(_bar)
+	var pad := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 14)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_bottom", 14)
+	outer.add_child(pad)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	pad.add_child(box)
+	var inner := w - 28.0
+	_clock = _label("", 13, DIM_COLOR)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.custom_minimum_size = Vector2(inner, 0)
+	box.add_child(_clock)
+	box.add_child(_section(t("prep_lines")))
+	_msgs = VBoxContainer.new()
+	_msgs.add_theme_constant_override("separation", 3)
+	box.add_child(_msgs)
+	_lines_spacer(box)
+	# 결정 점
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	_steps_head = _label("", 14, DIM_COLOR)
+	_steps_head.add_theme_font_override("font", _bold)
+	_steps_head.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_steps_head)
+	var dots := HBoxContainer.new()
+	dots.add_theme_constant_override("separation", 4)
+	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(dots)
 	for i in steps.size():
-		var row := _label("", 14, DIM_COLOR)
-		row.clip_text = true
-		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		row.custom_minimum_size = Vector2(inner, 0)
-		box.add_child(row)
-		_step_rows.append(row)
+		var d := Control.new()
+		d.custom_minimum_size = Vector2(18, 18)
+		d.mouse_filter = Control.MOUSE_FILTER_STOP
+		d.set_meta("state", "todo")
+		d.draw.connect(_draw_dot.bind(d))
+		dots.add_child(d)
+		_step_dots.append(d)
+	_now_label = _label("", 15, HEAD_COLOR)
+	_now_label.clip_text = true
+	_now_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_now_label.custom_minimum_size = Vector2(inner, 0)
+	box.add_child(_now_label)
 	_go = Button.new()
 	_go.focus_mode = Control.FOCUS_NONE
 	_go.custom_minimum_size = Vector2(inner, 40)
 	_go.add_theme_font_size_override("font_size", 16)
+	# 켜지면 노란 테두리 (결정을 모두 마쳤다), 꺼져 있으면 흐린 판
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var bs2 := StyleBoxFlat.new()
+		bs2.set_corner_radius_all(6)
+		bs2.set_border_width_all(1 if state == "disabled" else 2)
+		bs2.border_color = Color(DIM_COLOR, 0.25) if state == "disabled" else HEAD_COLOR
+		bs2.bg_color = {"normal": Color(HEAD_COLOR, 0.1), "hover": Color(HEAD_COLOR, 0.2), "pressed": Color(HEAD_COLOR, 0.3), "disabled": Color(1, 1, 1, 0.03)}[state]
+		_go.add_theme_stylebox_override(state, bs2)
+	_go.add_theme_color_override("font_color", HEAD_COLOR)
+	_go.add_theme_color_override("font_hover_color", Color.WHITE)
+	_go.add_theme_color_override("font_disabled_color", Color(DIM_COLOR, 0.7))
 	_go.pressed.connect(skip)
 	box.add_child(_go)
+
+
+## 칸 제목 (작고 흐린 글 + 가는 줄)
+func _section(text: String) -> Label:
+	var l := _label(text, 13, DIM_COLOR)
+	l.add_theme_font_override("font", _bold)
+	return l
+
+
+func _lines_spacer(box: VBoxContainer) -> void:
+	var g := Control.new()
+	g.custom_minimum_size = Vector2(0, 4)
+	box.add_child(g)
+
+
+## 결정 점 하나: done = 초록 꽉 찬 점, now = 노란 테두리 + 반쯤 찬 점, todo = 흐린 테두리
+func _draw_dot(d: Control) -> void:
+	var c := d.size * 0.5
+	var r := 6.0
+	match str(d.get_meta("state", "todo")):
+		"done":
+			d.draw_circle(c, r, DONE_COLOR)
+		"now":
+			d.draw_circle(c, r + 1.5, Color(HEAD_COLOR, 0.25))
+			d.draw_arc(c, r, 0.0, TAU, 24, HEAD_COLOR, 2.0, true)
+			d.draw_circle(c, r * 0.5, HEAD_COLOR)
+		_:
+			d.draw_arc(c, r - 0.5, 0.0, TAU, 24, Color(DIM_COLOR, 0.55), 1.5, true)
+
+
+## 무전 메시지를 다시 만든다: [시각 | 사실] 한 줄씩. 마지막에 받은 묶음만 밝게
+func _fill_msgs(facts: PackedStringArray) -> void:
+	for c in _msgs.get_children():
+		c.queue_free()
+	var inner := num("prep_w", 420) - 28.0
+	if facts.is_empty():
+		_msgs.add_child(_label(t("prep_lines_none"), 14, DIM_COLOR))
+		return
+	var newest := _fact_at[facts.size() - 1]
+	var old_a := num("prep_old_alpha", 0.5)
+	for i in facts.size():
+		var fresh := _fact_at[i] == newest
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		hb.modulate.a = 1.0 if fresh else old_a
+		# 같은 때 받은 무전은 시각을 첫 줄에만 (메신저처럼)
+		var same := i > 0 and _fact_at[i - 1] == _fact_at[i]
+		var at := _label("" if same else _clock_at(_fact_at[i]), 13, DIM_COLOR if not fresh else HEAD_COLOR)
+		at.custom_minimum_size = Vector2(42, 0)
+		at.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		if not same and i > 0:
+			_lines_spacer(_msgs)
+		hb.add_child(at)
+		var tx := _label(facts[i], 14, TEXT_COLOR)
+		tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tx.custom_minimum_size = Vector2(inner - 50.0, 0)
+		hb.add_child(tx)
+		_msgs.add_child(hb)
+
+
+## 시나리오 시각(신고 시각 HH:MM) + 흐른 현장 초 → 'HH:MM'. 시나리오에 시각이 없으면 '+m:ss'
+func _clock_at(sec: int) -> String:
+	var base := str(sim.scenario.get("clock", ""))
+	if not base.contains(":"):
+		return "+%d:%02d" % [sec / 60, sec % 60]
+	var m := int(base.get_slice(":", 0)) * 60 + int(base.get_slice(":", 1)) + sec / 60
+	return "%02d:%02d" % [(m / 60) % 24, m % 60]
 
 
 func _build_feedback() -> void:
@@ -666,29 +812,39 @@ func _refresh() -> void:
 	var total := int(sim.dispatch_s)
 	var now := roundi(sim.dispatch_s * frac())
 	var fmt := {"now": "%02d:%02d" % [now / 60, now % 60], "eta": "%02d:%02d" % [total / 60, total % 60]}
+	_head_clock.text = t("prep_head_clock").format(fmt)
 	_clock.text = (t("prep_clock_wait") if not done() else t("prep_clock_arrived")).format(fmt) if frac() >= 1.0 else t("prep_clock").format(fmt)
 	_bar.value = frac()
 	# 지금 지령 장면에 떠 있는 줄은 준비판에 겹쳐 쓰지 않는다 (2026-12-08 글자 줄이기 — 같은 글이 두 곳에)
 	var got := received_lines()
 	if not s.is_empty() and str(s.kind) == "brief":
 		got = got.slice(0, got.size() - (s.get("lines", []) as Array).size())
-	_lines.text = _facts(_joined(got)) if not got.is_empty() else t("prep_lines_none")
+	var facts := _facts(_joined(got)).split("\n", false) if not got.is_empty() else PackedStringArray()
+	while _fact_at.size() < facts.size():
+		_fact_at.append(now)
+	if facts.size() != _msg_count:
+		_msg_count = facts.size()
+		_fill_msgs(facts)
 	var answered := 0
 	for i in steps.size():
 		var st := steps[i]
-		var row := _step_rows[i]
+		var dot := _step_dots[i]
+		var state := "todo"
 		if bool(st.answered):
 			answered += 1
-			row.text = "✓ %s — %s" % [st.name, summary(st)]
-			row.add_theme_color_override("font_color", DONE_COLOR)
+			state = "done"
+			dot.tooltip_text = "✓ %s — %s" % [st.name, summary(st)]
 		elif i == index:
-			row.text = "▶ %s" % st.name
-			row.add_theme_color_override("font_color", HEAD_COLOR)
+			state = "now"
+			dot.tooltip_text = "▶ %s" % st.name
 		else:
-			row.text = "· %s" % st.name
-			row.add_theme_color_override("font_color", DIM_COLOR)
-		row.tooltip_text = row.text
+			dot.tooltip_text = "· %s" % st.name
+		if str(dot.get_meta("state")) != state:
+			dot.set_meta("state", state)
+			dot.queue_redraw()
 	_steps_head.text = t("prep_steps").format({"done": answered, "all": steps.size()})
+	_now_label.text = t("prep_all_done") if done() else t("prep_now").format({"name": steps[index].name})
+	_now_label.add_theme_color_override("font_color", DONE_COLOR if done() else HEAD_COLOR)
 	_go.disabled = not done() or skipping
 	_go.text = t("prep_skipping") if skipping else (t("prep_go") if done() else t("prep_left").format({"n": steps.size() - answered}))
 

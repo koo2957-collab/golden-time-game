@@ -89,7 +89,7 @@ func _run() -> void:
 	_check("다음 장면 = 상황실 요청 카드", [str(dsp.current().kind), dsp._buttons.size()], ["card", 3])
 	# 뒤 점검에 영향이 없게: 카드는 효과 없는 답, 장비는 챙기지 않음, 조별 임무는 '지시를 기다려라'
 	_key(KEY_1 + _quiet_option(dsp.current()))
-	_check("숫자키로 고른다 · 준비판에 고른 것이 남는다", [dsp.index, dsp._step_rows[1].text.begins_with("✓")], [2, true])
+	_check("숫자키로 고른다 · 준비판에 고른 것이 남는다", [dsp.index, dsp._step_dots[1].tooltip_text.begins_with("✓")], [2, true])
 	_check("결정이 남아 있으면 '현장 도착'이 꺼져 있다", [dsp._go.disabled, dsp.done()], [true, false])
 	while not dsp.done():
 		dsp._gap = 0.0

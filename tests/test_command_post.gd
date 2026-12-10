@@ -80,15 +80,15 @@ func test_declared_post_queues_squads_and_fixed_mode() -> void:
 	assert_true(_until(sim, func() -> bool: return sim.command.post.mode == CommandPost.Mode.FIXED, 60.0), "지휘관이 지휘소에 가면 고정지휘")
 	var squad := _staged(sim, "pump2")
 	assert_true(squad != null, "후착대 도착")
-	var post := Vector2(cell) + Vector2(0.5, 0.5)
-	assert_true(_until(sim, func() -> bool: return squad.crews[0].leader.pos.distance_to(post) <= 4.0 and not squad.crews[0].leader.is_moving(), 90.0), "지휘소로 걸어와 줄을 선다")
-	assert_true(_until(sim, func() -> bool: return _asks(sim, squad.name) >= 1, 30.0), "지휘소 도착 후 '임무 주십시오'")
+	# 지휘소가 있어도 후착대는 자기 차 옆에서 기다린다 (SOP 104-1.1 — 2026-12-10 사용자 결정)
+	sim.step_ticks(roundi(10.0 / SimClock.TICK_DT))
+	var lead := squad.crews[0].leader
+	var start := lead.pos
+	assert_true(_until(sim, func() -> bool: return _asks(sim, squad.name) >= 1, 30.0), "차 옆에서 '임무 주십시오'")
 	sim.step_ticks(roundi(90.0 / SimClock.TICK_DT))
-	var at_post := 0
+	assert_true(lead.pos.distance_to(start) < 1.0 and sim.units.vehicles_of_squad(squad.id)[0].distance_to_body(lead.pos) < 4.0, "지휘소로 모이지 않고 차 옆에서 기다린다")
 	for m in sim.command.radio.history:
-		if m.sender == squad.name and m.body.contains("지휘소 도착"):
-			at_post += 1
-	assert_eq(at_post, 1, "지휘소에서는 한 번만 묻는다")
+		assert_true(not (m.sender == squad.name and m.body.contains("지휘소 도착")), "지휘소 도착 무전 없음")
 	# 임무를 주면 대기 시간 기록
 	sim.issue(MoveCommand.new([squad.crews[0].id] as Array[int], Vector3i(cell.x, cell.y - 3, 1)))
 	assert_true(_until(sim, func() -> bool: return not sim.events.of_type("squad_wait").is_empty(), 30.0), "대기 시간 기록")

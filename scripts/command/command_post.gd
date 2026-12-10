@@ -5,8 +5,9 @@ extends RefCounted
 ##     지휘관이 건물 안(위험지역)에 들어가 대원과 함께하면 전진지휘 (SOP 101-3.1.2, 2026-12-08 B2): 이동지휘와 같은 대가(상황판 갱신 지연·일상 보고 놓침)를
 ##     지휘소가 없어도 받는다. 규모가 크거나 빠르게 커질 재난(large)이거나 이양받은 뒤면 디브리핑에 지적 (101-3.2·3.3).
 ##     지휘소를 떠나면 이동지휘: 전술상황판 갱신이 늦고, 일상 보고(전략·전술 무전) 일부를 놓친다. 안전·구조대상자 무전은 놓치지 않는다.
-##   후착대: 도착 보고 뒤 지휘소가 없으면 차 옆에서 기다리며 주기적으로 "임무 주십시오", 지휘소(또는 직전대기 장소)가 있으면 그리로 와서 줄을 선다.
-##     지휘관이 지휘소를 떠나면 줄 선(임무 없는) 출동대는 지휘관을 따라 모인다. 도착부터 첫 임무까지 기다린 시간을 기록한다.
+##   후착대: 도착 보고 뒤 자기 차 옆(몸통 바깥)에서 기다리며 주기적으로 "임무 주십시오". 지휘소로는 모이지 않는다 — 지휘소는 지휘관이
+##     머무는 곳 (SOP 104-1.1, 2026-12-10 사용자 결정). 직전대기 장소(SOP 103-2.1.3)를 정했을 때만 그리로 와서 줄을 선다.
+##     도착부터 첫 임무까지 기다린 시간을 기록한다.
 ##   구역 설치: 안전구역·환자 집결지·진입통제선은 지휘관이 지도에 찍고, 가까운 임무 없는 조가 가서 설치한다(작업 시간).
 ## 시뮬레이션 코드 (화면 참조 없음). 수치는 data/command/radio_params.json
 
@@ -35,7 +36,6 @@ var _radius := 8.0
 var _delay_ticks := 150
 var _miss := 0.25
 var _ask_ticks := 600
-var _follow := 12.0
 var _install_ticks := 300
 var _driver_ticks := 600
 var _asked: Dictionary = {}  # squad id -> 마지막으로 임무를 물은 틱
@@ -59,7 +59,6 @@ func _init(p_command: CommandSystem, p_units: UnitSystem, p_pathfinder: Pathfind
 	_delay_ticks = roundi(params.value("mobile_board_delay_s") / SimClock.TICK_DT)
 	_miss = params.value("mobile_miss_ratio")
 	_ask_ticks = roundi(params.value("post_ask_s") / SimClock.TICK_DT)
-	_follow = params.value("follow_dist_m") / cell_m
 	_install_ticks = roundi(params.value("zone_install_s") / SimClock.TICK_DT)
 	_driver_ticks = roundi(params.value("zone_driver_fallback_s") / SimClock.TICK_DT)
 
@@ -201,15 +200,8 @@ func _step_squads(tick: int) -> void:
 			var wait_s := (tick - int(waits[s.id].staged)) * SimClock.TICK_DT
 			command.decide(tick, "%s 임무 받기까지 대기 %d초" % [s.name, roundi(wait_s)])
 			events.add(tick, "squad_wait", {"squad": s.name, "wait_s": roundi(wait_s)})
-	# 모일 곳: 직전대기 장소 > 지휘소(고정지휘) > 지휘관 곁(지휘소를 떠남). 지휘소가 없으면 차 옆 그대로
-	var place := Vector2i(-1, -1)
-	if forward.x >= 0:
-		place = forward
-	elif has_post() and mode != Mode.MOBILE:
-		# 고정지휘, 또는 지휘관이 건물 안(전진지휘)이면 지휘소에서 기다린다 — 위험지역으로 따라 들어가지 않게
-		place = post
-	elif has_post():
-		place = Vector2i(command.commander.pos.floor())
+	# 모일 곳: 직전대기 장소를 정했을 때만. 아니면 차 옆 그대로 (지휘소·지휘관 곁으로 모이지 않는다 — SOP 104-1.1, 2026-12-10)
+	var place := forward
 	if place.x < 0 or queued_crews.is_empty():
 		return
 	var slots := pathfinder.formation_slots(1, pathfinder.nearest_walkable(1, place), queued_crews.size() + 1)
@@ -221,13 +213,13 @@ func _step_squads(tick: int) -> void:
 			break
 		var slot: Vector2i = slots[mini(i, slots.size() - 1)]
 		var at := Vector2(slot) + Vector2(0.5, 0.5)
-		var far := cr.leader.level != 1 or cr.leader.pos.distance_to(at) > (1.5 if place != Vector2i(command.commander.pos.floor()) else _follow)
+		var far := cr.leader.level != 1 or cr.leader.pos.distance_to(at) > 1.5
 		if far and not cr.leader.is_moving():
 			units.order_move([cr.id] as Array[int], Vector3i(slot.x, slot.y, 1), pathfinder)
 		_queued[cr.squad_id] = place
 
 
-## 임무 주십시오: 지휘소·직전대기에 도착하면 한 번, 지휘소가 없으면 차 옆에서 주기적으로 (무전이 붐빈다)
+## 임무 주십시오: 직전대기에 도착하면 한 번, 아니면 차 옆에서 주기적으로 (무전이 붐빈다)
 func _ask(s: Squad, tick: int) -> void:
 	var last: int = _asked.get(s.id, -1)
 	var people := 0
@@ -236,11 +228,10 @@ func _ask(s: Squad, tick: int) -> void:
 	if people == 0:
 		return
 	var arrived_at := ""
-	if forward.x >= 0 or has_post():
-		var place := forward if forward.x >= 0 else post
+	if forward.x >= 0:
 		var lead := s.crews[0].leader
-		if lead.level == 1 and lead.pos.distance_to(Vector2(place) + Vector2(0.5, 0.5)) <= 4.0 and not lead.is_moving():
-			arrived_at = "직전대기 장소" if forward.x >= 0 else "지휘소"
+		if lead.level == 1 and lead.pos.distance_to(Vector2(forward) + Vector2(0.5, 0.5)) <= 4.0 and not lead.is_moving():
+			arrived_at = "직전대기 장소"
 		if arrived_at == "" or last >= 0 and str(waits.get(s.id, {}).get("asked_at", "")) == arrived_at:
 			return
 		waits[s.id]["asked_at"] = arrived_at

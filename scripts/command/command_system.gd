@@ -529,7 +529,7 @@ func clear_entry_denied(squad_id: int) -> void:
 
 
 func after_move(dt: float, tick: int) -> void:
-	commander.step(dt, units.walk_speed_cells)
+	commander.step(dt, units.walk_speed_cells, 0.0, units.stair_seconds if units.stair_up_s > 0.0 else Callable())
 	survey.step(dt, tick)
 	resources.step(tick)
 	for c in units.crews:

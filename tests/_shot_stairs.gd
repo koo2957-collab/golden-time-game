@@ -1,17 +1,23 @@
 extends SceneTree
-## P4-5 계단 고르기 캡처 (점검용, 테스트 목록에 넣지 않음): godot --path . -s res://tests/_shot_stairs.gd -- 저장폴더
-## 계단이 둘인 지하 노래방: 안의 조에게 지하 1층 → 대원이 묻는다 → 두 계단이 노랗게 (급기측·배기측)
+## 계단 오르기 캡처 (점검용, 테스트 목록에 넣지 않음): godot --path . -s res://tests/_shot_stairs.gd -- 저장폴더
+## 2026-12-10: 1층 계단에서 3층으로 — 보이는 층(1개 층 보기 위아래 1층)에서 디딤판을 따라 오르는 모습
 
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 
+func _snap(out: String, name: String) -> void:
+	for i in 4:
+		await process_frame
+	root.get_texture().get_image().save_png(out + name + ".png")
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = (args[0] if not args.is_empty() else OS.get_user_data_dir()) + "/"
 	var gm = root.get_node_or_null("GameManager")
-	gm.scenario_path = "res://data/scenarios/stage3_2_basement.json"
+	gm.scenario_path = "res://data/scenarios/sop213_1_apartment_3f.json"
 	gm.skip_menu = true
 	root.add_child(load("res://scenes/main/main.tscn").instantiate())
 	for i in 10:
@@ -19,43 +25,53 @@ func _run() -> void:
 	var world = root.get_node("Main/World")
 	world.confine_mouse(false)
 	world.camera.edge_scroll = false
-	world.hud.command_ui.close_all()
 	var sim: SimWorld = world.sim
-	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 1.0}))
-	for i in 40:
-		sim.step_ticks(10)
-		sim.cards.queue.clear()
+	sim.decision_pause = false
+	world.hud.card_ui.pauses = Callable()
+	if world.hud.tutorial_ui:
+		world.hud.tutorial_ui.visible = false
+	var d = world.hud.command_ui.dispatch
+	d.answer_rest()
+	d.skip()
+	for i in 900:
+		if not d.active and not world.camera.locked:
+			break
 		await process_frame
 	world.hud.command_ui.close_all()
-	for o in sim.fire.openings:
-		o.is_open = true
-	sim.doors.sync_blocking()
-	sim.command.interior.plan_known = true
-	sim.exposure.wind_mps = 3.0
-	var st := sim.command.stairs
-	var lv: int = sim.building.levels()[0]
-	var c := sim.units.crews[0]
-	var near := sim.pathfinder.nearest_walkable(lv, Vector2i(((st.center(lv, 0) + st.center(lv, 1)) * 0.5).floor()))
-	for ff in c.members():
-		ff.path.clear()
-		ff.level = lv
-		ff.pos = Vector2(near) + Vector2(0.5, 0.5)
-	world.selection._set_selection([c.id] as Array[int], [] as Array[int])
-	sim.issue(CommandOrder.make("floor", [c.id] as Array[int], lv + 1))
-	for i in 300:
-		sim.step_ticks(1)
-		if sim.command.stair_asks.has(c.id):
-			break
-		if i % 10 == 0:
-			await process_frame
-	for i in 6:
-		await process_frame
-	var proj = world.projection()
-	world.camera.zoom = Vector2(0.9, 0.9)
-	world.camera.retarget(proj.bounds(sim.building), proj.to_screen((st.center(lv, 0) + st.center(lv, 1)) * 0.5))
-	root.warp_mouse(root.get_canvas_transform() * proj.to_screen(st.center(lv, 1), 0.05))
-	for i in 6:
-		await process_frame
-	root.get_texture().get_image().save_png(out + "stairs_ask.png")
-	print("묻는 중 ", sim.command.stair_asks.has(c.id), " 저장 ", out)
+	world.hud.card_ui.visible = false
+	sim.cards.queue.clear()
+	# 첫 분대를 1층 계단 칸에 세우고 3층까지
+	var lv := sim.building.levels()[0]
+	var cell := Vector2i(-1, -1)
+	for y in sim.building.height:
+		for x in sim.building.width:
+			if cell.x < 0 and sim.building.cell(lv, x, y) == BuildingData.Cell.STAIRS and sim.building.cell(lv + 1, x, y) == BuildingData.Cell.STAIRS:
+				cell = Vector2i(x, y)
+	var crew: Crew = sim.units.crews[0]
+	var ff: Firefighter = crew.leader
+	var k := 0
+	for m in crew.members():
+		m.path.clear()
+		m.aboard = false
+		m.level = lv
+		m.prev_level = lv
+		m.pos = Vector2(cell) + Vector2(0.5 + 0.0 * k, 0.5 + k)
+		m.prev_pos = m.pos
+		k += 1
+	sim.units.order_move([crew.id] as Array[int], Vector3i(cell.x, cell.y, 3), sim.pathfinder)
+	world.set_view_level(2, false)
+	world._jump_to_spot(Vector2(cell), 2)
+	world.camera.zoom = Vector2(1.0, 1.0)
+	sim.clock.paused = true
+	var shots := 0
+	var t := 0.0
+	while ff.level != 3 and t < 80.0 and shots < 8:
+		# 진입 허가 규칙 등 다른 시스템 없이 이동만 (사진용) — 아래층 그림이 틱으로 다시 그려지게 틱만 올린다
+		sim.units.step(SimClock.TICK_DT)
+		sim.clock.tick += 1
+		t += SimClock.TICK_DT
+		if fmod(t, 4.0) < SimClock.TICK_DT:
+			await _snap(out, "climb_%02d" % shots)
+			print("%.1f초 층 %d 오름 %.2f" % [t, ff.level, ff.climb_progress()])
+			shots += 1
 	quit()

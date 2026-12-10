@@ -76,6 +76,8 @@ const IDLE_TAG := TeamStrip.IDLE_COLOR
 const FLOOR_M := 2.8
 ## 창가에서 손 흔드는 요구조자: 이만큼(칸) 안의 바깥 창을 본다 · 그림 자리는 창 가운데에서 안쪽으로 이만큼(칸)
 const WAVE_WINDOW_CELLS := 3.0
+## 계단 오르내리기 그림: 전체 시간 중 계단참을 걷는 몫 (나머지는 디딤판)
+const CLIMB_LANDING := 0.2
 const WAVE_SILL_IN_CELLS := 0.6
 const SHELL_CAP_M := 30.0
 const SHELL_MIN_FLOOR_M := 1.0
@@ -180,6 +182,8 @@ var _badge_layer: Node2D
 var _badge_items: Dictionary = {}
 ## 고른 대원 외곽선 겹 · 차량에 가려진 대원 겹 (2026-11-26)
 var _mark_select: Node2D
+## 계단 덩어리 사각형 (_stair_block) 기억
+var _stair_blocks: Dictionary = {}
 var _mark_occluded: Node2D
 var _ghost_style_applied := "outline"
 ## 이번 그림에서 사람을 덮을 만큼 연기가 짙고 낮게 깔린 방 (Compartment.index → true)
@@ -2829,7 +2833,8 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	var p := _shown_pos(ff, alpha)
 	var squad := sim.units.squads[ff.squad_id]
 	var crew := sim.units.get_crew(ff.crew_id)
-	var feet := proj.to_screen(p, 0.0)
+	var lift := _climb_h(ff)
+	var feet := proj.to_screen(p, lift)
 	_pose_drawn = []
 	_contact_shadow(feet, 10, 5, 0.3)
 	# 들려 가는 쓰러진 대원(2인 운반)은 그 높이에 그린다 — 그림자는 바닥에
@@ -2849,7 +2854,7 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 		if not _draw_unit_sprite(ff, crew, squad, feet):
 			draw_colored_polygon(_ellipse(feet, 16, 6), body_color.darkened(0.2))
 			draw_circle(feet + Vector2(14, -2), UNIT_HEAD_R * 0.8, Color.WHITE)
-		var warn := proj.to_screen(p, 0.9)
+		var warn := proj.to_screen(p, 0.9 + lift)
 		draw_string(PlanStyle.font(), warn + Vector2(-40, 0), "행동 불능", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("ff6b6b"))
 		return
 	var scale := CROUCH_SCALE if ff.crouched else 1.0
@@ -2858,7 +2863,7 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	# 헤드랜턴은 방금 그린 그림의 헬멧 자리·방향에서 (덧칠 층에 따로 그리므로 순서는 상관없다)
 	if not thermal and _indoor_at(ff):
 		_draw_lantern(ff, p, feet)
-	var label := proj.to_screen(p, UNIT_LABEL_M * scale)
+	var label := proj.to_screen(p, UNIT_LABEL_M * scale + lift)
 	# 이름표: 나뉜 조는 사람마다 조 번호, 나누지 않은 분대는 말하는 사람(팀장) 위에만 분대 이름 (2026-11-16)
 	if crew.solo:
 		# 한 명 보내기로 나간 대원: 맡은 임무 (급수 지원·방재실 연락·장비 가져오기·복귀 중)
@@ -3059,6 +3064,12 @@ func _draw_unit_sprite(ff: Firefighter, crew: Crew, squad: Squad, feet: Vector2)
 func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 	var delta := ff.pos - ff.prev_pos
 	var moving := ff.level == ff.prev_level and delta.length_squared() > 0.000001
+	if ff.climbing():
+		# 계단을 오르내리는 중: 걷는 그림, 걷는 방향 (2026-12-10)
+		var cl := _climb_layout(ff)
+		if not cl.is_empty():
+			moving = true
+			delta = cl.dir
 	var anim := "idle"
 	var task := sim.rescue.task_of_crew(crew.id)
 	var hose := sim.water.held_hose(crew.id)
@@ -4439,6 +4450,10 @@ func _hold_anim(id: int, anim: String, moving: bool) -> String:
 
 
 func _shown_pos_raw(ff: Firefighter, alpha: float) -> Vector2:
+	if ff.climbing():
+		var cl := _climb_layout(ff)
+		if not cl.is_empty():
+			return cl.pos
 	var p := UnitsView.display_pos(ff, alpha)
 	if not ff.incapacitated and not sim.water.hoses.is_empty():
 		# 호스 꺼내기 (E1): 1번·2번은 차 후면 앞 정해진 자리에
@@ -6675,6 +6690,72 @@ func _ramp_cells() -> Array[Vector2i]:
 	return _ramps[key]
 
 
+## 계단을 오르내리는 대원의 그림 자리 (2026-12-10 사용자: 1층에서 5층으로 순간이동 — 보이는 층에서는 계단을 오르는 모습이 보여야 한다).
+## 계단 덩어리(두 층에 다 계단인 칸들 중 대원 칸과 이어진 것)는 남쪽이 낮고 북쪽이 높다 (_draw_stair_step 과 같다).
+## 오를 때: 처음 CLIMB_LANDING 동안 계단참을 걸어 남쪽 끝(아래)으로, 나머지 동안 디딤판을 따라 북쪽 끝(위)까지 올라간다.
+## 내릴 때: 위층에서 북쪽 끝(위)으로 걸어간 뒤 디딤판을 따라 남쪽 끝(아래)까지 내려간다. 층(ff.level)은 다 오른 뒤 바뀐다.
+## {pos: 바닥 자리(칸), h: 그 층 바닥에서의 높이(m), dir: 걷는 방향} — 계단 덩어리를 못 찾으면 빈 것
+func _climb_layout(ff: Firefighter) -> Dictionary:
+	var up := sim.building.floor_number(ff.climb_to) > sim.building.floor_number(ff.level)
+	var lower := ff.level if up else ff.climb_to
+	var upper := ff.climb_to if up else ff.level
+	var r := _stair_block(lower, upper, Vector2i(floori(ff.pos.x), floori(ff.pos.y)))
+	if r.size == Vector2i.ZERO:
+		return {}
+	var rise := _stair_rise_m()
+	var x := clampf(ff.pos.x, r.position.x + 0.5, r.end.x - 0.5)
+	var south := Vector2(x, r.end.y - 0.25)
+	var north := Vector2(x, r.position.y + 0.25)
+	var t := ff.climb_progress()
+	var start := ff.pos
+	var foot := south if up else north
+	if t < CLIMB_LANDING:
+		var q := t / CLIMB_LANDING
+		var d := foot - start
+		return {"pos": start.lerp(foot, q), "h": 0.0, "dir": d if d.length_squared() > 0.0001 else (Vector2.UP if up else Vector2.DOWN)}
+	var u := (t - CLIMB_LANDING) / (1.0 - CLIMB_LANDING)
+	if up:
+		return {"pos": south.lerp(north, u), "h": rise * u, "dir": Vector2.UP}
+	return {"pos": north.lerp(south, u), "h": -rise * u, "dir": Vector2.DOWN}
+
+
+## 계단을 오르내리는 대원의 높이 (그 층 바닥에서, m) — 아니면 0
+func _climb_h(ff: Firefighter) -> float:
+	if not ff.climbing():
+		return 0.0
+	return float(_climb_layout(ff).get("h", 0.0))
+
+
+## 층 사이 디딤판 높이 (m): 층 그림 간격과 같다 (위층 바닥에 닿게)
+func _stair_rise_m() -> float:
+	return stack.params.floor_height_px / IsoProjection.PX_PER_M if stack != null else FLOOR_M
+
+
+## 두 층에 다 계단인 칸들 중 at 과 이어진 덩어리의 사각형 (없으면 크기 0)
+func _stair_block(lower: int, upper: int, at: Vector2i) -> Rect2i:
+	var key := "%d:%d:%d:%d" % [lower, upper, at.x, at.y]
+	if _stair_blocks.has(key):
+		return _stair_blocks[key]
+	var b := sim.building
+	var is_link := func(c: Vector2i) -> bool:
+		return b.in_bounds(c.x, c.y) and b.cell(lower, c.x, c.y) == BuildingData.Cell.STAIRS and b.cell(upper, c.x, c.y) == BuildingData.Cell.STAIRS
+	var r := Rect2i()
+	if is_link.call(at):
+		var seen := {at: true}
+		var todo: Array[Vector2i] = [at]
+		r = Rect2i(at, Vector2i.ONE)
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			r = r.merge(Rect2i(c, Vector2i.ONE))
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n := c + d
+				if not seen.has(n) and is_link.call(n):
+					seen[n] = true
+					todo.append(n)
+	_stair_blocks[key] = r
+	return r
+
+
 ## 아래층 바닥에서 위층 바닥까지 올라가는 계단 디딤판 (칸마다 두 단, 북쪽으로 올라간다 — 챌판이 보는 쪽)
 func _draw_stair_step(x: int, y: int) -> void:
 	var key := "%d:%d" % [level, upper_level]
@@ -7458,7 +7539,7 @@ func _draw_outlines(target: CanvasItem, rooms: Dictionary, hulls: Array[PackedVe
 ## 이 층에 서 있는(차에 탄 사람 빼고) 대원과 그 그림 자리·자세를 그 겹(ci)에 tint 로 그린다
 func _draw_person_mark(ci: CanvasItem, ff: Firefighter, c: Crew, tint: Color, alpha: float) -> void:
 	var art := SpriteArt.crew_set(sim.units.squads[c.squad_id].type)
-	var feet := proj.to_screen(_shown_pos(ff, alpha), 0.0)
+	var feet := proj.to_screen(_shown_pos(ff, alpha), _climb_h(ff))
 	var pose := _unit_pose(ff, c, art) if art else []
 	if art == null or not art.draw(ci, pose[0], pose[1], pose[2], feet, tint):
 		ci.draw_arc(feet + Vector2(0, -18), 9.0, 0.0, TAU, 16, tint, 2.0)

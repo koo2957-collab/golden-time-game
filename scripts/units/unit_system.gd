@@ -21,6 +21,10 @@ var cell_size_m := 0.5
 var line_gap_cells := 2
 ## 꺾는 칸에서 중심을 이만큼(칸) 앞두고 다음 칸으로 튼다 (data/units/firefighter.json corner_cut_m)
 var corner_cut_cells := 0.0
+## 계단 한 층 오르기·내리기 시간 (보통 걸음 기준 초, data/units/firefighter.json) · 층 번호 (건물 floor_numbers — 없으면 level 그대로)
+var stair_up_s := 0.0
+var stair_down_s := 0.0
+var floor_numbers: Dictionary = {}
 
 
 static func from_roster(roster: Dictionary, speed_cells: float, p_vehicle_stats: Dictionary = {}, p_cell_size_m := 0.5) -> UnitSystem:
@@ -390,9 +394,17 @@ func attach_member(squad: Squad, s: Crew) -> bool:
 	return true
 
 
+## 계단으로 from 층에서 to 층까지 가는 시간 (보통 걸음 기준 초) — 실제 층 번호 차이 × 한 층 시간
+func stair_seconds(from_level: int, to_level: int) -> float:
+	var a := int(floor_numbers.get(from_level, from_level))
+	var b := int(floor_numbers.get(to_level, to_level))
+	return absi(b - a) * (stair_up_s if b > a else stair_down_s)
+
+
 func step(dt: float) -> void:
+	var stair := stair_seconds if stair_up_s > 0.0 or stair_down_s > 0.0 else Callable()
 	for ff in firefighters:
-		ff.step(dt, walk_speed_cells, corner_cut_cells)
+		ff.step(dt, walk_speed_cells, corner_cut_cells, stair)
 	for v in vehicles:
 		v.step(dt)
 

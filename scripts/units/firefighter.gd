@@ -17,6 +17,13 @@ var level := 1
 var prev_pos := Vector2.ZERO
 var prev_level := 1
 var path: Array[Vector3i] = []
+## 계단 오르내리기 (2026-12-10 사용자 결정 — 층을 바꾸는 데 시간이 0이라 1층에서 5층으로 순간이동했다):
+## climb_to = 지금 오르내리는 쪽 층 (NO_CLIMB 이면 아님), climb_left_s·climb_total_s = 남은·전체 시간(보통 걸음 기준 초)
+const NO_CLIMB := -9999
+var climb_to := NO_CLIMB
+var climb_from := NO_CLIMB
+var climb_left_s := 0.0
+var climb_total_s := 0.0
 ## 이동 속도 배율 (수관을 끌면 느려지는 등)
 var speed_factor := 1.0
 ## 자세 (연기층이 내려오면 낮은 자세: 느려지고 시선이 낮아진다)
@@ -70,20 +77,75 @@ func is_moving() -> bool:
 
 func set_path(p_path: Array[Vector3i]) -> void:
 	path = p_path.duplicate()
+	_keep_climb()
+
+
+## 오르내리는 중에 길을 다시 받았다: 새 길도 지금 칸에서 같은 층으로 오르내리면 이어서 (다른 시스템이 길을 다시 잡아도 처음부터 다시 오르지 않게),
+## 아니면 오르기를 그만둔다
+func _keep_climb() -> void:
+	if not climbing():
+		return
+	var here := Vector2i(floori(pos.x), floori(pos.y))
+	var i := 0
+	while i < path.size() and path[i].z == level and Vector2i(path[i].x, path[i].y) == here:
+		i += 1
+	if i < path.size() and path[i].z == climb_to:
+		if i > 0:
+			path = path.slice(i)
+	else:
+		_stop_climb()
+
+
+func climbing() -> bool:
+	return climb_to != NO_CLIMB
+
+
+## 계단을 오르내린 정도 0~1 (오르내리지 않으면 0)
+func climb_progress() -> float:
+	if not climbing() or climb_total_s <= 0.0:
+		return 0.0
+	return clampf(1.0 - climb_left_s / climb_total_s, 0.0, 1.0)
+
+
+func _stop_climb() -> void:
+	climb_to = NO_CLIMB
+	climb_from = NO_CLIMB
+	climb_left_s = 0.0
+	climb_total_s = 0.0
 
 
 ## 한 틱 동안 경로를 따라 이동한다. 경로의 층이 바뀌는 지점(계단)에서는 층을 전환한다.
 ## corner_cut: 다음 칸이 같은 층이면 칸 중심을 이만큼 앞두고 다음 칸으로 방향을 튼다 (모서리 둥글게, 2026-12-08)
-func step(dt: float, speed_cells: float, corner_cut := 0.0) -> void:
+## stair_s(from, to) -> 초: 계단으로 그 층까지 가는 보통 걸음 기준 시간. 없으면 층을 바로 바꾼다 (예전 방식)
+func step(dt: float, speed_cells: float, corner_cut := 0.0, stair_s := Callable()) -> void:
 	prev_pos = pos
 	prev_level = level
 	if incapacitated:
 		path.clear()
+		_stop_climb()
 		return
+	_keep_climb()
 	var budget := speed_cells * speed_factor * trait_speed * minf(crouch_factor, task_factor) * carry_factor * dt
 	while budget > 0.0 and not path.is_empty():
 		var wp := path[0]
 		if wp.z != level:
+			if stair_s.is_valid() and speed_cells > 0.0:
+				if climb_to != wp.z:
+					climb_to = wp.z
+					climb_from = level
+					climb_total_s = maxf(0.0, float(stair_s.call(level, wp.z)))
+					climb_left_s = climb_total_s
+				# 남은 걸음(칸)을 보통 걸음 초로 바꿔 계단 시간을 쓴다 — 호스·낮은 자세·운반 배수가 그대로 곱해진다
+				var secs := budget / speed_cells
+				if secs < climb_left_s:
+					climb_left_s -= secs
+					# 계단을 걷는 다리 그림이 넘어가게 (걸은 거리로 장을 고른다)
+					walked_cells += budget
+					budget = 0.0
+					break
+				walked_cells += climb_left_s * speed_cells
+				budget -= climb_left_s * speed_cells
+				_stop_climb()
 			level = wp.z
 			path.pop_front()
 			continue

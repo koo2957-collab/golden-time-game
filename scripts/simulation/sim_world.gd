@@ -159,6 +159,9 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.units = UnitSystem.from_roster(roster, speed_cells, vehicle_stats, building.cell_size_m)
 	sim.units.line_gap_cells = maxi(1, roundi(stats.value("line_gap_m") / building.cell_size_m))
 	sim.units.corner_cut_cells = stats.value("corner_cut_m") / building.cell_size_m if stats.params.has("corner_cut_m") else 0.0
+	sim.units.stair_up_s = stats.value("stair_up_s_per_floor") if stats.params.has("stair_up_s_per_floor") else 0.0
+	sim.units.stair_down_s = stats.value("stair_down_s_per_floor") if stats.params.has("stair_down_s_per_floor") else 0.0
+	sim.units.floor_numbers = building.floor_numbers
 	# 휴대 장비 (P4-1): 출동대 종류별 기본 장비. 이미 만든 조에도 나눠 준다
 	var equip: Variant = JsonData.load_file("res://data/units/equipment.json")
 	if equip is Dictionary:

@@ -74,6 +74,9 @@ const IDLE_TAG := TeamStrip.IDLE_COLOR
 ## 외부 보기 (R16): 1층 바깥 + 건물 외관. 1층 외벽은 천장 높이까지 세우고, 위층은 층마다 쌓은 외관(창 상태)으로 그린다.
 ## 층이 많으면 위층 높이를 줄여(최소 SHELL_MIN_FLOOR_M) 전체가 SHELL_CAP_M 안에 들어오게 한다 — 교육용 표시.
 const FLOOR_M := 2.8
+## 창가에서 손 흔드는 요구조자: 이만큼(칸) 안의 바깥 창을 본다 · 그림 자리는 창 가운데에서 안쪽으로 이만큼(칸)
+const WAVE_WINDOW_CELLS := 3.0
+const WAVE_SILL_IN_CELLS := 0.6
 const SHELL_CAP_M := 30.0
 const SHELL_MIN_FLOOR_M := 1.0
 const PARAPET_M := 0.4
@@ -1077,6 +1080,8 @@ func _draw_window_signs(w: Dictionary, h0: float, fh: float) -> void:
 			_fill(_flame_shape(base, half * 0.5, base.lerp(tip, 0.6)), Color(1.0, 0.85, 0.3, 0.95))
 	# 창가·발코니의 사람 (구조대상자)
 	var v := _victim_at_window(o)
+	if v != null and _draw_window_victim(v, w, a, b, h0, g0, fh):
+		return
 	if v != null:
 		var along := clampf(v.pos.x if w.face == "S" else v.pos.y, a + 0.3, b - 0.3)
 		var foot := _face_point(w.face, along, g0)
@@ -1088,6 +1093,23 @@ func _draw_window_signs(w: Dictionary, h0: float, fh: float) -> void:
 		var wave := sin(t * 6.0 + v.id) * 5.0
 		draw_line(head + Vector2(0, 8), head + Vector2(9 + wave * 0.3, -6 + wave), PERSON_BODY, 2.5)
 		draw_arc(head + Vector2(0, body_h * 0.4), body_h * 0.75, 0.0, TAU, 20, PERSON_MARK, 1.5)
+
+
+## 외관 창의 구조요청 사람: 구운 그림(창가는 손 흔들기 wave — 창밖을 보고, 쓰러졌으면 그리지 않음)을 줄인 층 높이에 맞춰 줄이고,
+## 창턱 아래(벽에 가린 다리)는 자른다 (2026-12-10 사용자: 밖에서 창의 사람이 보이지 않았다). 그림이 없으면 false
+func _draw_window_victim(v: Victim, w: Dictionary, a: float, b: float, h0: float, g0: float, fh: float) -> bool:
+	var art := SpriteArt.victim_set(v.label())
+	if art == null:
+		return false
+	var anim := "wave" if v.state == Victim.State.CONSCIOUS and art.frames("wave") > 0 else "idle"
+	var n := Vector2(0, 1) if w.face == "S" else Vector2(1, 0)
+	var along := clampf(v.pos.x if w.face == "S" else v.pos.y, a + 0.3, b - 0.3)
+	var size := fh / FLOOR_M
+	# 발 = 그 층 바닥 높이에서 벽 안쪽(창턱 안), 창턱 아래는 자름
+	var inward := proj.to_screen(-n * WAVE_SILL_IN_CELLS, 0.0) - proj.to_screen(Vector2.ZERO, 0.0)
+	var feet := _face_point(w.face, along, h0) + inward * size
+	var cut := _face_point(w.face, along, g0).y
+	return art.draw_above(self, anim, SpriteArt.dir8(n), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), feet, cut, Color.WHITE, size)
 
 
 ## 창 가까이(2칸 안)에 있는, 밖에서 보이는(발견했거나 지금 보이는) 구조대상자
@@ -4599,7 +4621,43 @@ func _victim_pose(v: Victim, art: SpriteArt.SpriteSet) -> Array:
 	if v.jumper and standing and not walking and v.carried_by < 0 and art.frames("wave") > 0:
 		anim = "wave"
 	var tint := Color(0.55, 0.55, 0.6) if v.state == Victim.State.DEAD else Color.WHITE
-	return [anim, (v.id * 3) % 8, SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), tint]
+	var dir := (v.id * 3) % 8
+	if anim == "wave":
+		# 창밖을 보고 흔든다 (2026-12-10 사용자: 다른 방향을 보고 흔들어 밖에서 구조 요청이 보이지 않았다)
+		var ww := _wave_window(v)
+		if not ww.is_empty():
+			dir = SpriteArt.dir8(ww.n)
+	return [anim, dir, SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), tint]
+
+
+## 창가에서 손 흔드는 요구조자의 창: 같은 층에서 가장 가까운(WAVE_WINDOW_CELLS 안) 바깥 창.
+## {n: 바깥 방향, at: 그림 자리(창 안쪽 창턱, 칸 좌표), o: 창} — 없으면 빈 것
+func _wave_window(v: Victim) -> Dictionary:
+	var best: Opening = null
+	var best_d := WAVE_WINDOW_CELLS
+	for o in sim.fire.openings:
+		if o.kind != Opening.Kind.WINDOW or o.level != v.level or (o.room_a != Opening.OUTSIDE and o.room_b != Opening.OUTSIDE):
+			continue
+		var d := o.center().distance_to(v.pos)
+		if d < best_d:
+			best_d = d
+			best = o
+	if best == null:
+		return {}
+	var n := sim.perception.outward(best)
+	if n == Vector2.ZERO:
+		return {}
+	# 창 칸 안쪽 가장자리 (몸이 창틀에 닿고 상체는 창밖으로 — 구운 wave 그림이 그렇다)
+	return {"n": n, "at": best.center() - n * WAVE_SILL_IN_CELLS, "o": best}
+
+
+## 요구조자를 그릴 자리 (칸 좌표): 창가에서 손 흔들면 창턱, 아니면 제자리
+func _victim_draw_pos(v: Victim, anim: String) -> Vector2:
+	if anim == "wave":
+		var ww := _wave_window(v)
+		if not ww.is_empty():
+			return ww.at
+	return v.pos
 
 
 ## 임무 역할 이름표: RIT·현장안전담당 (헬멧 색은 바꾸지 않는다)
@@ -4638,7 +4696,7 @@ func _draw_commander(alpha: float) -> void:
 func _draw_witness(w: Witness) -> void:
 	var feet := proj.to_screen(w.pos, 0.0)
 	_contact_shadow(feet, 10, 5, 0.3)
-	var art := SpriteArt.get_set(str(SpriteArt.config().get("witness", "")))
+	var art := _witness_art(w)
 	if art == null or not art.draw(self, "idle", 1, SpriteArt.frame_at("idle", art.frames("idle"), 0.5), feet):
 		_draw_figure(w.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 	var label := proj.to_screen(w.pos, UNIT_LABEL_M)
@@ -6073,6 +6131,8 @@ func _draw_victim_sprite_art(v: Victim, feet: Vector2) -> bool:
 	if art == null:
 		return false
 	var pose := _victim_pose(v, art)
+	if pose[0] == "wave":
+		feet = proj.to_screen(_victim_draw_pos(v, "wave"), 0.05)
 	return art.draw(self, pose[0], pose[1], pose[2], feet, pose[3])
 
 
@@ -7389,6 +7449,8 @@ func _draw_outlines(target: CanvasItem, rooms: Dictionary, hulls: Array[PackedVe
 		var feet := proj.to_screen(v.pos, 0.05)
 		var art := SpriteArt.victim_set(v.label()) if not thermal else null
 		var vpose := _victim_pose(v, art) if art else []
+		if not vpose.is_empty() and vpose[0] == "wave":
+			feet = proj.to_screen(_victim_draw_pos(v, "wave"), 0.05)
 		if art == null or not art.draw(target, vpose[0], vpose[1], vpose[2], feet, GHOST_VICTIM):
 			target.draw_arc(feet + Vector2(0, -6), 9.0, 0.0, TAU, 16, GHOST_VICTIM, 2.0)
 
@@ -7404,7 +7466,10 @@ func _draw_person_mark(ci: CanvasItem, ff: Firefighter, c: Crew, tint: Color, al
 
 ## 고른 대원의 몸 외곽선 (노랑): 같은 층에 보이는(내린) 사람만. 열화상에서는 그리지 않는다
 func _draw_select_marks() -> void:
-	if sim == null or thermal or ghost or skip_live or (selection.selected.is_empty() and not selection.commander_selected):
+	if sim == null or thermal or ghost:
+		return
+	_draw_witness_hover()
+	if skip_live or (selection.selected.is_empty() and not selection.commander_selected):
 		return
 	var alpha := sim.clock.alpha()
 	var tint := Color(stack.params.select_color, 0.97)
@@ -7424,6 +7489,28 @@ func _draw_select_marks() -> void:
 		for ff in c.members():
 			if ff.level == level and not ff.aboard:
 				_draw_person_mark(_mark_select, ff, c, tint, alpha)
+
+
+## 마우스가 올라간 관계인: 몸 둘레 노란 외곽선 (2026-12-10 사용자: 노란 원통 대신 캐릭터 외곽 표시 — 스타크래프트 마우스 올림 테두리).
+## 관계인은 흑백 바탕 층(skip_live)에도 그려지므로 이 층에 관계인이 그려질 때면 여기서도 그린다
+func _draw_witness_hover() -> void:
+	if selection == null or level != _first_level or not selection.has_method("hovered_witness"):
+		return
+	var w: int = selection.hovered_witness()
+	if w < 0 or w >= sim.command.survey.witnesses.size():
+		return
+	var wt: Witness = sim.command.survey.witnesses[w]
+	var art := _witness_art(wt)
+	var feet := proj.to_screen(wt.pos, 0.0)
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+	var tint := Color(stack.params.select_color, 0.97 * pulse)
+	if art == null or not art.draw(_mark_select, "idle", 1, SpriteArt.frame_at("idle", art.frames("idle"), 0.5), feet, tint):
+		_mark_select.draw_arc(feet + Vector2(0, -18), 9.0, 0.0, TAU, 16, tint, 2.0)
+
+
+## 관계인 그림 묶음
+func _witness_art(_w: Witness) -> SpriteArt.SpriteSet:
+	return SpriteArt.get_set(str(SpriteArt.config().get("witness", "")))
 
 
 ## 차량에 가려진 대원: 차 그림이 덮는 화면 영역(차 바닥 ~ 지붕 상자) 안에 몸이 들고, 차가 그 사람보다 앞(화면 아래쪽 깊이)에 있으면

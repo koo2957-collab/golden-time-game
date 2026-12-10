@@ -78,6 +78,28 @@ class SpriteSet:
 				_blit(ci, sc, feet, k, Color(helmet, helmet.a * modulate.a))
 		return true
 
+	## draw 와 같고, 화면 y 가 cut_y 보다 아래인 부분은 그리지 않는다 (창턱 아래 벽에 가린 다리 — 외관의 창가 사람)
+	func draw_above(ci: CanvasItem, anim: String, dir: int, frame: int, feet: Vector2, cut_y: float, modulate := Color.WHITE,
+			size := 1.0) -> bool:
+		var a: Dictionary = anims.get(anim, {})
+		if a.is_empty():
+			return false
+		var key := "%d_%d" % [posmod(dir, directions), posmod(frame, maxi(1, int(a.frames)))]
+		var cell: Array = a.cells.get(key, [])
+		if cell.is_empty():
+			return false
+		var k := size / scale
+		var src := Rect2(float(cell[1]), float(cell[2]), float(cell[3]), float(cell[4]))
+		var dst := Rect2(feet + Vector2(float(cell[5]), float(cell[6])) * k, src.size * k)
+		if dst.position.y >= cut_y:
+			return true
+		if dst.end.y > cut_y:
+			var keep := (cut_y - dst.position.y) / dst.size.y
+			dst.size.y *= keep
+			src.size.y *= keep
+		ci.draw_texture_rect_region(pages[int(cell[0])], dst, src, modulate)
+		return true
+
 	func _blit(ci: CanvasItem, cell: Array, feet: Vector2, k: float, modulate: Color) -> void:
 		var tex := pages[int(cell[0])]
 		var src := Rect2(float(cell[1]), float(cell[2]), float(cell[3]), float(cell[4]))

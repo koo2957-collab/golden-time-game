@@ -206,3 +206,41 @@ func test_right_click_witness_marks_person_and_left_click_does_not_ask() -> void
 			break
 	assert_eq(opened, [NEIGHBOR] as Array[int], "닿으면 질문 창")
 	sel.free()
+
+
+## 2026-12-10 사용자: 관계인에게 물으면 머리 위 글자가 겹친다 — 답 말풍선은 한 사람에 하나(새 답으로 바꿔 끼움),
+## 꼬리는 이름표 위를 가리키고, '질문' 글자도 이름표보다 위
+func test_witness_bubbles_do_not_stack() -> void:
+	var sim := _sim()
+	var sel := SelectionController.new()
+	sel.sim = sim
+	sel.projection = IsoProjection.new()
+	sel.level = sim.building.levels()[0]
+	var w = sim.command.survey.witnesses[NEIGHBOR]
+	var lv: int = sim.building.levels()[0]
+	sel.notice_ping(w.pos, lv, Color.WHITE, "“첫 답”", 6.0)
+	sel.notice_ping(w.pos, lv, Color.WHITE, "“둘째 답”", 6.0)
+	var notes := sel._pings.filter(func(p: Dictionary) -> bool: return str(p.kind) == "notice")
+	assert_eq(notes.size(), 1, "같은 사람 말풍선은 하나")
+	assert_eq(str(notes[0].text), "“둘째 답”", "새 답으로 바꿔 끼운다")
+	var at: Dictionary = sel._witness_screen(NEIGHBOR)
+	assert_true(float(notes[0].lift) >= float(at.label), "말풍선이 이름표 위 (lift %.0f ≥ 이름표 %.0f)" % [notes[0].lift, at.label])
+	assert_true(float(at.label) > float(at.h), "이름표는 머리 위")
+	# 다른 자리(사람 아님) 알림은 예전처럼 띄우지 않는다
+	sel.notice_ping(w.pos + Vector2(10, 0), lv, Color.WHITE, "다른 곳", 6.0)
+	var other: Array = sel._pings.filter(func(p: Dictionary) -> bool: return str(p.text) == "다른 곳")
+	assert_eq(float(other[0].lift), 0.0, "사람이 아닌 자리는 그대로")
+	sel.free()
+
+
+## 마우스 올림: 노란 원통 대신 층 그림이 사람 외곽선을 그린다 — 선택 쪽은 마우스 아래 관계인 번호를 알려 준다
+func test_hovered_witness_reported() -> void:
+	var sim := _sim()
+	var sel := SelectionController.new()
+	sel.sim = sim
+	assert_eq(sel.hovered_witness(), -1, "처음엔 없음")
+	sel._g_obj = {"kind": "witness", "witness": NEIGHBOR}
+	assert_eq(sel.hovered_witness(), NEIGHBOR, "마우스 아래 관계인")
+	sel._g_obj = {"kind": "door"}
+	assert_eq(sel.hovered_witness(), -1, "다른 대상이면 없음")
+	sel.free()

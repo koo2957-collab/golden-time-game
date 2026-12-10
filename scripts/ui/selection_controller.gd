@@ -53,6 +53,8 @@ const MARKER_DURATION_MS := 500.0
 const PING_MS := 650.0
 ## 관계인 강조·표시 높이 (m) — 사람 키쯤 (화면 설정)
 const WITNESS_H_M := 1.85
+## 이름표 글자(12px, 지도 크기)가 기준선 위로 차지하는 높이 — 그 위로 '질문'·'?'·말풍선을 둔다
+const WITNESS_LABEL_PX := 14.0
 const PING_TEXT_MS := 1400.0
 const PING_FLOOR_MS := 550.0
 ## 지시 → 클릭 표시에 떠오르는 짧은 글 (EquipmentCommand·CommandOrder·TacticalCommand 의 action)
@@ -422,7 +424,7 @@ func _click_end(mark: Dictionary, world_pos: Vector2, expect: bool) -> void:
 	_marker_start_ms = -1.0
 	# 관계인을 눌렀다: 땅이 아니라 그 사람 둘레에 표시 (2026-12-09 사용자)
 	if not _ping_over.is_empty():
-		_pings.append({"pos": _ping_over.pos, "h": _ping_over.h, "t0": Time.get_ticks_msec(), "kind": "ask", "text": _ping_over.text, "lv": -99})
+		_pings.append({"pos": _ping_over.pos, "h": _ping_over.h, "label": _ping_over.get("label", _ping_over.h), "t0": Time.get_ticks_msec(), "kind": "ask", "text": _ping_over.text, "lv": -99})
 		_ping_over = {}
 		queue_redraw()
 		return
@@ -464,7 +466,9 @@ func ping(world: Vector2, text := "", kind := "order", lv := -99) -> void:
 
 ## 알림 자리 표시 (2026-11-27 사용자 결정 — 알림이 어디서 나왔는지): 그 자리에 종류 색 고리가 두 번 퍼지고, 짧은 글을 말풍선으로.
 ## pos = 칸 좌표, lv = 층. 지금 보이지 않는 층이면 그리지 않는다 (칩은 그대로 — 누르면 그 층으로 간다)
-## rings = false: 같은 자리에서 이어 말하는 다음 문장 (2026-12-08 무전 말풍선) — 앞 문장 말풍선을 바꾸고 고리는 다시 퍼뜨리지 않는다
+## rings = false: 같은 자리에서 이어 말하는 다음 문장 (2026-12-08 무전 말풍선) — 고리는 다시 퍼뜨리지 않는다
+## 같은 자리의 앞 말풍선은 늘 바꿔 끼운다 (2026-12-10 사용자: 관계인에게 연달아 물으면 답 말풍선이 겹쳐 쌓였다)
+## 관계인 자리면 말풍선 꼬리가 이름표 위를 가리킨다 (사람·이름표를 덮지 않게)
 func notice_ping(pos: Vector2, lv: int, color: Color, text: String, seconds: float, rings := true) -> void:
 	if projection == null:
 		return
@@ -472,11 +476,25 @@ func notice_ping(pos: Vector2, lv: int, color: Color, text: String, seconds: flo
 	if off == NOT_SHOWN:
 		return
 	var at := projection.to_screen(pos) + off
-	if not rings:
-		_pings.assign(_pings.filter(func(p: Dictionary) -> bool: return not (str(p.kind) == "notice" and (p.pos as Vector2).is_equal_approx(at))))
+	_pings.assign(_pings.filter(func(p: Dictionary) -> bool: return not (str(p.kind) == "notice" and (p.pos as Vector2).is_equal_approx(at))))
+	var lift := 0.0
+	var w := _witness_on_cell(pos, lv)
+	if w >= 0:
+		lift = float(_witness_screen(w).label) + WITNESS_LABEL_PX
 	_pings.append({"pos": at, "t0": Time.get_ticks_msec(), "kind": "notice", "text": text, "lv": -99,
-		"color": color, "dur": seconds * 1000.0, "rings": rings})
+		"color": color, "dur": seconds * 1000.0, "rings": rings, "lift": lift})
 	queue_redraw()
+
+
+## 그 자리(칸 좌표·층)에 선 관계인 번호, 없으면 -1
+func _witness_on_cell(pos: Vector2, lv: int) -> int:
+	if sim == null or lv != sim.building.levels()[0]:
+		return -1
+	var ws: Array = sim.command.survey.witnesses
+	for i in ws.size():
+		if (ws[i].pos as Vector2).distance_to(pos) < 0.6:
+			return i
+	return -1
 
 
 func _draw_pings() -> void:
@@ -570,8 +588,8 @@ func _draw_ask_ping(p: Dictionary, age: float, z: float, flat: Vector2, font: Fo
 		var tt := age / PING_TEXT_MS
 		var fs := maxi(8, roundi(18.0 / z))
 		var w := 300.0 / z
-		# 머리 위 이름표보다 위에
-		var tp := feet + Vector2(-w * 0.5, -h - (34.0 + 18.0 * tt) / z)
+		# 머리 위 이름표보다 위에 (이름표는 지도 크기, 이 글은 화면 크기라 이름표 높이에서 잰다)
+		var tp := feet + Vector2(-w * 0.5, -float(p.get("label", h)) - WITNESS_LABEL_PX - (6.0 + 18.0 * tt) / z)
 		var ta := 1.0 - tt * tt * tt
 		draw_string_outline(font, tp, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, maxi(1, roundi(3.0 / z)), Color(0.02, 0.04, 0.08, ta * 0.9))
 		draw_string(font, tp, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(col, ta))
@@ -589,7 +607,7 @@ func _draw_ask_target(z: float, font: Font, col: Color) -> void:
 	draw_arc(Vector2.ZERO, 18.0 / z, 0.0, TAU, 32, Color(col, 0.9 * pulse), 2.2 / z, true)
 	draw_set_transform(Vector2.ZERO)
 	var fs := maxi(8, roundi(20.0 / z))
-	var tp := feet + Vector2(-40.0 / z, -float(at.h) - 10.0 / z)
+	var tp := feet + Vector2(-40.0 / z, -float(at.label) - WITNESS_LABEL_PX - 6.0 / z)
 	draw_string_outline(font, tp, "?", HORIZONTAL_ALIGNMENT_CENTER, 80.0 / z, fs, maxi(1, roundi(3.0 / z)), Color(0.02, 0.04, 0.08, 0.9))
 	draw_string(font, tp, "?", HORIZONTAL_ALIGNMENT_CENTER, 80.0 / z, fs, Color(col, pulse))
 
@@ -615,6 +633,10 @@ func _draw_notice_ping(p: Dictionary, age: float, z: float, flat: Vector2, font:
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var pad := Vector2(10.0, 6.0) / z
 	var box := Rect2(pos + Vector2(-tw * 0.5, -(58.0 / z) - fs) - pad, Vector2(tw, fs * 1.25) + pad * 2.0)
+	var lift := float(p.get("lift", 0.0))
+	if lift > 0.0:
+		# 꼬리 끝이 이름표 바로 위에 오게 (꼬리 10px)
+		box.position.y = pos.y - lift - 10.0 / z - box.size.y
 	var tail := PackedVector2Array([Vector2(pos.x - 6.0 / z, box.end.y), Vector2(pos.x + 6.0 / z, box.end.y), Vector2(pos.x, box.end.y + 10.0 / z)])
 	draw_colored_polygon(tail, Color(0.04, 0.06, 0.09, 0.92 * fade))
 	draw_rect(box, Color(0.04, 0.06, 0.09, 0.92 * fade))
@@ -674,6 +696,13 @@ func _witness_hover(world_pos: Vector2) -> Dictionary:
 		"text": "우클릭: 지휘관이 %s에게 가서 묻기" % sim.command.survey.witnesses[w].label()}
 
 
+## 마우스가 올라간 관계인 번호 (없으면 -1) — 층 그림이 그 사람 몸에 노란 외곽선을 그린다
+func hovered_witness() -> int:
+	if str(_g_obj.get("kind", "")) != "witness":
+		return -1
+	return int(_g_obj.witness)
+
+
 ## 관계인의 발 자리(화면)와 키(px)
 func _witness_screen(w: int) -> Dictionary:
 	var wt = sim.command.survey.witnesses[w]
@@ -681,13 +710,14 @@ func _witness_screen(w: int) -> Dictionary:
 	if off == NOT_SHOWN:
 		off = Vector2.ZERO
 	var feet := projection.to_screen(wt.pos) + off
-	return {"pos": feet, "h": feet.y - (projection.to_screen(wt.pos, WITNESS_H_M) + off).y}
+	return {"pos": feet, "h": feet.y - (projection.to_screen(wt.pos, WITNESS_H_M) + off).y,
+		"label": feet.y - (projection.to_screen(wt.pos, FloorLayer.UNIT_LABEL_M) + off).y}
 
 
 ## 지휘관이 관계인에게 가서 묻는다 + 이번 클릭 표시를 그 사람 둘레에
 func _ask_target(w: int) -> void:
 	var at := _witness_screen(w)
-	_ping_over = {"pos": at.pos, "h": at.h, "text": "질문"}
+	_ping_over = {"pos": at.pos, "h": at.h, "label": at.label, "text": "질문"}
 	walk_to_ask(w)
 
 
@@ -834,13 +864,13 @@ func _draw_hover_obj(z: float, font: Font, gold: Color) -> void:
 				pts.append(projection.to_screen(corner, 0.0) + off)
 				pts.append(projection.to_screen(corner, v.height_m) + off)
 		"witness":
-			# 사람 둘레 원기둥 (옅은 면 — 사람 그림을 가리지 않게)
-			fill = 0.1
+			# 사람 몸 외곽선은 층 그림이 그린다 (2026-12-10 사용자: 노란 원통 대신 캐릭터 외곽 표시 — FloorLayer._draw_witness_hover).
+			# 여기서는 발밑에 옅은 고리만
 			var wt = sim.command.survey.witnesses[int(_g_obj.witness)]
-			for k in 12:
-				var d := Vector2.RIGHT.rotated(k * TAU / 12.0) * 0.55
-				pts.append(projection.to_screen(wt.pos + d, 0.0) + off)
-				pts.append(projection.to_screen(wt.pos + d, WITNESS_H_M) + off)
+			var flat := Vector2(1.0, 0.5) if projection is IsoProjection else Vector2.ONE
+			draw_set_transform(projection.to_screen(wt.pos, 0.0) + off, 0.0, flat)
+			draw_arc(Vector2.ZERO, 16.0 / z, 0.0, TAU, 32, Color(gold, 0.85 * pulse), 2.0 / z, true)
+			draw_set_transform(Vector2.ZERO)
 		"spot":
 			var c: Vector2 = _g_obj.pos
 			for k in 12:

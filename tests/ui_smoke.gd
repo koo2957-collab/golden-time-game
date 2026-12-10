@@ -206,9 +206,16 @@ func _run() -> void:
 	_click(Vector2(8.5, 26.5), MOUSE_BUTTON_RIGHT)
 	sim.step_ticks(1)
 	_check("지휘관 우클릭 이동", sim.command_log.entries[-1] is CommandOrder, true)
-	# 관계인 클릭 → 진술 창 → 질문
+	# 관계인 우클릭 → 지휘관이 걸어가 닿으면 진술 창 → 질문 (2026-12-09 사용자: 좌클릭이 아니라 우클릭으로)
 	_click(sim.command.survey.witnesses[0].pos, MOUSE_BUTTON_LEFT, false, false, true)
-	_check("관계인 클릭 → 진술 창", cui.witness_visible(), true)
+	_check("관계인 좌클릭 → 질문 창은 뜨지 않음", cui.witness_visible(), false)
+	_click(sim.command.survey.witnesses[0].pos, MOUSE_BUTTON_RIGHT, false, false, true)
+	for i in roundi(60.0 / SimClock.TICK_DT):
+		if cui.witness_visible():
+			break
+		sim.step_ticks(1)
+		sel._step_ask_walk()
+	_check("관계인 우클릭 → 걸어가서 진술 창", cui.witness_visible(), true)
 	_check("질문 단추가 질문마다 있다 (체크·'질문' 단추 없음)", cui.witness_question_keys().has("victims"), true)
 	var w0 = sim.command.survey.witnesses[0]
 	_check("관계인 장면: 시민 그림", cui._witness_portrait.texture != null, true)

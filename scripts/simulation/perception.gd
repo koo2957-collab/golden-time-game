@@ -529,6 +529,11 @@ func _outside_watchers() -> Array[Array]:
 
 
 ## 바깥쪽 방향: 개구부 칸 옆에서 밖(빈 공간·마당·도로)인 쪽
+## 개구부의 바깥쪽 방향 (칸 좌표 단위 벡터, 바깥과 닿지 않으면 0) — 화면이 창가 사람의 방향을 정할 때도 쓴다
+func outward(o: Opening) -> Vector2:
+	return _normal.get(o.index, Vector2.ZERO)
+
+
 func _outward(o: Opening) -> Vector2:
 	var sum := Vector2.ZERO
 	for c in o.cells:

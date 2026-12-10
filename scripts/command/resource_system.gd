@@ -55,6 +55,9 @@ var _called: Dictionary = {}  # squad key -> true (도착표에 올랐거나 이
 var arrival_drive := false
 ## 들어오는 차량 [{vehicle, target, start, start_tick, started, arrived}] (선착 펌프차가 먼저, 5초 간격)
 var arriving: Array[Dictionary] = []
+## 현장을 떠났다 돌아오는 차 (2026-12-10 구급차 병원 이송): {vehicle, kind "out"(나감)·"in"(들어옴), target(들어와 설 자리)}.
+## 처음 도착(arriving)과 따로 둔다 — 도시 화면·출동 소리가 arriving 을 출동 행렬로 본다
+var trips: Array[Dictionary] = []
 ## 차량을 타고 오는 조 {조 id: 내릴 자리 Vector2}
 var _riders: Dictionary = {}
 var _arrive_gap_ticks := 50
@@ -695,6 +698,86 @@ func _reach(v: Vehicle, from: Vector2, target: Vector2) -> float:
 	return dist if not _blocked(v, target) else reach
 
 
+## 차를 길을 따라 지도 밖으로 내보낸다 (구급차 병원 이송 — EmsSystem.leave_scene): 앞이 트였으면 앞으로, 막혔으면 뒤로 빠진다.
+## 지도 밖에 닿으면 away. 양쪽 다 막혔으면 그 자리에서 바로 away (예전처럼)
+func drive_off(v: Vehicle, tick: int) -> void:
+	var fwd := _out_distance(v.pos, v.heading, v.length_cells)
+	var back := _out_distance(v.pos, -v.heading, v.length_cells)
+	if _reach(v, v.pos, v.pos + v.heading * fwd) >= fwd - 0.01:
+		v.drive(fwd)
+	elif _reach_dir(v, -v.heading, back) >= back - 0.01:
+		v.drive(-back)
+	else:
+		v.away = true
+		v.moving = false
+		return
+	trips.append({"vehicle": v.id, "kind": "out"})
+	events.add(tick, "vehicle_leaving", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label()})
+
+
+## 떠났던 차를 길 끝에서 들여보내 spot 에 heading 방향으로 세운다 (EmsSystem.return_scene). 서면 탄 대원이 문으로 내린다.
+## 들어올 자리가 막혀 못 들어오면 false (부르는 쪽이 그 자리에 둔다)
+func drive_back(v: Vehicle, spot: Vector2, heading: Vector2, tick: int) -> bool:
+	v.heading = heading
+	var start := _edge_start(spot, heading, v.length_cells)
+	if _reach(v, start, spot) < (spot - start).dot(heading) - 0.5:
+		start = _edge_start(spot, -heading, v.length_cells)
+		v.heading = -heading
+		if _reach(v, start, spot) < (spot - start).dot(v.heading) - 0.5:
+			v.heading = heading
+			return false
+	v.pos = start
+	v.prev_pos = start
+	v.away = false
+	v.drive((spot - start).dot(v.heading))
+	trips.append({"vehicle": v.id, "kind": "in"})
+	return true
+
+
+func _step_trips(tick: int) -> void:
+	for t in trips.duplicate():
+		var v := units.get_vehicle(int(t.vehicle))
+		if v == null or v.moving:
+			continue
+		trips.erase(t)
+		if str(t.kind) == "out":
+			v.away = true
+			continue
+		# 들어와 섰다: 탄 대원이 문으로 내려 차 뒤에 모인다
+		var riding: Array[Crew] = []
+		var spots: Dictionary = {}
+		for c in units.squads[v.squad_id].crews:
+			if c.leader.aboard:
+				riding.append(c)
+				spots[c.id] = v.rear_point(2.0 + riding.size())
+		if not riding.is_empty():
+			_start_dismount(v, riding, spots, tick)
+		events.add(tick, "vehicle_back", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label()})
+
+
+## 떠나는 중·돌아오는 중인 차인가
+func on_trip(vehicle_id: int) -> bool:
+	return trips.any(func(t: Dictionary) -> bool: return int(t.vehicle) == vehicle_id)
+
+
+## from 에서 dir 쪽으로 지도 밖에 차체가 다 나갈 때까지의 거리 (칸)
+func _out_distance(from: Vector2, dir: Vector2, length: float) -> float:
+	var bounds := Rect2(0, 0, building.width, building.height)
+	var d := 0.0
+	while bounds.has_point(from + dir * d):
+		d += 1.0
+	return d + length * 0.5 + 1.0
+
+
+## _reach 의 방향을 바꾼 것 (뒤로 빠질 때)
+func _reach_dir(v: Vehicle, dir: Vector2, dist: float) -> float:
+	var keep := v.heading
+	v.heading = dir
+	var r := _reach(v, v.pos, v.pos + dir * dist)
+	v.heading = keep
+	return r
+
+
 ## target에서 dir 반대쪽으로 지도 밖까지 물린 출발 자리
 func _edge_start(target: Vector2, dir: Vector2, length: float) -> Vector2:
 	var bounds := Rect2(0, 0, building.width, building.height)
@@ -743,6 +826,7 @@ func _late_pending(squad_id: int) -> bool:
 
 func step(tick: int) -> void:
 	_step_arrival(tick)
+	_step_trips(tick)
 	while not _schedule.is_empty() and _schedule[0].tick <= tick:
 		var due: Dictionary = _schedule.pop_front()
 		if staging2_tick >= 0:

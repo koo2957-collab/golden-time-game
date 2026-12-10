@@ -79,18 +79,32 @@ func test_urgent_dies_without_treatment() -> void:
 
 
 func test_manual_transport_at_intermediate() -> void:
+	# 2026-12-10 사용자 결정: 빈 구급차가 있으면 중급에서도 분류 순서대로 자동 이송 (SOP 402-2.3.2). 자동을 끄면 예전처럼 지시를 기다린다
 	var sim := _sim()
 	sim.tactical.set_level("중급")
+	sim.ems._order_auto = false
 	var v := _rescued(sim, Victim.State.CONSCIOUS)
 	var crew := _ems_crew(sim)
 	sim.issue(EquipmentCommand.make("ems_treat", [crew] as Array[int], -1, v.id))
 	_seconds(sim, 150.0)
 	var p := sim.ems.patient_of(v.id)
-	assert_eq(p.stage, EmsSystem.Stage.TREATED, "중급: 처치 후 이송 지시를 기다림")
+	assert_eq(p.stage, EmsSystem.Stage.TREATED, "자동 이송을 끄면: 처치 후 이송 지시를 기다림")
 	assert_true(SimEventLog.describe(sim.events.of_type("ems_treated")[0]).contains("이송 지시 바람"), "보고")
 	sim.issue(EquipmentCommand.make("ems_transport", [crew] as Array[int], -1, v.id))
-	_seconds(sim, 120.0)
+	_seconds(sim, 150.0)
 	assert_eq(p.stage, EmsSystem.Stage.AWAY, "이송 지시 후 출발")
+
+
+func test_auto_transport_at_intermediate() -> void:
+	var sim := _sim()
+	sim.tactical.set_level("중급")
+	var v := _rescued(sim, Victim.State.CONSCIOUS)
+	var crew := _ems_crew(sim)
+	sim.issue(EquipmentCommand.make("ems_treat", [crew] as Array[int], -1, v.id))
+	_seconds(sim, 300.0)
+	var p := sim.ems.patient_of(v.id)
+	assert_eq(p.stage, EmsSystem.Stage.AWAY, "중급: 빈 구급차가 있으면 지시 없이 이송 (%s)" % EmsSystem.STAGE_NAMES[p.stage])
+	assert_true(not SimEventLog.describe(sim.events.of_type("ems_treated")[0]).contains("이송 지시 바람"), "자동 이송이면 지시를 바라지 않는다")
 
 
 func test_only_ems_treats_and_move_cancels() -> void:

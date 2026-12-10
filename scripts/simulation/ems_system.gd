@@ -4,11 +4,13 @@ extends RefCounted
 ##   구조된 사람(밖으로 나온 요구조자)은 환자가 된다. 구조 때 상태로 중증도를 나눈다:
 ##     긴급(의식 잃음) / 응급(의식은 있지만 노출이 크거나 거동 불편) / 비응급
 ##   처치: 구급대 조가 환자 옆에서 정해진 시간 처치한다 (400-3.2). 긴급 환자는 처치가 늦으면 사망한다
-##   이송: 처치한 환자를 구급차까지 들것으로 옮겨 태우면 출발한다 (400-3.3). 정해진 시간 뒤 병원 인계 (400-3.4)
-##   구급차와 함께 간 대원은 인계 후 복귀할 때까지 현장에 없다 (400-4)
+##   이송: 구급차에서 주 들것을 내려 환자에게 밀고 가 옮겨 눕히고, 구급차로 밀고 와 실으면 출발한다 (401-3.1·3.2).
+##     빈 구급차가 있으면 분류표 순서(402-2.3.2 긴급 → 응급 → 비응급)대로 지시 없이 이송한다. 정해진 시간 뒤 병원 인계
+##   구급차는 길을 따라 지도 밖으로 나가고, 복귀할 때 다시 들어와 대원이 내린다 (2026-12-10)
 
 enum Triage { URGENT, EMERGENT, MINOR, DELAYED }
-enum Stage { WAITING, TREATING, TREATED, CARRYING, AWAY, HANDED }
+## FETCHING = 구급차에서 주 들것을 가져와 환자를 옮겨 눕히는 중 (2026-12-10, 끝에 붙여 예전 번호를 지킨다)
+enum Stage { WAITING, TREATING, TREATED, CARRYING, AWAY, HANDED, FETCHING }
 
 const TRIAGE_NAMES := {Triage.URGENT: "긴급", Triage.EMERGENT: "응급", Triage.MINOR: "비응급", Triage.DELAYED: "지연"}
 const TRIAGE_COLORS := {Triage.URGENT: Color("ef4444"), Triage.EMERGENT: Color("facc15"), Triage.MINOR: Color("22c55e"), Triage.DELAYED: Color("1f2937")}
@@ -17,7 +19,14 @@ const TAG_ORDER := {Triage.URGENT: 0, Triage.EMERGENT: 1, -1: 2, Triage.MINOR: 3
 const STAGE_NAMES := {
 	Stage.WAITING: "처치 대기", Stage.TREATING: "처치 중", Stage.TREATED: "처치 완료",
 	Stage.CARRYING: "구급차로 옮기는 중", Stage.AWAY: "이송 중", Stage.HANDED: "병원 인계",
+	Stage.FETCHING: "들것 가져오는 중",
 }
+## 들것 단계 (Patient.cot_phase): 구급차로 감 → 들것 내림 → 빈 들것 밀고 감 → 옮겨 눕힘 / 구급차에 실음(CARRYING 끝)
+const COT_TO_AMB := "to_amb"
+const COT_UNLOAD := "unload"
+const COT_PUSH := "push"
+const COT_TRANSFER := "transfer"
+const COT_LOAD := "load"
 
 
 class Patient:
@@ -45,6 +54,10 @@ class Patient:
 	## 이송한 병원과 인계까지 걸리는 시간 (응급실이 넘치면 길어진다, SOP 402-2.3.3)
 	var hospital_name := ""
 	var handover_s := 0.0
+	## 들것 단계 (COT_*)와 그 단계의 남은 시간 (초)
+	var cot_phase := ""
+	var phase_left := 0.0
+	var phase_total := 0.0
 
 
 var units: UnitSystem
@@ -54,8 +67,14 @@ var events: SimEventLog
 var patients: Array[Patient] = []
 ## 처치 완료 뒤 자동 이송 (TacticalSystem 자동화 수준 입문이면 true)
 var auto_transport := true
-## 긴급(빨강) 환자는 처치가 끝나면 지시 없이 이송 (ems_params urgent_auto_transport)
-var _urgent_auto := true
+## 처치가 끝난 환자는 빈 구급차가 있으면 분류표 순서대로 지시 없이 이송 (ems_params auto_transport, SOP 402-2.3.2)
+var _order_auto := true
+## 구급차가 현장을 떠나고(지도 밖으로 달려 나감)·돌아오는(들어와 대원이 내림) 길 — ResourceSystem.drive_off·drive_back.
+## 비어 있으면 예전처럼 그 자리에서 사라지고 나타난다 (시험용)
+var leave_scene: Callable
+var return_scene: Callable
+## 구급차 id -> 떠날 때 선 자리·방향 {pos, heading} (돌아올 자리)
+var parked: Dictionary = {}
 var hospital := "인근 응급의료기관"
 ## 나눠 보낼 병원들 (첫째 = hospital). 시나리오 ems.hospitals, 없으면 hospital 과 가상의 둘째 병원
 var hospitals: Array[String] = []
@@ -80,6 +99,9 @@ var _critical_s: float
 var _transport_s: float
 var _return_s: float
 var _carry_factor: float
+var _cot_unload_s := 15.0
+var _cot_transfer_s := 20.0
+var _cot_load_s := 15.0
 var _worsen_s := 900.0
 var _observe_factor := 0.5
 var _observe_cells := 4.0
@@ -113,7 +135,12 @@ func _init(p_units: UnitSystem, p_rescue: RescueSystem, p_pathfinder: Pathfinder
 	_urgent_fed = params.value("start_urgent_fed")
 	_delayed_ratio = params.value("start_delayed_fed_ratio")
 	_post_cells = params.value("post_range_m") / cell_m
-	_urgent_auto = params.value("urgent_auto_transport") > 0.5
+	if params.params.has("auto_transport"):
+		_order_auto = params.value("auto_transport") > 0.5
+	if params.params.has("cot_unload_s"):
+		_cot_unload_s = params.value("cot_unload_s")
+		_cot_transfer_s = params.value("cot_transfer_s")
+		_cot_load_s = params.value("cot_load_s")
 	if params.params.has("hospital_capacity"):
 		_capacity = int(params.value("hospital_capacity"))
 		_crowded_s = params.value("crowded_handover_s")
@@ -152,10 +179,11 @@ func patient_of(victim_id: int) -> Patient:
 	return null
 
 
-## 그 조가 맡은 환자 (없으면 null)
+## 그 조가 맡은 환자 (없으면 null). 처치가 끝나 이송을 기다리는 환자는 조를 붙잡지 않는다 —
+## 전에는 처치 완료 환자도 '맡은 환자'로 쳐서 이송 지시가 없으면 그 조가 다음 환자에게 가지 않고 서 있었다 (2026-12-10)
 func patient_of_crew(crew_id: int) -> Patient:
 	for p in patients:
-		if p.crew_id == crew_id and p.stage in [Stage.TREATING, Stage.TREATED, Stage.CARRYING]:
+		if p.crew_id == crew_id and p.stage in [Stage.TREATING, Stage.FETCHING, Stage.CARRYING]:
 			return p
 	return null
 
@@ -170,7 +198,7 @@ func waiting_count() -> int:
 
 ## 현장에 보이는 환자인가 (이송 전, 사망 전)
 func on_scene(p: Patient) -> bool:
-	return p.stage in [Stage.WAITING, Stage.TREATING, Stage.TREATED, Stage.CARRYING] and rescue.victims[p.victim_id].state == Victim.State.RESCUED
+	return p.stage in [Stage.WAITING, Stage.TREATING, Stage.TREATED, Stage.FETCHING, Stage.CARRYING] and rescue.victims[p.victim_id].state == Victim.State.RESCUED
 
 
 func triage_name(p: Patient) -> String:
@@ -206,7 +234,7 @@ func order_transport(crew_id: int, victim_id: int, tick: int) -> bool:
 	if p.crew_id != crew_id:
 		cancel(crew_id)
 	p.crew_id = crew_id
-	_start_carry(p, c, amb, tick)
+	_start_fetch(p, c, amb, tick)
 	return true
 
 
@@ -220,16 +248,24 @@ func cancel(crew_id: int) -> void:
 				p.stage = Stage.WAITING
 				p.crew_id = -1
 			Stage.CARRYING:
+				# 들것에 누운 채 그 자리에 둔다 (다시 이송하면 들것째 민다)
 				p.stage = Stage.TREATED
+				p.crew_id = -1
+				p.cot_phase = ""
 				rescue.victims[p.victim_id].carried_by = -1
 				for ff in units.get_crew(crew_id).members():
 					ff.carry_factor = 1.0
+			Stage.FETCHING:
+				p.stage = Stage.TREATED
+				p.crew_id = -1
+				p.cot_phase = ""
 			Stage.TREATED:
 				p.crew_id = -1
 
 
 func step(dt: float, tick: int) -> void:
 	_admit(tick)
+	_auto_transport(tick)
 	_auto_treat(tick)
 	for p in patients:
 		var v := rescue.victims[p.victim_id]
@@ -242,8 +278,10 @@ func step(dt: float, tick: int) -> void:
 				_deteriorate(p, v, dt, tick)
 				if v.state == Victim.State.RESCUED:
 					_step_treat(p, v, dt, tick)
+			Stage.FETCHING:
+				_step_fetch(p, v, dt, tick)
 			Stage.CARRYING:
-				_step_carry(p, v, tick)
+				_step_carry(p, v, dt, tick)
 			Stage.AWAY:
 				if p.handover_tick < 0 and tick >= p.depart_tick + roundi(p.handover_s / SimClock.TICK_DT):
 					p.stage = Stage.HANDED
@@ -316,12 +354,9 @@ func _step_treat(p: Patient, v: Victim, dt: float, tick: int) -> void:
 		return
 	p.stage = Stage.TREATED
 	p.treated_tick = tick
-	events.add(tick, "ems_treated", {"crew": _crew_name(c), "who": v.label(), "triage": triage_name(p), "auto": p.auto_transport})
-	# 긴급(빨강) 환자는 지시가 없어도 처치가 끝나면 바로 이송한다 (SOP 402 — 긴급환자 우선 이송, 2026-11-26)
-	if p.auto_transport or (_urgent_auto and p.tag == Triage.URGENT):
-		var amb := _ambulance_of(c.squad_id)
-		if amb:
-			_start_carry(p, c, amb, tick)
+	events.add(tick, "ems_treated", {"crew": _crew_name(c), "who": v.label(), "triage": triage_name(p), "auto": p.auto_transport or _order_auto})
+	# 이송은 _auto_transport 가 분류표 순서로 고른다 (입문 자동화도 같은 길). 이 조는 다음 일을 받을 수 있다
+	p.crew_id = -1
 
 
 # --- START 분류 (P10-2 ⓒ, 교재: 구급 START) ---
@@ -430,7 +465,11 @@ func flow(v: Victim) -> Dictionary:
 		Stage.TREATING:
 			return {"step": FLOW_STEPS[3], "next": "처치가 끝나면 이송 대기", "index": 3}
 		Stage.TREATED:
+			if _order_auto or p.auto_transport:
+				return {"step": FLOW_STEPS[4], "next": "빈 구급차가 있으면 분류 순서(긴급 → 응급 → 비응급)대로 이송 — 서두르려면 구급대 고르고 환자 클릭", "index": 4}
 			return {"step": FLOW_STEPS[4], "next": "구급대 고르고 이송 — 처치한 환자를 클릭", "index": 4}
+		Stage.FETCHING:
+			return {"step": FLOW_STEPS[5], "next": "구급차에서 들것을 가져와 옮겨 눕히는 중", "index": 5}
 		Stage.CARRYING:
 			return {"step": FLOW_STEPS[5], "next": "구급차로 옮기는 중", "index": 5}
 		Stage.AWAY:
@@ -544,40 +583,158 @@ func _idle_ems(c: Crew, tick: int) -> void:
 		_go_near(c, vpos + Vector2(1.0, 0.0))
 
 
+## 처치가 끝난 환자를 이송한다 (2026-12-10 사용자 결정, SOP 402-2.3.2): 쉬는 구급대 조마다 자기 출동대의 빈 구급차가 있으면
+## 처치를 마친 환자 가운데 분류표 순서(긴급 → 응급 → 미분류 → 비응급)가 가장 앞선 환자를, 같으면 가까운 환자를 이송한다.
+## 처치를 기다리는 환자가 더 급하면(분류 순서가 앞서면) 처치를 먼저 한다 (402-3.2.3 처치 후 이송반 인계 — 한 조가 둘 다 맡는다).
+## auto_transport(입문)는 예전처럼 처치한 환자를 모두 자동 이송. ems_params auto_transport 0 이면 입문 환자만
+func _auto_transport(tick: int) -> void:
+	for c in units.crews:
+		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated or patient_of_crew(c.id) != null:
+			continue
+		if c.leader.is_moving() and not standby.has(c.id):
+			continue
+		var amb := _ambulance_of(c.squad_id)
+		if amb == null:
+			continue
+		var best: Patient = null
+		var best_d := INF
+		for p in patients:
+			if p.stage != Stage.TREATED or p.crew_id >= 0 or not on_scene(p) or not (_order_auto or p.auto_transport):
+				continue
+			var d := c.leader.pos.distance_to(rescue.victims[p.victim_id].pos)
+			if best == null or _order(p) < _order(best) or (_order(p) == _order(best) and d < best_d):
+				best = p
+				best_d = d
+		if best == null or _waiting_order() < _order(best):
+			continue
+		standby.erase(c.id)
+		_start_fetch(best, c, amb, tick)
+
+
+## 이송·처치 순서 (작을수록 먼저): 분류 카드를 쓰는 판은 고른 분류표, 아니면 실제 중증도. 지연은 맨 뒤
+func _order(p: Patient) -> int:
+	var key := p.tag if rescue.dropoff_enabled else p.triage
+	return int(TAG_ORDER.get(key, 9))
+
+
+## 처치를 기다리는 환자 가운데 가장 급한 순서 (없으면 큰 수). 분류를 기다리는 환자는 미분류 순서로 본다
+func _waiting_order() -> int:
+	var best := 99
+	for p in patients:
+		if p.stage == Stage.WAITING and on_scene(p) and p.tag != Triage.DELAYED:
+			best = mini(best, _order(p))
+	return best
+
+
+## 이송 시작: 구급차 뒤로 가서 주 들것을 내린다 (SOP 401-3.2.1 주 들것). 그다음 빈 들것을 밀고 환자에게 가서 옮겨 눕힌다
+func _start_fetch(p: Patient, c: Crew, amb: Vehicle, tick: int) -> void:
+	p.stage = Stage.FETCHING
+	p.crew_id = c.id
+	p.vehicle_id = amb.id
+	_set_phase(p, COT_TO_AMB, 0.0)
+	_go_near(c, cot_spot(amb))
+	events.add(tick, "ems_cot_fetch", {"crew": _crew_name(c), "who": rescue.victims[p.victim_id].label(), "triage": shown_name(p)})
+
+
+func _set_phase(p: Patient, phase: String, seconds: float) -> void:
+	p.cot_phase = phase
+	p.phase_left = seconds
+	p.phase_total = seconds
+
+
+## 들것을 내리고 싣는 자리: 구급차 뒷문 바로 뒤 (칸 좌표)
+func cot_spot(amb: Vehicle) -> Vector2:
+	return amb.rear_point(COT_BEHIND_M / rescue.fire.building.cell_size_m)
+
+
+## 구급차 뒷문 뒤 들것 자리까지 (m) — 화면 설정
+const COT_BEHIND_M := 1.0
+## 목표 자리에 이만큼(칸) 안이면 닿은 것으로 본다 (길찾기가 가장 가까운 걸을 수 있는 칸으로 보내므로 넉넉히)
+const REACH_CELLS := 3.0
+
+
+## 목표에 닿았는가: 멈춰 섰고 가까이 있다. 멈췄는데 멀면 다시 걸어간다 (false)
+func _reached(c: Crew, at: Vector2) -> bool:
+	if c.leader.is_moving():
+		return false
+	if c.leader.pos.distance_to(at) <= REACH_CELLS:
+		return true
+	_go_near(c, at)
+	return false
+
+
+func _step_fetch(p: Patient, v: Victim, dt: float, tick: int) -> void:
+	var c := units.get_crew(p.crew_id)
+	var amb := units.get_vehicle(p.vehicle_id)
+	if c == null or amb == null or c.leader.incapacitated or c.leader.aboard or amb.away or amb.moving:
+		cancel(p.crew_id)
+		return
+	match p.cot_phase:
+		COT_TO_AMB:
+			if _reached(c, cot_spot(amb)):
+				_set_phase(p, COT_UNLOAD, _cot_unload_s)
+		COT_UNLOAD:
+			p.phase_left -= dt
+			if p.phase_left <= 0.0:
+				_set_phase(p, COT_PUSH, 0.0)
+				_go_near(c, v.pos)
+		COT_PUSH:
+			if _reached(c, v.pos):
+				_set_phase(p, COT_TRANSFER, _cot_transfer_s)
+				events.add(tick, "ems_cot_transfer", {"crew": _crew_name(c), "who": v.label()})
+		COT_TRANSFER:
+			p.phase_left -= dt
+			if p.phase_left <= 0.0:
+				_start_carry(p, c, amb, tick)
+
+
+## 들것에 눕힌 환자를 구급차로 민다
 func _start_carry(p: Patient, c: Crew, amb: Vehicle, tick: int) -> void:
 	var v := rescue.victims[p.victim_id]
 	p.stage = Stage.CARRYING
 	p.vehicle_id = amb.id
+	_set_phase(p, "", 0.0)
 	v.carried_by = c.id
 	for ff in c.members():
 		ff.carry_factor = _carry_factor
-	_go_near(c, amb.closest_body_point(c.leader.pos))
+	_go_near(c, cot_spot(amb))
 	events.add(tick, "ems_carry", {"crew": _crew_name(c), "who": v.label()})
 
 
-func _step_carry(p: Patient, v: Victim, tick: int) -> void:
+func _step_carry(p: Patient, v: Victim, dt: float, tick: int) -> void:
 	var c := units.get_crew(p.crew_id)
 	var amb := units.get_vehicle(p.vehicle_id)
+	if c == null or amb == null or c.leader.incapacitated or amb.away or amb.moving:
+		cancel(p.crew_id)
+		return
 	v.pos = c.leader.pos
-	if c.leader.pos.distance_to(amb.closest_body_point(c.leader.pos)) <= 3.0:
-		_depart(p, v, c, amb, tick)
-	elif not c.leader.is_moving():
-		_go_near(c, amb.closest_body_point(c.leader.pos))
+	if p.cot_phase == COT_LOAD:
+		p.phase_left -= dt
+		if p.phase_left <= 0.0:
+			_depart(p, v, c, amb, tick)
+		return
+	if _reached(c, cot_spot(amb)):
+		_set_phase(p, COT_LOAD, _cot_load_s)
 
 
-## 환자를 태우고 출발: 구급차와 그 조는 인계 후 복귀할 때까지 현장에 없다
+## 환자를 태우고 출발: 구급차는 길을 따라 지도 밖으로 나간다 (ResourceSystem.drive_off). 그 조는 인계 후 복귀할 때까지 현장에 없다
 func _depart(p: Patient, v: Victim, c: Crew, amb: Vehicle, tick: int) -> void:
 	v.carried_by = -1
 	p.stage = Stage.AWAY
+	_set_phase(p, "", 0.0)
 	p.depart_tick = tick
-	amb.away = true
-	amb.moving = false
 	for ff in c.members():
 		ff.carry_factor = 1.0
 		ff.aboard = true
 		ff.path.clear()
 		ff.pos = amb.pos
 		ff.prev_pos = ff.pos
+	parked[amb.id] = {"pos": amb.pos, "heading": amb.heading}
+	if leave_scene.is_valid():
+		leave_scene.call(amb, tick)
+	else:
+		amb.away = true
+		amb.moving = false
 	# 병원 고르기: 한 곳에 몰리면 응급실이 넘쳐 인계가 늦다 (SOP 402-2.3.3, 2026-12-08 B9)
 	p.hospital_name = _pick_hospital()
 	sent[p.hospital_name] = int(sent.get(p.hospital_name, 0)) + 1
@@ -590,9 +747,19 @@ func _depart(p: Patient, v: Victim, c: Crew, amb: Vehicle, tick: int) -> void:
 		"patients": patients.size(), "split": split})
 
 
+## 복귀: 떠날 때 섰던 자리로 길 끝에서 들어와 대원이 내린다 (ResourceSystem.drive_back). 들어올 길이 없으면 그 자리에 나타난다
 func _return(amb: Vehicle, tick: int) -> void:
-	amb.away = false
 	var squad := units.squads[amb.squad_id]
+	var back: Dictionary = parked.get(amb.id, {})
+	parked.erase(amb.id)
+	events.add(tick, "ems_returned", {"squad": squad.name})
+	if return_scene.is_valid() and not back.is_empty() and bool(return_scene.call(amb, back.pos, back.heading, tick)):
+		return
+	amb.away = false
+	if not back.is_empty():
+		amb.pos = back.pos
+		amb.prev_pos = amb.pos
+		amb.heading = back.heading
 	for c in squad.crews:
 		for i in c.members().size():
 			var ff := c.members()[i]
@@ -602,7 +769,6 @@ func _return(amb: Vehicle, tick: int) -> void:
 				if spot != Pathfinder.NO_CELL:
 					ff.pos = Vector2(spot) + Vector2(0.5, 0.5)
 				ff.prev_pos = ff.pos
-	events.add(tick, "ems_returned", {"squad": squad.name})
 
 
 func _go_near(c: Crew, p: Vector2) -> void:
@@ -611,10 +777,14 @@ func _go_near(c: Crew, p: Vector2) -> void:
 		units.order_move([c.id] as Array[int], Vector3i(spot.x, spot.y, 1), pathfinder)
 
 
+## 그 출동대의 쓸 수 있는 구급차: 현장에 서 있고(떠나는 중·돌아오는 중이 아님) 다른 환자를 싣고 있지 않다
 func _ambulance_of(squad_id: int) -> Vehicle:
 	for v in units.vehicles_of_squad(squad_id):
-		if v.type == "구급차" and not v.away:
-			return v
+		if v.type != "구급차" or v.away or v.moving or parked.has(v.id):
+			continue
+		if patients.any(func(q: Patient) -> bool: return q.vehicle_id == v.id and q.stage in [Stage.FETCHING, Stage.CARRYING]):
+			continue
+		return v
 	return null
 
 

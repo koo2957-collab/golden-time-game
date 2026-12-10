@@ -216,6 +216,9 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.zones = sim.zones
 	# 놓인 관창을 잡으러 건물 안으로 가도 되는가 (진입 허가·진입 금지 요소, 2026-11-24 검사)
 	sim.water.take_allowed = sim.command.can_take_hose
+	# 구급차 병원 이송: 길을 따라 나가고 돌아온다 (2026-12-10)
+	sim.ems.leave_scene = sim.command.resources.drive_off
+	sim.ems.return_scene = sim.command.resources.drive_back
 	sim.tactical = TacticalSystem.new(sim.fire, sim.units, sim.water, sim.doors, sim.rescue, sim.events)
 	sim.tactical.safety = safety
 	sim.tactical.perception = sim.perception

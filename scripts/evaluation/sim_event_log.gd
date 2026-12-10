@@ -658,6 +658,14 @@ static func describe_text(e: Dictionary) -> String:
 			text = "응급처치 시작 — %s, %s" % [e.crew, e.who]
 		"ems_treated":
 			text = "응급처치 완료 — %s (%s)%s" % [e.who, e.crew, "" if e.get("auto", false) else " — 이송 지시 바람"]
+		"ems_cot_fetch":
+			text = "이송 준비 — %s, 구급차에서 주 들것을 가져와 %s(%s) 이송 (SOP 402-2.3.2)" % [e.crew, e.who, e.triage]
+		"ems_cot_transfer":
+			text = "주 들것에 옮겨 고정 — %s, %s" % [e.crew, e.who]
+		"vehicle_leaving":
+			text = "%s 현장 출발 — %s 운전" % [e.vehicle, e.driver]
+		"vehicle_back":
+			text = "%s 현장 도착(복귀)" % e.vehicle
 		"ems_carry":
 			text = "들것으로 구급차까지 이동 — %s, %s" % [e.crew, e.who]
 		"ems_depart":

@@ -1858,6 +1858,39 @@
    "actors": {
     "fan_pull": "FF_A"
    }
+  },
+  {
+   "blend": "tools/blender/scenes/stretcher_cot.blend",
+   "target": "cot_empty",
+   "pivot_object": "EMS_A",
+   "frames": 16,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    256,
+    256
+   ],
+   "anchor": [
+    128,
+    136
+   ],
+   "name": "cot_empty",
+   "note": "빈 주 들것 (2026-12-10 구급 이송): stretcher_cot 장면에서 환자 몸·고정끈·버클을 빼고 들것만 굽는다. 구급대원이 구급차에서 내린 빈 들것을 환자에게 밀고 간다 — 구급대원은 cot_a·cot_b 그대로 — 들것이 길어 칸을 256×256으로 넓혔다 (128 칸은 끝이 잘림)",
+   "actors": {
+    "cot_e": {
+     "rig": "VIC_rig",
+     "skip": [
+      "VIC_body",
+      "cot_strap",
+      "cot_buckle"
+     ]
+    }
+   }
   }
  ]
 }

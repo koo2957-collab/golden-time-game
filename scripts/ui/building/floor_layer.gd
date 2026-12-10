@@ -3100,6 +3100,8 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		var el := _ems_carry_layout(crew, art)
 		anim = str(el.anims.get(ff.id, "cot_a"))
 		dir = int(el.k)
+		if bool(el.get("still", false)):
+			moving = false
 	elif not _aid_layout(crew, art).is_empty():
 		# 응급처치 (A9, 2026-11-15 사용자가 블렌더에서 확인): 조장은 환자 머리 옆에서 산소마스크·기도, 짝은 팔 옆에서 맥박.
 		# 둘 다 두 무릎을 꿇고 앉아 숙인다. 자리는 구울 때 적은 값 (환자 가운데 기준)
@@ -3810,6 +3812,8 @@ func _ems_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Di
 	if crew == null or art == null or sim.ems.patients.is_empty():
 		return {}
 	var p := sim.ems.patient_of_crew(crew.id)
+	if p != null and p.stage == EmsSystem.Stage.FETCHING:
+		return _ems_fetch_layout(crew, art, p, alpha)
 	if p == null or p.stage != EmsSystem.Stage.CARRYING or p.victim_id < 0 or p.victim_id >= sim.rescue.victims.size():
 		return {}
 	var lead := crew.leader
@@ -3826,6 +3830,10 @@ func _ems_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Di
 			return {}
 	var d := lead.pos - lead.prev_pos
 	var k := SpriteArt.dir8(d) if lead.level == lead.prev_level and d.length_squared() > 0.000001 else int(_facing.get(lead.id, 1))
+	# 구급차에 싣는 중 (2026-12-10): 들것 머리가 뒷문(차 쪽)을 향한다
+	var amb := sim.units.get_vehicle(p.vehicle_id)
+	if p.cot_phase == EmsSystem.COT_LOAD and amb != null:
+		k = SpriteArt.dir8(amb.heading)
 	var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
 	var cell := sim.units.cell_size_m
 	var lp := UnitsView.display_pos(lead, alpha)
@@ -3836,6 +3844,66 @@ func _ems_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Di
 		out.anims[mate.id] = kind + "_b"
 		out.spots[mate.id] = stand_spot(lp, facing, art.stand(kind + "_b"), cell)
 	return out
+
+
+## 빈 주 들것 가져오기 (2026-12-10 구급 이송): 구급차 뒤에서 내림(뒤 절반) → 빈 들것을 밀고 환자에게 → 옮겨 눕힘.
+## 구급차로 걸어가는 동안은 보통 걷기 (빈 것). 들것 그림은 cot = {pos, k} (art.json cot_empty, 구운 들것 자리 stand cot_e)
+func _ems_fetch_layout(crew: Crew, art: SpriteArt.SpriteSet, p: EmsSystem.Patient, alpha: float) -> Dictionary:
+	var cart := SpriteArt.get_set(str(SpriteArt.config().get("cot_empty", "")))
+	var lead := crew.leader
+	if cart == null or lead.incapacitated or art.frames("cot_a") <= 0 or p.victim_id < 0 or p.victim_id >= sim.rescue.victims.size():
+		return {}
+	var v: Victim = sim.rescue.victims[p.victim_id]
+	var amb := sim.units.get_vehicle(p.vehicle_id)
+	var cell := sim.units.cell_size_m
+	var lp := UnitsView.display_pos(lead, alpha)
+	var mate := crew.partner if crew.partner != null and not crew.partner.incapacitated and crew.partner.level == lead.level else null
+	match p.cot_phase:
+		EmsSystem.COT_UNLOAD, EmsSystem.COT_PUSH:
+			var half := p.phase_total * 0.5
+			if p.cot_phase == EmsSystem.COT_UNLOAD and p.phase_left > half:
+				return {}
+			var k := 0
+			var still := true
+			if p.cot_phase == EmsSystem.COT_PUSH:
+				var d := lead.pos - lead.prev_pos
+				still = not (lead.level == lead.prev_level and d.length_squared() > 0.000001)
+				k = SpriteArt.dir8(d) if not still else SpriteArt.dir8(v.pos - lead.pos)
+			elif amb != null:
+				# 내린 들것은 차 뒤쪽(차에서 멀어지는 쪽)을 향한다
+				k = SpriteArt.dir8(-amb.heading)
+			var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
+			var out := {"kind": "cot", "k": k, "anims": {lead.id: "cot_a"}, "spots": {}, "still": still,
+				"cot": {"pos": stand_spot(lp, facing, cart.stand("cot_e"), cell), "k": k}}
+			if mate != null:
+				out.anims[mate.id] = "cot_b"
+				out.spots[mate.id] = stand_spot(lp, facing, art.stand("cot_b"), cell)
+			return out
+		EmsSystem.COT_TRANSFER:
+			# 환자 곁에 무릎 꿇고 옮겨 눕힌다 (응급처치 자세), 빈 들것은 환자 옆에 나란히
+			if art.frames("aid_a") <= 0:
+				return {}
+			var d := v.pos - lead.pos
+			var k := SpriteArt.dir8(d) if d.length_squared() > 0.0001 else 1
+			var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
+			var out := {"kind": "aid", "k": k, "anims": {lead.id: "aid_a"}, "spots": {lead.id: stand_spot(v.pos, facing, art.stand("aid_a"), cell)},
+				"still": true, "cot": {"pos": v.pos + facing.orthogonal() * (COT_BESIDE_M / cell), "k": (k + 2) % 8}}
+			if mate != null:
+				out.anims[mate.id] = "aid_b"
+				out.spots[mate.id] = stand_spot(v.pos, facing, art.stand("aid_b"), cell)
+			return out
+	return {}
+
+
+## 옮겨 눕히는 동안 빈 들것을 환자 옆 이만큼(m)에 둔다 — 화면 설정
+const COT_BESIDE_M := 1.0
+
+
+## 빈 주 들것 그림 (구급 이송 중인 환자 그림과 함께 그린다)
+func _draw_empty_cot(cot: Dictionary) -> void:
+	var cart := SpriteArt.get_set(str(SpriteArt.config().get("cot_empty", "")))
+	if cart != null and cart.frames("cot_e") > 0:
+		cart.draw(self, "cot_e", int(cot.k), 0, proj.to_screen(cot.pos, 0.0))
 
 
 ## 응급처치 배치 (A9): 구급대 조가 환자 곁에 멈춰 처치 중이면
@@ -6067,6 +6135,14 @@ func _draw_blast_art(at: Vector2, age: float, key: int) -> bool:
 ## 요구조자: 누운 모습, 상태별 색, 이름표. 업혀 있으면 대원 어깨 위에 작게
 func _draw_victim(v: Victim) -> void:
 	var color: Color = PlanStyle.VICTIM_COLORS[v.state]
+	# 구급 이송 준비 (2026-12-10): 구급대가 빈 주 들것을 내려 밀고 오는 중이면 들것을 함께 그린다
+	if v.state == Victim.State.RESCUED and not sim.ems.patients.is_empty():
+		var fp := sim.ems.patient_of(v.id)
+		if fp != null and fp.stage == EmsSystem.Stage.FETCHING:
+			var fc := sim.units.get_crew(fp.crew_id)
+			var fl := _ems_carry_layout(fc, SpriteArt.crew_set(sim.units.squads[fc.squad_id].type), sim.clock.alpha()) if fc != null else {}
+			if fl.has("cot"):
+				_draw_empty_cot(fl.cot)
 	if v.carried_by >= 0:
 		# 구급대 들것 이송 (A10): 들것 위에 누운 그림 (들것까지 함께 구웠다). 박자는 조장과 같게, 멈추면 첫 장
 		var ep := sim.ems.patient_of(v.id)

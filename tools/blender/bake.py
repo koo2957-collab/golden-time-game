@@ -83,6 +83,12 @@ def render_setup(sc):
     sc.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
+    if bg is None:
+        # Blender 5.x: 새 world 에 기본 노드가 없을 때가 있다 (2026-12-10 stretcher_cot 장면)
+        nodes = world.node_tree.nodes
+        bg = nodes.new("ShaderNodeBackground")
+        out = next((n for n in nodes if n.type == "OUTPUT_WORLD"), None) or nodes.new("ShaderNodeOutputWorld")
+        world.node_tree.links.new(bg.outputs[0], out.inputs[0])
     bg.inputs[0].default_value = (0.55, 0.57, 0.6, 1.0)
     bg.inputs[1].default_value = 0.9
     # 해: 화면 왼쪽 위에서 (게임 연기·벽 그림자와 같은 쪽)
@@ -1096,11 +1102,13 @@ def bake_scene(spec):
         if list(spec["anchor"]) != list(meta.get("anchor", spec["anchor"])):
             meta["anims"][anim]["anchor"] = list(spec["anchor"])
         mine = parts(rig)
+        # 그 사람 몫에서 빼고 굽는 조각 이름 앞부분 (빈 들것 — 환자 몸·고정끈을 빼고 들것만, 2026-12-10)
+        skip = tuple(actor.get("skip", []))
         tint = [o for o in mine if base(o.name) in TINT_PARTS]
         tint_mats = {sl.material for o in tint for sl in o.material_slots if sl.material}
         for o in bpy.data.objects:
             if o.type in SHAPES and not o.name.startswith(hide):
-                o.hide_render = saved.get(o.name, False) if o in mine else True
+                o.hide_render = saved.get(o.name, False) if o in mine and not base(o.name).startswith(skip) else True
         # 관창 끝 자리 (방수): 그림 기준점에서의 px — 게임이 물줄기를 거기서 시작한다
         nz = actor.get("nozzle", "")
         nz_tip = next((o for o in mine if base(o.name) == nz), None) if nz else None

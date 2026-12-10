@@ -26,6 +26,8 @@ var clock := SimClock.new()
 var rng := RandomNumberGenerator.new()
 var building: BuildingData
 var pathfinder: Pathfinder
+## 차 몸통 둘레에서 이만큼(셀) 안쪽에 서 있으면 '차 안'으로 본다 — 후면 조작반·문 옆처럼 몸통 끝에 붙어 서는 일은 그대로 둔다
+const VEHICLE_INNER_CELLS := 0.3
 var units: UnitSystem
 ## 세대별 변형·집기 세트 (기획안 4-2-1, P2-2)
 var unit_layout: UnitAssembly
@@ -1311,6 +1313,49 @@ func issue_replay(command: RefCounted) -> void:
 	_pending.append(command)
 
 
+## 사람·차량 (2026-12-10 사용자 결정): 멈춘 차의 몸통 칸은 사람 길에서 막는다. 차 안(몸통 안쪽)에 멈춰 선 사람은
+## 가장 가까운 바깥 칸으로 비켜 선다 (하차 자리·대기 자리가 몸통에 걸쳤거나 차가 사람 쪽으로 와서 섰을 때)
+func _sync_vehicle_blocks() -> void:
+	for v in units.vehicles:
+		if v.away or v.is_moving() or v.level not in building.levels():
+			pathfinder.set_vehicle(v.id, v.level, PackedVector2Array())
+		else:
+			pathfinder.set_vehicle(v.id, v.level, v.footprint())
+	if clock.tick % 5 != 0:
+		return
+	for ff in units.firefighters:
+		if ff.aboard or ff.incapacitated or ff.is_moving():
+			continue
+		for v in units.vehicles:
+			if v.away or v.is_moving() or v.level != ff.level:
+				continue
+			var inner := Geometry2D.offset_polygon(v.footprint(), -VEHICLE_INNER_CELLS)
+			if inner.is_empty() or not Geometry2D.is_point_in_polygon(ff.pos, inner[0]):
+				continue
+			var out := _outside_cell(v, ff)
+			if out != Pathfinder.NO_CELL:
+				ff.set_path([Vector3i(out.x, out.y, ff.level)] as Array[Vector3i])
+			break
+
+
+## 차 몸통 밖에서 이 사람에게 가장 가까운 걸을 수 있는 칸 (차 둘레를 넓혀 가며 찾는다)
+func _outside_cell(v: Vehicle, ff: Firefighter) -> Vector2i:
+	var from := Vector2i(ff.pos.floor())
+	var best := Pathfinder.NO_CELL
+	var best_d := INF
+	var r := ceili(maxf(v.length_cells, v.width_cells) * 0.5) + 2
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := from + Vector2i(dx, dy)
+			if not pathfinder.passable(ff.level, c.x, c.y):
+				continue
+			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_squared_to(ff.pos)
+			if d < best_d:
+				best_d = d
+				best = c
+	return best
+
+
 ## 실제 경과 시간만큼 틱을 진행한다.
 func advance(delta: float) -> void:
 	step_ticks(clock.consume(delta))
@@ -1333,6 +1378,7 @@ func _step() -> void:
 		c.execute(self)
 		command_log.record(c)
 	doors.step(dt, clock.tick)
+	_sync_vehicle_blocks()
 	conditions.before_move(clock.tick)
 	command.before_move(clock.tick)
 	units.step(dt)

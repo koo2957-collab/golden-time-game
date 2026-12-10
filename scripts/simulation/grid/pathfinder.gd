@@ -12,6 +12,10 @@ var _grids: Dictionary = {}  # level -> AStarGrid2D
 ## 닫힌 문 등으로 일시적으로 막힌 셀 (Vector3i -> true)
 var _blocked: Dictionary = {}
 var _outdoor: Dictionary = {}  # level -> AStarGrid2D (건물 밖 칸만, find_path_outdoors)
+## 멈춰 선 차량 몸통 칸 (2026-12-10 사용자 결정 — 사람은 차를 지나가거나 차와 겹쳐 서지 못한다).
+## 차 id -> [층, 칸 목록, 자리 열쇠] · 칸마다 몇 대가 막는지 (Vector3i -> 수)
+var _veh: Dictionary = {}
+var _veh_count: Dictionary = {}
 ## 차체 바닥이 차도 위에 있는지 볼 때 표본을 찍는 간격 (셀)
 const VEHICLE_SAMPLE_CELLS := 0.5
 
@@ -60,12 +64,58 @@ func set_blocked(level: int, cell: Vector2i, blocked: bool) -> void:
 		_blocked[key] = true
 	else:
 		_blocked.erase(key)
-	_grids[level].set_point_solid(cell, blocked)
+	_grids[level].set_point_solid(cell, blocked or _veh_count.has(key))
 
 
-## 지금 지나갈 수 있는 셀인지 (도면상 걸을 수 있고, 닫힌 문으로 막히지 않음)
+## 지금 지나갈 수 있는 셀인지 (도면상 걸을 수 있고, 닫힌 문·멈춘 차로 막히지 않음)
 func passable(level: int, x: int, y: int) -> bool:
-	return _building.is_walkable(level, x, y) and not _blocked.has(Vector3i(x, y, level))
+	var key := Vector3i(x, y, level)
+	return _building.is_walkable(level, x, y) and not _blocked.has(key) and not _veh_count.has(key)
+
+
+## 멈춘 차의 몸통 칸을 사람 길에서 막는다 (corners = 차체 바닥 네 모서리, 셀 좌표). 빈 corners 면 연다.
+## 칸 가운데가 몸통 안이면 막는다. 같은 자리면 다시 계산하지 않는다
+func set_vehicle(id: int, level: int, corners: PackedVector2Array) -> void:
+	var key := str(level) + ":" + str(corners)
+	if _veh.has(id) and str(_veh[id][2]) == key:
+		return
+	if _veh.has(id):
+		for c: Vector2i in _veh[id][1]:
+			_veh_add(int(_veh[id][0]), c, -1)
+		_veh.erase(id)
+	if corners.size() < 4 or not _grids.has(level):
+		return
+	var cells: Array[Vector2i] = []
+	var lo := corners[0]
+	var hi := corners[0]
+	for p in corners:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	for y in range(floori(lo.y), ceili(hi.y)):
+		for x in range(floori(lo.x), ceili(hi.x)):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), corners) and _building.is_walkable(level, x, y):
+				cells.append(Vector2i(x, y))
+	for c in cells:
+		_veh_add(level, c, 1)
+	_veh[id] = [level, cells, key]
+
+
+## 이 칸을 차가 막고 있는가
+func vehicle_blocked(level: int, cell: Vector2i) -> bool:
+	return _veh_count.has(Vector3i(cell.x, cell.y, level))
+
+
+func _veh_add(level: int, c: Vector2i, n: int) -> void:
+	var key := Vector3i(c.x, c.y, level)
+	var left := int(_veh_count.get(key, 0)) + n
+	if left > 0:
+		_veh_count[key] = left
+	else:
+		_veh_count.erase(key)
+	var solid := not _building.is_walkable(level, c.x, c.y) or _blocked.has(key) or left > 0
+	_grids[level].set_point_solid(c, solid)
+	if _outdoor.has(level):
+		_outdoor[level].set_point_solid(c, solid or not (_building.cell(level, c.x, c.y) in BuildingData.OUTDOOR))
 
 
 ## 차체 바닥(네 모서리, 셀 좌표)이 전부 가장 아래층 차도 위에 있는지
@@ -100,16 +150,22 @@ func find_path_outdoors(start: Vector3i, goal: Vector3i) -> Array[Vector3i]:
 		g.update()
 		for y in _building.height:
 			for x in _building.width:
-				if not (_building.is_walkable(start.z, x, y) and _building.cell(start.z, x, y) in BuildingData.OUTDOOR):
+				if not (_building.is_walkable(start.z, x, y) and _building.cell(start.z, x, y) in BuildingData.OUTDOOR) 						or _veh_count.has(Vector3i(x, y, start.z)):
 					g.set_point_solid(Vector2i(x, y))
 		_outdoor[start.z] = g
 	var grid: AStarGrid2D = _outdoor[start.z]
 	var a := Vector2i(start.x, start.y)
 	var b := Vector2i(goal.x, goal.y)
-	if not grid.is_in_boundsv(a) or not grid.is_in_boundsv(b) or grid.is_point_solid(a) or grid.is_point_solid(b):
+	if not grid.is_in_boundsv(a) or not grid.is_in_boundsv(b):
+		return find_path(start, goal)
+	# 차 몸통 칸에서 나가거나 차 몸통 칸으로 가는 길은 그 끝 칸만 잠시 연다 (하차 직후·차에 붙는 일)
+	var opened := _open_vehicle_ends(grid, start.z, [a, b])
+	if grid.is_point_solid(a) or grid.is_point_solid(b):
+		_close_vehicle_ends(grid, opened)
 		return find_path(start, goal)
 	for p in grid.get_id_path(a, b):
 		out.append(Vector3i(p.x, p.y, start.z))
+	_close_vehicle_ends(grid, opened)
 	return out
 
 
@@ -209,11 +265,30 @@ func _floor_path(level: int, from: Vector2i, to: Vector2i) -> Array[Vector3i]:
 	var grid: AStarGrid2D = _grids.get(level)
 	if grid == null or not grid.is_in_boundsv(from) or not grid.is_in_boundsv(to):
 		return out
+	var opened := _open_vehicle_ends(grid, level, [from, to])
 	if grid.is_point_solid(from) or grid.is_point_solid(to):
+		_close_vehicle_ends(grid, opened)
 		return out
 	for p in grid.get_id_path(from, to):
 		out.append(Vector3i(p.x, p.y, level))
+	_close_vehicle_ends(grid, opened)
 	return out
+
+
+## 길의 출발·도착 칸이 차 몸통 칸이면 그 칸만 잠시 연다 (차에서 내린 자리·차 옆 일감이 몸통 안에 걸쳐도 길이 끊기지 않게) → 연 칸
+func _open_vehicle_ends(grid: AStarGrid2D, level: int, ends: Array) -> Array[Vector2i]:
+	var opened: Array[Vector2i] = []
+	for c: Vector2i in ends:
+		var key := Vector3i(c.x, c.y, level)
+		if _veh_count.has(key) and not _blocked.has(key) and _building.is_walkable(level, c.x, c.y) and grid.is_point_solid(c):
+			grid.set_point_solid(c, false)
+			opened.append(c)
+	return opened
+
+
+func _close_vehicle_ends(grid: AStarGrid2D, opened: Array[Vector2i]) -> void:
+	for c in opened:
+		grid.set_point_solid(c, true)
 
 
 static func _append(result: Array[Vector3i], seg: Array[Vector3i]) -> void:

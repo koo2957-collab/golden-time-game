@@ -125,3 +125,17 @@ func test_rosters_follow_standard_crews() -> void:
 				members += (c.members as Array).size()
 			if std.has(key):
 				assert_true(members <= int(std[key].game_members), "%s 분대원 %d명 ≤ %d" % [s.id, members, int(std[key].game_members)])
+
+
+## 공기호흡기 소모 8배 압축 (2026-12-10 사용자 결정, 게임 설정값): 건물 안에서 쉬는 호흡 1분에 40ℓ × 8 = 320ℓ.
+## 호흡량 표시(air_rate)는 실제 값 그대로
+func test_air_time_scale() -> void:
+	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH)
+	var ff := sim.units.get_crew(0).leader
+	ff.heat_flux = 0.0
+	assert_eq(sim.conditions.air_rate(ff), 40.0, "표시는 실제 호흡량 40ℓ/분")
+	var before := ff.air_l
+	sim.conditions._update_air(ff, true, 60.0, 0)
+	assert_true(absf((before - ff.air_l) - 320.0) < 0.5, "건물 안 1분 = 320ℓ (%.1f)" % (before - ff.air_l))
+	var minutes := ff.air_capacity * (1.0 - 0.183) / (40.0 * 8.0)
+	assert_true(minutes > 5.0 and minutes < 5.5, "쉬는 호흡이면 약 5.2분 뒤 경보 (%.1f)" % minutes)

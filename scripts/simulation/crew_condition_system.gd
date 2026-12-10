@@ -32,6 +32,8 @@ var _recovery_s: float
 var _radiant: float
 var _air_alarm: float
 var _air_rest: float
+## 공기호흡기 소모 압축 배율 (2026-12-10 사용자 결정, 게임 설정값 — 게임 속 불은 실제보다 빨리 꺼진다). 호흡량(ℓ/분) 표시는 실제 값 그대로
+var _air_scale := 1.0
 var _air_search: float
 var _air_work: float
 var _air_heavy: float
@@ -101,6 +103,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, stats
 	_radiant = stats.value("flame_radiant_fraction")
 	_air_alarm = stats.value("scba_alarm_ratio")
 	_air_rest = stats.value("air_use_rest_lpm")
+	_air_scale = stats.value("air_time_scale")
 	_air_search = stats.value("air_use_search_lpm")
 	_air_work = stats.value("air_use_work_lpm")
 	_air_heavy = stats.value("air_use_heavy_lpm")
@@ -349,7 +352,7 @@ func _update_heat_stress(ff: Firefighter, dt: float) -> void:
 func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 	if inside:
 		var lpm := air_rate(ff)
-		ff.air_l = maxf(0.0, ff.air_l - lpm * ff.air_factor / 60.0 * dt)
+		ff.air_l = maxf(0.0, ff.air_l - lpm * _air_scale * ff.air_factor / 60.0 * dt)
 		_update_exit_air(ff, lpm, tick)
 		ff.swap_timer = 0.0
 		if ff.air_ratio() < _air_alarm and not ff.air_alarm_logged:
@@ -631,7 +634,7 @@ func _update_exit_air(ff: Firefighter, lpm: float, tick: int) -> void:
 	if best == INF:
 		return
 	var seconds := best / maxf(0.1, _walk_cells * ff.crouch_factor)
-	ff.exit_air_l = lpm * seconds / 60.0
+	ff.exit_air_l = lpm * _air_scale * seconds / 60.0
 	var alarm_l := ff.air_capacity * _air_alarm
 	if not ff.exit_air_logged and not ff.air_alarm_logged and ff.air_l - ff.exit_air_l <= alarm_l:
 		ff.exit_air_logged = true

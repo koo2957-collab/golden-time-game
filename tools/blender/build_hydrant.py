@@ -2,7 +2,7 @@
 #   실행: blender -b --factory-startup -P tools/blender/build_hydrant.py
 #   결과: tools/blender/scenes/hydrant.blend (빈 장면에 바로 선 소화전 하나, 원점 = 밑동 가운데 바닥)
 # 모양 (국내 지상식 쌍구형 소화전의 흔한 모습): 바닥 받침 테 → 빨간 몸통 원기둥 → 위 테 → 둥근 머리(뚜껑) → 꼭대기 오각 개폐 나사.
-#   몸통 위쪽 양옆으로 65mm 방수구 2개(은색 마개, 사슬), 앞쪽에 흰 반사띠. 높이 약 0.9m.
+#   몸통 위쪽 양옆으로 65mm 방수구 2개(은색 마개, 사슬), 몸통에 흰 반사띠 한 줄. 높이 약 0.9m.
 # 모델은 -Y(굽기의 앞)를 본다 — 방수구는 ±X (옆), 반사띠·명판은 앞.
 import bpy, math, os, sys
 from mathutils import Matrix
@@ -119,11 +119,11 @@ holder.empty_display_type = "PLAIN_AXES"
 holder.empty_display_size = 0.2
 sc.collection.objects.link(holder)
 
-m_red = mat("red", RED, 0.4)
+m_red = mat("red", RED, 0.8)  # 칠한 주철 — 광택이 높으면 아래 몸통이 검은 받침을 비춰 투명해 보였다 (2026-12-10)
 m_dark = mat("dark", DARK, 0.6, 0.3)
 m_silver = mat("silver", SILVER, 0.3, 0.85)
-m_white = mat("white", WHITE, 0.3)
-m_yellow = mat("yellow", YELLOW, 0.4)
+m_white = mat("white", WHITE, 0.7)
+m_yellow = mat("yellow", YELLOW, 0.7)
 
 # 바닥 받침 테 (짙은 쇠) + 볼트
 cylinder("hyd_base", holder, m_dark, BASE_R, BASE_H, (0, 0, BASE_H / 2))
@@ -133,9 +133,9 @@ for k in range(6):
 # 몸통 (아래가 조금 굵다)
 z0 = BASE_H
 cylinder("hyd_body", holder, m_red, BODY_R * 1.08, BODY_H, (0, 0, z0 + BODY_H / 2), r2=BODY_R)
-# 앞쪽 흰 반사띠 두 줄
-for i, zz in enumerate((z0 + 0.16, z0 + 0.22)):
-    cylinder("hyd_band_%d" % i, holder, m_white, BODY_R * 1.07 - (zz - z0) * 0.012 + 0.003, 0.025, (0, 0, zz), r2=None)
+# 흰 반사띠 한 줄 (2026-12-10: 2.5cm 두 줄은 게임 크기(전체 43px)에서 1px보다 얇아 빨강과 섞여 아래 몸통이 분홍빛으로 바랬다 → 5cm 한 줄)
+zz = z0 + 0.19
+cylinder("hyd_band_0", holder, m_white, BODY_R * 1.07 - (zz - z0) * 0.012 + 0.003, 0.05, (0, 0, zz), r2=None)
 # 위 테
 zc = z0 + BODY_H
 cylinder("hyd_collar", holder, m_red, COLLAR_R, COLLAR_H, (0, 0, zc + COLLAR_H / 2))

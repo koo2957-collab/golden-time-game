@@ -1804,6 +1804,36 @@
    }
   },
   {
+   "target": "hydrant",
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    128
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "name": "hydrant",
+   "blend": "tools/blender/scenes/hydrant.blend",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "frames": 1,
+   "note": "지상식 쌍구형 소화전: 빨간 몸통·양옆 65mm 방수구 2개(은색 마개·사슬)·흰 반사띠 2줄·노란 명판, 높이 약 0.9m. 기준점 = 밑동 가운데 바닥, 앞(명판)이 방향 k를 본다 (tools/blender/build_hydrant.py) — 2026-12-10 사용자 확인",
+   "actors": {
+    "placed": "hydrant"
+   }
+  },
+  {
    "target": "firefighter_v2",
    "frame_start": 1,
    "hide": [

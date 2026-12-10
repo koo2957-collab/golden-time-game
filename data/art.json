@@ -9,6 +9,7 @@
   "crew": "characters_firefighter_v2",
   "driver": "characters_driver",
   "ppv_fan": "characters_ppv_fan",
+  "hydrant_art": {"set": "characters_hydrant", "face": [1, 1], "_source": "화면 설정 — 지상식 소화전 그림 (2026-12-10 사용자 확인, tools/blender/build_hydrant.py). face = 명판(앞)이 보는 칸 방향 — [1, 1]은 카메라 쪽이라 방수구 2개가 좌우로 보인다. 묶음이 없으면 빨간 상자"},
   "ppv_pull": {"_source": "화면 설정 — 송풍기 끌기 그림 (2026-12-09 사용자: 운전원 1명이 바퀴 달린 송풍기를 끈다, tools/blender/build_fan_pull.py). lead_m·right_m = 구운 그림 안에서 송풍기 원통 가운데가 운전원 발밑에서 뒤로·오른쪽으로 떨어진 거리 (m, 장면 fan_pull.blend 바퀴 축 자리) — 화면은 송풍기 자리에서 그만큼 앞·왼쪽에 운전원을 세운다", "lead_m": 0.67, "right_m": 0.23},
   "driver_steps": {"_source": "화면 설정 — 운전원 작업 순서 (2026-11-16 사용자 결정, SOP 205 차량 부서). 진행률(0~1) 구간마다 [끝, 동작, 자리]. 동작이 \"\"이면 그 사람은 안 보임(차 안·제자리). a = 이 차 쪽 결합 자리, b = 상대(소화전·펌프차) 쪽. 소화전 급수 호스는 굴려서 펴고, 소화전은 차 쪽 결합이 끝난 뒤 마지막에 연다. 둘이면 차 옆 대원(helper)이 차 쪽 결합. 물탱크차 → 펌프차는 물탱크차 운전원이 굴려 펴고 물탱크차에 결합, 펌프차 운전원(other)이 펌프차에 결합",
     "hydrant_solo": {"driver": [[0.15, "carry_roll", "walk_a_b"], [0.3, "roll_out", "roll_b"], [0.45, "cpl_low", "at_b"], [0.6, "walk", "walk_b_a"], [0.75, "cpl_mid", "at_a"], [0.88, "walk", "walk_a_b"], [1.0, "open", "at_b"]], "roll": [0.15, 0.3]},

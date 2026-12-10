@@ -2053,7 +2053,8 @@ func _draw_cell_objects(x: int, y: int) -> void:
 	if not contents_seen:
 		return
 	if level == _first_level and Vector2i(x, y) in sim.building.hydrants:
-		_box(Vector2(x + 0.3, y + 0.3), Vector2(x + 0.7, y + 0.7), 0.0, HYDRANT_M, PlanStyle.HYDRANT_COLOR, PlanStyle.HYDRANT_COLOR)
+		if not draw_hydrant_sprite(self, proj, Vector2(x + 0.5, y + 0.5)):
+			_box(Vector2(x + 0.3, y + 0.3), Vector2(x + 0.7, y + 0.7), 0.0, HYDRANT_M, PlanStyle.HYDRANT_COLOR, PlanStyle.HYDRANT_COLOR)
 		var label := proj.to_screen(Vector2(x + 0.5, y + 0.5), HYDRANT_M + 0.4)
 		draw_string(PlanStyle.font(), label + Vector2(-30, 0), "소화전", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, PlanStyle.HYDRANT_COLOR.lightened(0.4))
 	var b := sim.building
@@ -6914,6 +6915,17 @@ static func draw_fan_sprite(ci: CanvasItem, pj: IsoProjection, at: Vector2, dir:
 		return false
 	var d := dir if dir.length_squared() > 0.0001 else Vector2.DOWN
 	return art.draw(ci, "placed", SpriteArt.dir8(d), 0, pj.to_screen(at, 0.0) + off, modulate)
+
+
+## 구운 지상식 소화전 그림 (art.json hydrant_art, 2026-12-10 사용자 확인): 밑동 가운데 바닥이 at, 명판(앞)이 face 칸 방향을 본다.
+## 묶음이 없으면 false (그러면 빨간 상자로 그린다)
+static func draw_hydrant_sprite(ci: CanvasItem, pj: IsoProjection, at: Vector2, off := Vector2.ZERO) -> bool:
+	var cfg: Dictionary = SpriteArt.config().get("hydrant_art", {})
+	var art := SpriteArt.get_set(str(cfg.get("set", "")))
+	if art == null or art.frames("placed") <= 0:
+		return false
+	var f: Array = cfg.get("face", [1, 1])
+	return art.draw(ci, "placed", SpriteArt.dir8(Vector2(float(f[0]), float(f[1]))), 0, pj.to_screen(at, 0.0) + off)
 
 
 ## 송풍기 그림 (화면·지시 미리보기가 같이 쓴다): 바닥 받침 + 다리 + 바람 방향(dir)을 보는 둥근 테 + 날개 3장.

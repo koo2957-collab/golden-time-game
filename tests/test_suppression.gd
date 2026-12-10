@@ -224,7 +224,13 @@ func test_spray_auto_hose_and_approach() -> void:
 	assert_eq(sim.events.of_type("hose_laid").size(), 1, "차 후면에서 호스를 꺼냄")
 	sim.step_ticks(600)
 	assert_true(not h.approaching and not h.blocked, "도착 후 막힘 없이 방수")
-	assert_eq(_burning_cells(sim, _living(sim)), 0, "거실 진화")
+	# 겨눈 곳 둘레(직사가 닿는 반경 straight_radius_m 0.75m)의 불이 꺼진다. 예비 송수(2026-12-10)로 물이 몇 초 늦게 나가면 그 사이 거실 다른 쪽으로 번진 불은
+	# 한 점 겨눔으로는 닿지 않는다 — 방 전체 진압은 임무(화재진압)가 겨눌 곳을 옮겨 가며 한다
+	var near := 0
+	for i in sim.fire.grid.cells_in_radius(1, Vector2(12.5, 16.5), 0.75 / sim.building.cell_size_m):
+		if sim.fire.grid.state[i] == FuelGrid.State.BURNING:
+			near += 1
+	assert_eq(near, 0, "겨눈 곳 둘레 진화")
 
 
 func test_hose_length_limits_movement() -> void:

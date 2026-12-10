@@ -100,6 +100,8 @@ var _flow := {HoseLine.Pattern.STRAIGHT: 1.0, HoseLine.Pattern.FOG: 1.0}
 var _cover_cells := 5.0
 ## 호스에 물이 차오르는 속도 (칸/초)
 var _charge_cells_per_s := 0.0
+## 예비 송수 (2026-12-10 사용자 결정): 대원이 호스를 깔며 걷는 동안 물머리는 깔린 끝에서 이만큼(칸) 뒤에서 멈춘다
+var _precharge_gap_cells := 0.0
 var _radius := {}
 var _fuel_eff := {}
 var _gas_eff := {}
@@ -224,6 +226,7 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	# 물머리 속도 (칸/초) = 송수량 ÷ 호스 1m의 부피 (D3). 40mm면 1m에 약 1.26L, 1본 15m에 약 19L
 	var liters_per_m := PI * pow(config.value("hose_diameter_mm") / 2000.0, 2.0) * 1000.0
 	_charge_cells_per_s = config.value("hose_charge_lpm") / 60.0 / liters_per_m / _cell_m
+	_precharge_gap_cells = config.value("precharge_gap_m") / _cell_m
 
 
 # --- 조회 ---
@@ -1027,8 +1030,13 @@ func _update_charge(dt: float, tick: int) -> void:
 		h.water_head = minf(h.water_head, length)
 		if tick < h.ready_tick or not _source_has_water(h):
 			continue
-		h.water_head = minf(length, h.water_head + _charge_cells_per_s * dt)
-		if h.water_head >= length - SimClock.EPSILON:
+		# 예비 송수: 깔며 걷는 동안은 대원이 보이는 데(깔린 끝에서 한 본 뒤)까지만 채우고, 멈추면(방수 위치·진입 대기·문 앞) 끝까지
+		# (2026-12-10 사용자 — 예전: 다 깔기도 전에 물이 관창까지 차서 호스가 무거워진 뒤 대원 걸음이 달라졌다)
+		var c0 := units.get_crew(h.crew_id)
+		var laying := c0 != null and c0.leader.is_moving()
+		var cap := length if not laying else maxf(0.0, length - _precharge_gap_cells)
+		h.water_head = maxf(h.water_head, minf(cap, h.water_head + _charge_cells_per_s * dt)) if h.water_head < cap else h.water_head
+		if not laying and h.water_head >= length - SimClock.EPSILON:
 			h.charged = true
 			var c := units.get_crew(h.crew_id)
 			events.add(tick, "hose_charged", {"crew": _crew_name(c), "crew_id": c.id,

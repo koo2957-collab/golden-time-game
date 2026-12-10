@@ -91,6 +91,15 @@ func test_hose_prep_and_water_start() -> void:
 	assert_eq(pump.tank_l, tank0, "물이 나오기 전에는 탱크가 줄지 않음")
 	assert_true(h.length_cells() > 2.0, "꺼낸 뒤 걸어간 만큼 호스가 깔렸다 (%.1f칸)" % h.length_cells())
 	# 예비 송수 (2026-11-18): 물머리가 펌프차 쪽부터 나아가 관창에 닿아야 물이 나간다. 걸리는 시간 = 호스 안 부피 ÷ 송수량
+	# 2026-12-10 사용자 결정: 깔며 걷는 동안 물머리는 깔린 끝에서 한 본(15m) 뒤에 멈춘다 — 다 깔기 전에 관창까지 차지 않는다
+	var gap := 15.0 / sim.building.cell_size_m
+	for i in 600:
+		if not crew.leader.is_moving():
+			break
+		sim.step_ticks(1)
+		assert_true(h.water_head <= maxf(0.0, h.length_cells() - gap) + 0.01 and not h.charged, "걷는 동안 물머리는 한 본 뒤 (%.1f / %.1f칸)" % [h.water_head, h.length_cells()])
+		if h.water_head > h.length_cells() - gap - 0.01 and h.water_head > 0.0:
+			break
 	sim.step_ticks(10)
 	assert_true(h.water_head > 0.0 and h.water_head < h.length_cells(), "차오르는 중 (%.1f / %.1f칸)" % [h.water_head, h.length_cells()])
 	var meters := h.length_cells() * sim.building.cell_size_m

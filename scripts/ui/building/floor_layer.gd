@@ -3537,7 +3537,7 @@ func _door_opener(crew: Crew, art: SpriteArt.SpriteSet) -> int:
 
 
 ## 운전원 작업 (2026-11-16 사용자 결정, SOP 205): 차가 소화전 점령·급수 연결을 하는 동안만 운전원이 내려 직접 호스를 연결한다.
-## 진행률 구간마다 동작·자리(data/art.json driver_steps). 사람마다 {anim, k, frame, pos, depth}:
+## 시간 순서 단계마다 동작·자리(_driver_plan, data/art.json driver_timing). 사람마다 {anim, k, frame, pos, depth}:
 ## driver = 이 차 운전원, helper = 둘이서 할 때 차 옆 조의 조장(차 쪽 결합), other = 급수받는 펌프차 운전원.
 ## hose = 굴려 펴는 중·편 뒤의 호스가 놓인 길 (셀 좌표 점들). 작업이 없으면 빈 것
 func _driver_layout(v: Vehicle) -> Dictionary:
@@ -3552,18 +3552,15 @@ func _driver_layout(v: Vehicle) -> Dictionary:
 	if kind == "fan" or kind == "fan_return":
 		return _fan_driver_layout(v, dart)
 	var helper := int(v.work.get("helper", -1))
-	var key := kind
-	if kind == "hydrant":
-		key = "hydrant_pair" if helper >= 0 else "hydrant_solo"
-	var plan: Dictionary = SpriteArt.config().get("driver_steps", {}).get(key, {})
-	if plan.is_empty():
-		return {}
 	var a := Vector2.ZERO
 	var b := Vector2.ZERO
 	var a_body := v.pos
 	var b_body := Vector2.ZERO
 	var other_v: Vehicle = null
-	if kind == "hydrant":
+	var cell := sim.building.cell_size_m
+	# fwd = 호스가 펴지는 길 (이 차 결합 자리 a → 상대 b). 소화전 쪽 길은 소화전에서 시작하므로 뒤집는다
+	var fwd := PackedVector2Array()
+	if kind == "hydrant" or kind == "hose_return":
 		var hi := int(v.work.target)
 		if hi < 0 or hi >= sim.building.hydrants.size():
 			return {}
@@ -3571,7 +3568,9 @@ func _driver_layout(v: Vehicle) -> Dictionary:
 		# 차 쪽 결합 자리: 펌프차는 후면 보수구 (2026-11-21)
 		a = HoseDraw.intake_point(v, b)
 		b_body = b
-	else:
+		fwd = HoseDraw.supply_wavy(HoseDraw.supply_route(v, b, cell), cell, v.id)
+		fwd.reverse()
+	elif kind == "supply":
 		other_v = sim.units.get_vehicle(int(v.work.target))
 		if other_v == null:
 			return {}
@@ -3579,28 +3578,77 @@ func _driver_layout(v: Vehicle) -> Dictionary:
 		b = HoseDraw.intake_point(other_v, v.rear_point())
 		a = HoseDraw.intake_point(v, b)
 		b_body = other_v.pos
-	var prog := sim.water.work_progress(v)
+		fwd = HoseDraw.supply_wavy(HoseDraw.supply_between(v, other_v, cell), cell, v.id)
+	else:
+		return {}
+	var total := maxf(0.1, float(v.work.total))
+	var elapsed := clampf(sim.water.work_progress(v), 0.0, 1.0) * total
+	var length_m := VentSystem.route_length(fwd) * cell
+	var plan := _driver_plan(kind, helper >= 0, total, int(v.work.get("lengths", 1)), length_m)
 	var out := {}
-	for who: String in ["driver", "helper", "other"]:
+	for who: String in ["driver", "helper"]:
 		if not plan.has(who):
 			continue
 		var art := dart if who != "helper" else SpriteArt.crew_set("진압대")
-		var placed := _driver_step(plan[who], prog, art, a, b, a_body, b_body, kind, v.id)
+		var placed := _driver_step(plan[who], elapsed, art, a, b, a_body, b_body, kind, v.id, fwd)
 		if not placed.is_empty():
 			out[who] = placed
 	if kind == "hydrant" and helper >= 0:
 		out.helper_crew = helper
 	if other_v != null:
 		out.other_vehicle = other_v.id
-	# 호스 선: 굴려 펴는 동안 시작점에서 쭉 늘어나고, 편 뒤에는 끝까지
-	var roll: Array = plan.get("roll", [])
-	if roll.size() == 2 and prog >= float(roll[0]):
-		# 소화전 급수는 소화전에서 차 쪽으로, 물탱크차 급수는 물탱크차에서 펌프차 쪽으로 편다 (차 몸통에 걸리면 돌아가는 길 — HoseDraw.supply_route·supply_between)
-		var route: PackedVector2Array = HoseDraw.supply_route(v, b, sim.building.cell_size_m) if kind == "hydrant" else HoseDraw.supply_between(v, other_v, sim.building.cell_size_m)
-		# 바닥에 놓인 호스는 조금 구불거린다 (2026-12-07)
-		route = HoseDraw.supply_wavy(route, sim.building.cell_size_m, v.id)
-		var f := clampf((prog - float(roll[0])) / maxf(0.001, float(roll[1]) - float(roll[0])), 0.0, 1.0)
-		out.hose = HoseDraw.cut(route, f)
+	# 호스: 굴리는 동안 차에서 상대 쪽으로 호스 뭉치가 굴러가며 늘어나고, 다 편 뒤에는 끝까지 (복귀 때는 물이 찬 호스를 따로 그린다)
+	var roll: Vector2 = plan.roll
+	out.roll = roll
+	if kind != "hose_return" and elapsed >= roll.x:
+		var f := clampf((elapsed - roll.x) / maxf(0.001, roll.y - roll.x), 0.0, 1.0)
+		out.hose = HoseDraw.cut(fwd, f)
+		if f < 1.0:
+			var along := f * VentSystem.route_length(fwd)
+			out.roll_disc = {"pos": VentSystem.route_at(fwd, along), "dir": VentSystem.route_dir(fwd, along), "left": 1.0 - f, "turned_m": along * cell}
+	return out
+
+
+## 운전원 작업 순서 (2026-12-10 사용자 결정 — 예전: 진행률 구간 표 art.json driver_steps).
+## 굴림(1본 roll_s_per_length 초)과 걸음(driver_walk_mps)은 실제 시간이고, 남는 시간을 결합·모래 빼기·열기에 나눈다 — 작업 총시간(task_times)은 그대로.
+##   소화전 혼자: 차에 결합 → 굴림 → 호스 따라 소화전으로 → 모래 빼기 → 결합 → 엶 (이어서 hose_return = 호스 따라 조작반으로)
+##   소화전 둘:   (운전원) 굴림 → 소화전으로 → 모래 빼기 → 결합 → 엶 / (차 옆 조장) 그동안 차에 결합
+##   물탱크차 → 펌프차: 물탱크차에 결합 → 굴림 → 펌프차로 걸어가 결합 → 되돌아와 방수구를 엶
+## → {driver: [[끝 초, 동작, 자리]…], helper: […], roll: Vector2(굴림 시작 초, 끝 초)}. 자리 = at_a·at_b·roll·walk_fwd·walk_back·""(안 보임)
+func _driver_plan(kind: String, pair: bool, total: float, lengths: int, length_m: float) -> Dictionary:
+	var cfg: Dictionary = SpriteArt.config().get("driver_timing", {})
+	var walk_s := length_m / maxf(0.1, float(sim.water._tt.get("driver_walk_mps", 1.2)))
+	if kind == "hose_return":
+		return {"driver": [[total, "walk", "walk_back"]], "roll": Vector2(-1.0, -1.0)}
+	var roll_s := float(cfg.get("roll_s_per_length", 1.5)) * maxi(1, lengths)
+	var walks := 2 if kind == "supply" else 1
+	# 굴림·걸음이 총시간을 넘으면 줄인다 (결합할 틈은 남긴다)
+	var fixed := roll_s + walk_s * walks
+	var room := total * float(cfg.get("fixed_max_ratio", 0.85))
+	if fixed > room:
+		roll_s *= room / fixed
+		walk_s *= room / fixed
+	var rest := maxf(0.0, total - roll_s - walk_s * walks)
+	var shares: Dictionary = cfg.get("shares", {})
+	var sh: Dictionary = shares.get(kind + ("_pair" if pair and kind == "hydrant" else ""), {})
+	var steps: Array = []
+	if (kind == "hydrant" and not pair) or kind == "supply":
+		_push_step(steps, rest * float(sh.get("couple_a", 0.3)), "cpl_mid", "at_a")
+	var roll := Vector2(_steps_end(steps), _steps_end(steps) + roll_s)
+	_push_step(steps, roll_s, "roll_out", "roll")
+	_push_step(steps, walk_s, "walk", "walk_fwd")
+	if kind == "supply":
+		_push_step(steps, rest * float(sh.get("couple_b", 0.4)), "cpl_mid", "at_b")
+		_push_step(steps, walk_s, "walk", "walk_back")
+		_push_step(steps, maxf(0.0, total - _steps_end(steps)), "open", "at_a")
+	else:
+		_push_step(steps, rest * float(sh.get("flush", 0.2)), "open", "at_b")
+		_push_step(steps, rest * float(sh.get("couple_b", 0.3)), "cpl_low", "at_b")
+		_push_step(steps, maxf(0.0, total - _steps_end(steps)), "open", "at_b")
+	var out := {"driver": steps, "roll": roll}
+	if pair and kind == "hydrant":
+		# 차 옆 조장: 운전원이 굴리고 걷는 동안 차 쪽 결합, 그 뒤에는 제자리로 (조 그림으로 돌아간다)
+		out.helper = [[roll.y + walk_s, "cpl_mid", "at_a"], [total + 1.0, "", ""]]
 	return out
 
 
@@ -3706,41 +3754,51 @@ func _fan_driver_layout(v: Vehicle, dart: SpriteArt.SpriteSet) -> Dictionary:
 	return {"driver": {"anim": anim, "k": k, "frame": frame, "pos": at, "depth": at.x + at.y}}
 
 
-## 한 사람의 지금 구간: 동작·방향·자리. 동작이 ""이면 빈 것 (안 보임)
-func _driver_step(steps: Array, prog: float, art: SpriteArt.SpriteSet, a: Vector2, b: Vector2, a_body: Vector2, b_body: Vector2,
-		kind: String, seed: int) -> Dictionary:
+## 한 사람의 지금 구간: 동작·방향·자리 (elapsed = 작업 시작 뒤 초, steps = [[끝 초, 동작, 자리]…]). 동작이 ""이면 빈 것 (안 보임).
+## fwd = 호스 길 (a → b) — 걸음은 호스 옆을 따라간다
+func _driver_step(steps: Array, elapsed: float, art: SpriteArt.SpriteSet, a: Vector2, b: Vector2, a_body: Vector2, b_body: Vector2,
+		kind: String, seed: int, fwd: PackedVector2Array) -> Dictionary:
 	if art == null or steps.is_empty():
 		return {}
 	var t0 := 0.0
 	var step: Array = steps[steps.size() - 1]
 	for s: Array in steps:
-		if prog < float(s[0]):
+		if elapsed < float(s[0]):
 			step = s
 			break
 		t0 = float(s[0])
+	if elapsed >= float(step[0]) and step == steps[steps.size() - 1]:
+		t0 = float(steps[steps.size() - 2][0]) if steps.size() >= 2 else 0.0
 	var anim := str(step[1])
 	var where := str(step[2])
 	if anim == "" or art.frames(anim) <= 0:
 		return {}
-	var f := clampf((prog - t0) / maxf(0.001, float(step[0]) - t0), 0.0, 1.0)
+	var span := maxf(0.001, float(step[0]) - t0)
+	var f := clampf((elapsed - t0) / span, 0.0, 1.0)
 	var cell := sim.units.cell_size_m
 	var pos := a
 	var k := 0
 	var frame := -1
 	match where:
-		"walk_a_b", "walk_b_a":
-			var p0 := a if where == "walk_a_b" else b
-			var p1 := b if where == "walk_a_b" else a
-			pos = p0.lerp(p1, f)
-			k = SpriteArt.dir8(p1 - p0)
-		"roll_a", "roll_b":
-			# 호스를 굴려 펴기: 시작점에서 상대 쪽을 보고 굴린다. 장은 진행 정도로 (한 번)
-			var p0 := a if where == "roll_a" else b
-			var p1 := b if where == "roll_a" else a
-			# 소화전(차) 바로 옆에서 상대 쪽으로 반 걸음 나와 굴린다 (소화전과 겹치지 않게)
-			pos = p0 + (p1 - p0).normalized() * (0.6 / maxf(0.01, cell))
-			k = SpriteArt.dir8(p1 - p0)
-			frame = clampi(int(f * art.frames(anim)), 0, art.frames(anim) - 1)
+		"walk_fwd", "walk_back":
+			# 깔린 호스 옆(오른쪽 반 걸음)을 따라 걷는다. 발은 걸은 거리로
+			var route := fwd if where == "walk_fwd" else _reversed(fwd)
+			var d := f * VentSystem.route_length(route)
+			var dir := VentSystem.route_dir(route, d)
+			pos = VentSystem.route_at(route, d) + dir.orthogonal() * (-float(SpriteArt.config().get("driver_timing", {}).get("walk_beside_m", 0.45)) / maxf(0.01, cell))
+			k = SpriteArt.dir8(dir)
+			frame = SpriteArt.frame_by_distance(anim, art.frames(anim), d * cell, seed * 0.37)
+		"roll":
+			# 차 결합 자리에서 반 걸음 나와 상대 쪽으로 한 번 굴린다 (던지는 동작은 throw_s 안에 끝나고 그 뒤엔 굴러가는 호스를 본다)
+			var to := VentSystem.route_dir(fwd, 0.0) if fwd.size() >= 2 else (b - a).normalized()
+			pos = a + to * (0.6 / maxf(0.01, cell))
+			k = SpriteArt.dir8(to)
+			var throw_s := float(SpriteArt.config().get("driver_timing", {}).get("throw_s", 1.2))
+			var tf := clampf((elapsed - t0) / maxf(0.1, minf(throw_s, span)), 0.0, 1.0)
+			if tf >= 1.0 and art.frames("idle") > 0:
+				anim = "idle"
+			else:
+				frame = clampi(int(tf * art.frames(anim)), 0, art.frames(anim) - 1)
 		"at_a", "at_b":
 			var spot := a if where == "at_a" else b
 			var away := spot - (a_body if where == "at_a" else b_body)
@@ -3756,6 +3814,20 @@ func _driver_step(steps: Array, prog: float, art: SpriteArt.SpriteSet, a: Vector
 	if frame < 0:
 		frame = SpriteArt.frame_at(anim, art.frames(anim), seed * 0.37)
 	return {"anim": anim, "k": k, "frame": frame, "pos": pos, "depth": pos.x + pos.y}
+
+
+static func _steps_end(steps: Array) -> float:
+	return float(steps[steps.size() - 1][0]) if not steps.is_empty() else 0.0
+
+
+static func _push_step(steps: Array, dur: float, anim: String, where: String) -> void:
+	steps.append([_steps_end(steps) + dur, anim, where])
+
+
+static func _reversed(r: PackedVector2Array) -> PackedVector2Array:
+	var out := r.duplicate()
+	out.reverse()
+	return out
 
 
 ## 차 옆 조의 조장이 소화전 급수를 도와 차 쪽 결합을 하는 중이면 그 자세 {anim, k, frame, pos}, 아니면 빈 것
@@ -6510,6 +6582,8 @@ func _draw_route_lines(alpha: float) -> void:
 			var dl := _driver_layout(v)
 			if not dl.is_empty() and dl.has("hose"):
 				_draw_supply_hose(dl.hose, false)
+			if dl.has("roll_disc"):
+				_draw_hose_roll(dl.roll_disc)
 
 
 ## 급수 호스 (소화전·물탱크차 → 차): 진압대 호스와 같은 그림 (2026-11-26 사용자: 파란 선 대신 호스로).
@@ -6526,6 +6600,44 @@ func _draw_supply_hose(line: PackedVector2Array, charged := true) -> void:
 	var to_screen := func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03)
 	var up := proj.to_screen(Vector2.ZERO, 1.0) - proj.to_screen(Vector2.ZERO, 0.0)
 	HoseDraw.draw_path(self, line, to_screen, IsoProjection.PX_PER_M, charged, up, float(HoseDraw.style().get("supply_width_scale", 1.4)))
+
+
+## 굴러가는 호스 뭉치 (2026-12-10 사용자 결정): 세워진 원반이 호스 길을 따라 구르며 작아진다 (풀린 만큼).
+## 원반 면 = 구르는 방향과 위쪽이 이루는 면 → 화면에서는 [구르는 방향 화면 벡터, 위 화면 벡터]로 그린 타원
+func _draw_hose_roll(d: Dictionary) -> void:
+	if thermal:
+		return
+	var st := HoseDraw.style()
+	var cfg: Dictionary = SpriteArt.config().get("driver_timing", {})
+	var r_m := float(cfg.get("roll_radius_m", 0.28)) * sqrt(0.25 + 0.75 * float(d.left))
+	var cell := sim.building.cell_size_m
+	var pos: Vector2 = d.pos
+	var dir: Vector2 = d.dir
+	var c := proj.to_screen(pos, r_m)
+	var u := proj.to_screen(pos + dir * (r_m / cell), r_m) - c
+	var up := proj.to_screen(pos, r_m * 2.0) - c
+	var body := Color(str(st.get("flat_color", "#cfc5a8")))
+	var edge := Color(str(st.get("flat_edge_color", "#7d7455")))
+	_contact_shadow(proj.to_screen(pos, 0.0), maxf(6.0, absf(u.x) + 4.0), 3, 0.3)
+	var pts := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in 20:
+		var a := TAU * i / 20.0
+		pts.append(c + u * cos(a) + up * sin(a))
+		inner.append(c + (u * cos(a) + up * sin(a)) * 0.32)
+	draw_colored_polygon(pts, body)
+	pts.append(pts[0])
+	draw_polyline(pts, edge, 1.5, true)
+	# 감긴 결: 동심 고리 둘 + 구른 만큼 도는 살 하나
+	for ring: float in [0.72, 0.5]:
+		var rp := PackedVector2Array()
+		for i in 21:
+			var a := TAU * i / 20.0
+			rp.append(c + (u * cos(a) + up * sin(a)) * ring)
+		draw_polyline(rp, Color(edge, 0.6), 1.0, true)
+	draw_colored_polygon(inner, edge)
+	var turn := float(d.turned_m) / maxf(0.05, r_m)
+	draw_line(c + (u * cos(turn) + up * sin(turn)) * 0.32, c + (u * cos(turn) + up * sin(turn)) * 0.95, Color(edge, 0.8), 1.5, true)
 
 
 ## 색 겹 (ghost_mode 4, 2026-11-12 사용자 결정 — 정적인 것은 무채색, 움직이는 것만 색):

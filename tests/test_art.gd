@@ -424,22 +424,9 @@ func test_driver_baked() -> void:
 	for anim in ["idle", "walk", "carry_roll", "roll_out", "cpl_low", "cpl_mid", "open"]:
 		assert_true(d.frames(anim) > 0, "운전원 %s" % anim)
 	assert_true(SpriteArt.crew_set("진압대").frames("cpl_mid") > 0, "차 옆 대원(공기호흡기 착용)의 차 급수구 결합")
-	var plans: Dictionary = SpriteArt.config().driver_steps
-	for key in ["hydrant_solo", "hydrant_pair", "supply"]:
-		for who in ["driver", "helper", "other"]:
-			if not plans[key].has(who):
-				continue
-			var last := 0.0
-			for st: Array in plans[key][who]:
-				assert_true(float(st[0]) > last, "%s %s 구간이 차례로 커진다" % [key, who])
-				if str(st[1]) != "":
-					var art := d if who != "helper" else SpriteArt.crew_set("진압대")
-					assert_true(art.frames(str(st[1])) > 0, "%s %s %s 그림" % [key, who, st[1]])
-				last = float(st[0])
-			assert_eq(last, 1.0, "%s %s 끝 = 1" % [key, who])
-	# 소화전은 차 쪽 결합(cpl_mid)이 끝난 뒤 마지막에 연다 (사용자)
-	var solo: Array = plans.hydrant_solo.driver
-	assert_eq(str(solo[solo.size() - 1][1]), "open", "마지막은 소화전 개방")
+	# 작업 순서는 시간 기준 (2026-12-10 — tests/test_driver_hose.gd). 여기서는 설정값만
+	var timing: Dictionary = SpriteArt.config().driver_timing
+	assert_true(float(timing.roll_s_per_length) > 0.0 and timing.shares.has("hydrant"), "운전원 작업 시간 설정")
 
 
 ## B5 공기호흡기 용기 교체 (2026-11-16 사용자가 블렌더에서 확인): 각자 앉아서

@@ -87,6 +87,11 @@ func is_pump() -> bool:
 	return nozzle_lpm > 0.0
 
 
+## 운전원이 급수·송풍기 일을 하는 중인가 (일을 마치고 차로 걸어 돌아오는 '복귀'는 빼고 — 2026-12-10)
+func on_job() -> bool:
+	return not work.is_empty() and not str(work.get("kind", "")).ends_with("_return")
+
+
 func is_moving() -> bool:
 	return moving
 

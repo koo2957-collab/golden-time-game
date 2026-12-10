@@ -1420,7 +1420,7 @@ func _start_work(v: Vehicle, kind: String, target: int, dist_m: float, tick: int
 	var people := 2 if helper >= 0 else 1
 	var total := base * (2.0 if people == 1 else 1.0)
 	var labels := {"hydrant": "소화전 점령", "supply": "급수 연결", "fdc": "송수구 연결"}
-	v.work = {"kind": kind, "label": labels.get(kind, kind), "target": target, "remain": total, "total": total, "people": people, "lengths": lengths, "helper": helper}
+	v.work = {"kind": kind, "label": labels.get(kind, kind), "target": target, "remain": total, "total": total, "people": people, "lengths": lengths, "helper": helper, "dist_m": dist_m}
 	events.add(tick, "work_start", {"vehicle": _name(v), "work": labels.get(kind, kind), "seconds": roundi(total), "people": people, "lengths": lengths, "driver": v.driver_label()})
 
 
@@ -1467,6 +1467,11 @@ func _step_work(dt: float, tick: int) -> void:
 		match str(w.kind):
 			"hydrant":
 				_connect_hydrant_now(v, int(w.target), tick)
+				# 소화전을 연 뒤 운전원은 깔린 호스를 따라 조작반으로 걸어 돌아온다 (2026-12-10 사용자 결정 — 물은 이미 나간다).
+				# 이어서 중계 송수 같은 다른 일이 생겼으면 그 일이 먼저
+				if v.work.is_empty():
+					var back := maxf(1.0, float(w.get("dist_m", 0.0)) / maxf(0.1, float(_tt.get("driver_walk_mps", 1.2))))
+					v.work = {"kind": "hose_return", "label": "복귀", "remain": back, "total": back, "people": 1, "target": int(w.target), "helper": -1}
 			"supply":
 				var p := units.get_vehicle(int(w.target))
 				if p:

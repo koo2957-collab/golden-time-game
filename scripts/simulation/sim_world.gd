@@ -778,7 +778,7 @@ func _solo_vehicle(squad: Squad, from: Vector2) -> Vehicle:
 		if v.away:
 			continue
 		var rank := 3.0
-		if not v.work.is_empty() or v.pending_hydrant >= 0 or v.pending_supply >= 0:
+		if v.on_job() or v.pending_hydrant >= 0 or v.pending_supply >= 0:
 			rank = 0.0
 		elif v.type == "물탱크차":
 			rank = 1.0
@@ -932,7 +932,7 @@ func _step_solos(tick: int) -> void:
 			"water_help":
 				var v := units.get_vehicle(int(e.vehicle))
 				# 일이 있는 차가 따로 생기면 그 차로 옮긴다 (1초마다 살핀다)
-				if tick % second == 0 and (v == null or (v.work.is_empty() and v.pending_hydrant < 0 and v.pending_supply < 0)):
+				if tick % second == 0 and (v == null or (not v.on_job() and v.pending_hydrant < 0 and v.pending_supply < 0)):
 					var better := _solo_vehicle(squad, ff.pos)
 					if better != null and better != v:
 						v = better
@@ -940,7 +940,7 @@ func _step_solos(tick: int) -> void:
 						e.phase = "go"
 				if v == null:
 					continue
-				if not v.work.is_empty():
+				if v.on_job():
 					e.worked = true
 				elif bool(e.worked) and v.pending_hydrant < 0 and v.pending_supply < 0:
 					_solo_return(id, tick, "급수 연결 끝")

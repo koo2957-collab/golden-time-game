@@ -3865,16 +3865,41 @@ func _append_fans(items: Array, outdoor_only: bool) -> void:
 
 func _draw_driver(d: Dictionary) -> void:
 	var v := sim.units.get_vehicle(int(d.driver))
-	var dl := _driver_layout(v)
-	var who := str(d.get("who", "driver"))
-	if not dl.has(who):
+	var dp := _driver_pose(v, str(d.get("who", "driver")))
+	if dp.is_empty():
 		return
+	_contact_shadow(dp.feet, 10, 5, 0.3)
+	dp.art.draw(self, dp.anim, dp.k, dp.frame, dp.feet, Color.WHITE, dp.helmet)
+	# 누르면 그 차를 고르도록 화면 자리를 남긴다 (2026-12-10 사용자 결정 — SelectionController._driver_at)
+	driver_spots[v.id] = [dp.feet, Engine.get_frames_drawn()]
+
+
+## 운전원 그림 자세 {art, anim, k, frame, feet(이 층 그림 좌표), pos(바닥), helmet}. 차 안에 타고 있으면 빈 것
+func _driver_pose(v: Vehicle, who := "driver") -> Dictionary:
+	if v == null:
+		return {}
+	var dl := _driver_layout(v)
+	if not dl.has(who):
+		return {}
 	var p: Dictionary = dl[who]
 	var art := SpriteArt.get_set(str(SpriteArt.config().get("driver", "")))
+	if art == null:
+		return {}
 	var owner := v if who == "driver" else sim.units.get_vehicle(int(dl.get("other_vehicle", v.id)))
-	var feet := proj.to_screen(p.pos, 0.0)
-	_contact_shadow(feet, 10, 5, 0.3)
-	art.draw(self, str(p.anim), int(p.k), int(p.frame), feet, Color.WHITE, SpriteArt.helmet_color(sim.units.squads[owner.squad_id].type))
+	return {"art": art, "anim": str(p.anim), "k": int(p.k), "frame": int(p.frame), "pos": p.pos,
+		"feet": proj.to_screen(p.pos, 0.0), "helmet": SpriteArt.helmet_color(sim.units.squads[owner.squad_id].type)}
+
+
+## 화면에 그린 운전원의 발 자리 (차량 id → [이 층 그림 좌표, 그린 프레임]). 선택 판정이 읽는다
+static var driver_spots: Dictionary = {}
+
+
+## 지금 그려진 운전원의 발 자리 (이 층 그림 좌표). 최근 두 프레임 안에 안 그려졌으면 null
+static func driver_spot(vid: int) -> Variant:
+	var e: Array = driver_spots.get(vid, [])
+	if e.is_empty() or Engine.get_frames_drawn() - int(e[1]) > 2:
+		return null
+	return e[0]
 
 
 ## 구급대 들것 이송 배치 (A10): 처치한 환자를 구급차로 옮기는 중이면
@@ -4946,8 +4971,7 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 	var color := THERMAL_FURNITURE if thermal else v.color
 	color.a = VEHICLE_ALPHA
 	var art := SpriteArt.vehicle_set(v.type) if not thermal else null
-	# 달리는 중이면 바퀴가 도는 동작 (그 그림이 구워져 있는 차량만, 2026-11-12 사용자 결정)
-	var anim := "drive" if art != null and v.is_moving() and art.frames("drive") > 0 else "idle"
+	var anim := _vehicle_anim(v, art)
 	var frame := SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5) if art != null else 0
 	if art != null and art.draw(self, anim, SpriteArt.dir8(v.heading), frame, proj.to_screen(center, 0.0), Color(1, 1, 1, VEHICLE_ALPHA)):
 		_vehicle_details_sprite(v, center)
@@ -4983,10 +5007,11 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 			draw_rect(Rect2(at + Vector2(-30, 0), Vector2(60 * (1.0 - float(left) / hz.fetch_ticks), 6)), Color("ffb74d"))
 			draw_string(ThemeDB.fallback_font, at + Vector2(-50, -4), "수관 준비 %d초" % ceili(left * SimClock.TICK_DT), HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("ffe0b2"))
 			row += 1
-	if v.id in selection.selected_vehicles:
-		var outline := _lift(fp, h)
-		outline.append(outline[0])
-		draw_polyline(outline, PlanStyle.SELECTION, 2.5)
+	# 고른 차량은 차 그림 전체 외곽선 (노랑, _draw_select_marks — 2026-12-10 사용자 결정: 지붕 사각형만 초록이던 것)
+	if v.id in selection.selected_vehicles and (art == null or thermal):
+		var hull := _vehicle_hull(v, center)
+		hull.append(hull[0])
+		draw_polyline(hull, Color(stack.params.select_color, 0.97), 2.5)
 	var label := proj.to_screen(center, h + 0.6)
 	var text := v.short_name + (" · 후진" if v.reversing else "")
 	draw_string(PlanStyle.font(), label + Vector2(-50, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, Color.WHITE)
@@ -4994,6 +5019,23 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 	draw_rect(gauge, PlanStyle.TANK_BG)
 	var f := v.tank_l / v.tank_capacity if v.tank_capacity > 0.0 else 0.0
 	draw_rect(Rect2(gauge.position, Vector2(gauge.size.x * f, gauge.size.y)), PlanStyle.TANK_FILL)
+
+
+## 달리는 중이면 바퀴가 도는 동작 (그 그림이 구워져 있는 차량만, 2026-11-12 사용자 결정)
+func _vehicle_anim(v: Vehicle, art: SpriteArt.SpriteSet) -> String:
+	return "drive" if art != null and v.is_moving() and art.frames("drive") > 0 else "idle"
+
+
+## 차 바닥~지붕 상자를 화면에 비춘 볼록 윤곽 (이 층 그림 좌표)
+func _vehicle_hull(v: Vehicle, center: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for q in v.footprint(center):
+		pts.append(proj.to_screen(q, 0.0))
+		pts.append(proj.to_screen(q, minf(v.height_m, VEHICLE_CUT_M)))
+	var hull := Geometry2D.convex_hull(pts)
+	if hull.size() > 1 and hull[0] == hull[hull.size() - 1]:
+		hull.remove_at(hull.size() - 1)
+	return hull
 
 
 ## 차량 세부: 보이는 옆면의 바퀴·반사띠, 앞면 유리창, 지붕 경광등
@@ -7738,7 +7780,10 @@ func _draw_select_marks() -> void:
 	if sim == null or thermal or ghost:
 		return
 	_draw_witness_hover()
-	if skip_live or (selection.selected.is_empty() and not selection.commander_selected):
+	if skip_live:
+		return
+	_draw_vehicle_marks()
+	if selection.selected.is_empty() and not selection.commander_selected:
 		return
 	var alpha := sim.clock.alpha()
 	var tint := Color(stack.params.select_color, 0.97)
@@ -7758,6 +7803,34 @@ func _draw_select_marks() -> void:
 		for ff in c.members():
 			if ff.level == level and not ff.aboard:
 				_draw_person_mark(_mark_select, ff, c, tint, alpha)
+
+
+## 고른 차량: 차 그림 전체 외곽선 + 그 차 운전원 몸 외곽선 (노랑 — 스타크래프트 선택 테두리).
+## 마우스가 올라간 운전원도 노란 외곽선 (누르면 그 차를 고른다 — 2026-12-10 사용자 결정)
+func _draw_vehicle_marks() -> void:
+	var hover: int = selection.hovered_driver() if selection.has_method("hovered_driver") else -1
+	if selection.selected_vehicles.is_empty() and hover < 0:
+		return
+	var alpha := sim.clock.alpha()
+	var tint := Color(stack.params.select_color, 0.97)
+	for v in sim.units.vehicles:
+		if v.away or v.level != level:
+			continue
+		var picked := v.id in selection.selected_vehicles
+		if not picked and v.id != hover:
+			continue
+		if picked:
+			var center := v.prev_pos.lerp(v.pos, alpha)
+			var art := SpriteArt.vehicle_set(v.type)
+			var anim := _vehicle_anim(v, art)
+			if art != null:
+				art.draw(_mark_select, anim, SpriteArt.dir8(v.heading), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), proj.to_screen(center, 0.0), tint)
+		var dp := _driver_pose(v)
+		if not dp.is_empty():
+			var t := tint
+			if not picked:
+				t.a = 0.97 * (0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * 4.0))
+			dp.art.draw(_mark_select, dp.anim, dp.k, dp.frame, dp.feet, t)
 
 
 ## 마우스가 올라간 관계인: 몸 둘레 노란 외곽선 (2026-12-10 사용자: 노란 원통 대신 캐릭터 외곽 표시 — 스타크래프트 마우스 올림 테두리).
@@ -7805,6 +7878,19 @@ func _draw_occluded_marks() -> void:
 		hulls.append([hull, depth])
 	if hulls.is_empty():
 		return
+	# 운전원 (2026-12-10 사용자: 차에 가려지면 테두리가 없었다). 고른 차의 운전원은 노란 외곽선이 이미 있다
+	for v in sim.units.vehicles:
+		if v.away or v.level != level or v.id in selection.selected_vehicles:
+			continue
+		var dp := _driver_pose(v)
+		if dp.is_empty():
+			continue
+		var p: Vector2 = dp.pos
+		var body := proj.to_screen(p, 0.9)
+		for h: Array in hulls:
+			if p.x + p.y < float(h[1]) and Geometry2D.is_point_in_polygon(body, h[0]):
+				dp.art.draw(_mark_occluded, dp.anim, dp.k, dp.frame, dp.feet, Color(sim.units.squads[v.squad_id].color.lightened(0.3), 0.9))
+				break
 	for c in sim.units.crews:
 		if c.id in selection.selected:
 			continue

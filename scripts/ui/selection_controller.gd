@@ -653,6 +653,9 @@ func _hover_obj(world_pos: Vector2) -> Dictionary:
 	var asked := _witness_hover(world_pos)
 	if not asked.is_empty():
 		return asked
+	var drv := _driver_hover(world_pos)
+	if not drv.is_empty():
+		return drv
 	if sim == null or sim.view_only or not mode in [Mode.NONE, Mode.TARGET, Mode.FLOOR_MISSION] or commander_selected or (selected.is_empty() and selected_vehicles.is_empty()):
 		return {}
 	# 명령판 임무를 들고 있는 동안은 진입구 문만 (그 임무로 이 문을 통해 들어간다)
@@ -694,6 +697,46 @@ func _witness_hover(world_pos: Vector2) -> Dictionary:
 		return {}
 	return {"kind": "witness", "witness": w, "off": _floor_off(sim.building.levels()[0]),
 		"text": "우클릭: 지휘관이 %s에게 가서 묻기" % sim.command.survey.witnesses[w].label()}
+
+
+## 운전원 위 (2026-12-10 사용자 결정): 대원·지휘관을 고르지 않았으면 노란 외곽선 — 왼쪽 클릭하면 그 차를 고른다
+func _driver_hover(world_pos: Vector2) -> Dictionary:
+	if sim == null or sim.view_only or mode != Mode.NONE or click_override.is_valid() or commander_selected or not selected.is_empty():
+		return {}
+	if get_viewport().gui_get_hovered_control() != null:
+		return {}
+	var vid := _driver_at(world_pos)
+	if vid < 0:
+		return {}
+	return {"kind": "driver", "vid": vid, "off": _floor_off(sim.building.levels()[0]),
+		"text": "클릭: %s 고르기 (운전원)" % sim.units.get_vehicle(vid).short_name}
+
+
+## 마우스가 올라간 운전원의 차량 id (없으면 -1) — 층 그림이 그 사람 몸에 노란 외곽선을 그린다
+func hovered_driver() -> int:
+	if str(_g_obj.get("kind", "")) != "driver":
+		return -1
+	return int(_g_obj.vid)
+
+
+## world_pos 아래, 차 밖에 나와 그려진 운전원의 차량 id (없으면 -1). 운전원은 지상층에 있다
+func _driver_at(world_pos: Vector2) -> int:
+	var off := _floor_off(sim.building.levels()[0])
+	if off == NOT_SHOWN:
+		return -1
+	world_pos -= off
+	var lift := projection.to_screen(Vector2.ZERO, projection.pick_height_m) - projection.to_screen(Vector2.ZERO, 0.0)
+	var best := -1
+	var best_d := projection.pick_radius_px
+	for v in sim.units.vehicles:
+		var at: Variant = FloorLayer.driver_spot(v.id)
+		if v.away or at == null:
+			continue
+		var d := ((at as Vector2) + lift).distance_to(world_pos)
+		if d < best_d:
+			best_d = d
+			best = v.id
+	return best
 
 
 ## 마우스가 올라간 관계인 번호 (없으면 -1) — 층 그림이 그 사람 몸에 노란 외곽선을 그린다
@@ -928,7 +971,10 @@ func _click_select(world_pos: Vector2, add: bool, screen_pos := Vector2(-1, -1))
 		notice.emit("%s — 우클릭하면 지휘관이 가서 묻습니다" % sim.command.survey.witnesses[witness].label())
 		return
 	var crew_id := _crew_at(world_pos)
-	var vehicle_id := -1 if crew_id >= 0 else _vehicle_at(world_pos)
+	# 운전원을 누르면 그 차 (2026-12-10 사용자 결정 — 차에 가려진 운전원도)
+	var vehicle_id := -1 if crew_id >= 0 else _driver_at(world_pos)
+	if crew_id < 0 and vehicle_id < 0:
+		vehicle_id = _vehicle_at(world_pos)
 	if crew_id < 0 and vehicle_id < 0:
 		# 빈 곳: 볼 곳(외벽 층·바깥 땅·다른 층)이면 보기만 바꾼다 — 선택은 그대로 (2026-11-16)
 		if not add and _view_click(world_pos):

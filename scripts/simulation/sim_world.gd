@@ -160,7 +160,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.unit_layout = layout
 	sim.pathfinder = Pathfinder.new(building)
 	var speed_cells := stats.value("walk_speed_mps") / building.cell_size_m
-	sim.units = UnitSystem.from_roster(roster, speed_cells, vehicle_stats, building.cell_size_m)
+	sim.units = UnitSystem.from_roster(roster, speed_cells, vehicle_stats, building.cell_size_m, building.roster_shift)
 	sim.units.line_gap_cells = maxi(1, roundi(stats.value("line_gap_m") / building.cell_size_m))
 	sim.units.corner_cut_cells = stats.value("corner_cut_m") / building.cell_size_m if stats.params.has("corner_cut_m") else 0.0
 	sim.units.stair_up_s = stats.value("stair_up_s_per_floor") if stats.params.has("stair_up_s_per_floor") else 0.0

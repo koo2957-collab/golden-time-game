@@ -60,7 +60,7 @@ func test_search_whole_squad_low_indoors() -> void:
 	var sim := SimWorld.from_scenario("res://data/scenarios/tutorial_basics.json", false)
 	sim.command.resources.clear_schedule()
 	sim.command.entry_order_required = false
-	for c in [Vector3i(13, 20, 1), Vector3i(14, 20, 1)]:
+	for c in [Vector3i(21, 33, 1), Vector3i(22, 33, 1)]:
 		var o := sim.fire.opening_at(c)
 		if o:
 			o.locked = false
@@ -68,7 +68,7 @@ func test_search_whole_squad_low_indoors() -> void:
 	sim.doors.sync_blocking()
 	var crew := sim.units.get_crew(0)
 	assert_true(crew.members().size() >= 3, "진압1은 3명 (%d)" % crew.members().size())
-	assert_true(sim.rescue.order_search(crew.id, Vector3i(13, 15, 1), 0), "인명검색 지시")
+	assert_true(sim.rescue.order_search(crew.id, Vector3i(21, 28, 1), 0), "인명검색 지시")
 	var checked := 0
 	for i in 1500:
 		sim.step_ticks(1)

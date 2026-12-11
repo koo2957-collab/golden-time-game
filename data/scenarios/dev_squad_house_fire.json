@@ -4,7 +4,7 @@
   "clock": "14:20",
   "note": "분대 단위 편성 시험용 (2026-11-16 결정 — docs/decisions.md 분대). dev_house_fire.json과 같고 편성만 다르다: 선착 진압1 = 관창수 + 관창보조 2명(팀장은 선착대장), 구조1 = 팀장 + 대원 3명, 후착 진압 = 팀장 + 3명. 모든 시나리오를 새 편성으로 바꾸면 지운다.",
   "meta": {"order": 98, "sop": "214 주택화재", "difficulty": "개발용", "role": "선착대장", "estimated_min": 20, "summary": "분대 단위 편성 시험용입니다. 분대가 한 덩어리로 움직이고, 선착대장은 선착 펌프차 조수석에서 내립니다. 내용은 ① 낮 · 1층 거실과 같습니다."},
-  "building": "res://data/buildings/house_2f.json",
+  "building": "res://data/buildings/dev_house_2f.json",
   "roster": "res://data/units/squad_roster.json",
   "seed": 2026,
   "dispatch": {

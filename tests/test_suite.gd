@@ -2,7 +2,7 @@ class_name TestSuite
 extends RefCounted
 ## 테스트 파일의 기반 클래스. test_로 시작하는 메서드가 각각 하나의 테스트이다.
 
-const BUILDING_PATH := "res://data/buildings/house_2f.json"
+const BUILDING_PATH := "res://data/buildings/dev_house_2f.json"
 const ROSTER_PATH := "res://data/units/test_roster.json"
 const UNIT_STATS_PATH := "res://data/units/firefighter.json"
 const DEV_SCENARIO_PATH := "res://data/scenarios/dev_house_fire.json"

@@ -120,6 +120,9 @@ var _drawn_tick := -1  # 아래층이 마지막으로 그린 틱
 var _drawn_ms := 0
 ## 외관 묶어 그리기 (그리기 호출 수를 줄인다): 사각형은 삼각형 배열 하나, 선은 선 묶음 하나로
 var _batching := false
+## 건물 둘레 상자 조각 (SurroundDraw.chunks) — 화면 방향·외부 여부가 바뀔 때만 다시 만든다
+var _sur_chunks: Array = []
+var _sur_key := ""
 var _bq_pts := PackedVector2Array()
 var _bq_cols := PackedColorArray()
 var _bq_idx := PackedInt32Array()
@@ -1528,6 +1531,7 @@ func _draw_layer() -> void:
 		if depth == 0:
 			_draw_face_labels()
 		_draw_staging()
+		SurroundDraw.draw_zones(self, proj, sim.building)
 		_draw_fallen_signs()
 		if depth == 0 and not skip_live:
 			ZoneDraw.draw_ground(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
@@ -1562,6 +1566,13 @@ func _draw_layer() -> void:
 	for f: VentSystem.Fan in sim.vent.fans:
 		if f.level == level and not f.state in ["fetch", "load"]:
 			_bucket(buckets, sim.vent.carried_pos(f), {"fan": f.uid})
+	# 건물 둘레 집·담장 조각: 사람·차와 같은 대각선 순서로 (그 대각선의 맨 뒤에)
+	if level == _first_level:
+		for ch: Dictionary in _surround_chunks():
+			var cd: int = ch.d
+			if not buckets.has(cd):
+				buckets[cd] = []
+			buckets[cd].append([1.0e9, ch])
 	# 그릴 물체가 있는 칸만 대각선마다 x 오름차순으로 (빈 바닥 칸은 그릴 것이 없다)
 	var objects := _object_cells()
 	var extra := _dynamic_object_cells()
@@ -1597,9 +1608,12 @@ func _draw_layer() -> void:
 			var group: Array = buckets[d]
 			group.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0])
 			for item: Array in group:
-				if skip_live and not item[1] is Witness:
+				var mass: bool = item[1] is Dictionary and item[1].has("rect")
+				if skip_live and not (item[1] is Witness or mass):
 					continue
-				if item[1] is Dictionary:
+				if mass:
+					SurroundDraw.draw_chunk(self, proj, item[1])
+				elif item[1] is Dictionary:
 					if not skip_live:
 						if item[1].has("fan"):
 							_draw_fan_body(int(item[1].fan))
@@ -1644,6 +1658,7 @@ func _draw_layer() -> void:
 			draw_arc(ep, 7.0, 0.0, TAU, 16, PlanStyle.EMBER, 1.5)
 	if level == _first_level and depth == 0:
 		_draw_staging_label()
+		SurroundDraw.draw_zone_labels(self, proj, sim.building)
 		ZoneDraw.draw_marks(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14, sim.clock.tick)
 
 
@@ -1756,6 +1771,17 @@ func _bucket(buckets: Dictionary, p: Vector2, obj: Variant) -> void:
 	if not buckets.has(d):
 		buckets[d] = []
 	buckets[d].append([proj.depth(p), obj])
+
+
+## 건물 둘레 상자 조각 (화면 방향·외부 여부가 바뀔 때만 다시 만든다)
+func _surround_chunks() -> Array:
+	if sim.building.surroundings.is_empty():
+		return []
+	var key := "%d:%d" % [proj.turn, 1 if _outside() else 0]
+	if key != _sur_key:
+		_sur_key = key
+		_sur_chunks = SurroundDraw.chunks(sim.building, proj, _outside())
+	return _sur_chunks
 
 
 ## 그리기 대각선 번호 (화면 방향으로 돌린 칸 좌표의 x + y — 외부 화면 돌리기, 2026-12-11)
@@ -1927,6 +1953,7 @@ func _build_static_shade() -> Dictionary:
 		var masses: Array = [[Rect2(_shell_fp), _shell_top if ext else cut_m]]
 		for i in range(1, b.structures.size()):
 			masses.append([Rect2(b.structures[i].rect), cut_m])
+		masses.append_array(SurroundDraw.shadow_masses(b, proj, ext))
 		for m: Array in masses:
 			var off := ShadowDraw.cast_offset(proj, float(m[1]), b.cell_size_m, "building_max_m")
 			for quad in ShadowDraw.sweep_quads(ShadowDraw.rect_points(m[0]), off):

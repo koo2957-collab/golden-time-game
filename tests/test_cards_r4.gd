@@ -153,7 +153,7 @@ func test_rollover_cooling_keeps_forcing_entry() -> void:
 	for i in 30:
 		sim.step_ticks(10)
 		sim.cards.queue.clear()
-	sim.issue(TacticalCommand.make("attack", [0] as Array[int], Vector3i(12, 17, 1)))
+	sim.issue(TacticalCommand.make("attack", [0] as Array[int], Vector3i(20, 30, 1)))
 	var working := false
 	for i in 4000:
 		sim.step_ticks(2)
@@ -166,7 +166,7 @@ func test_rollover_cooling_keeps_forcing_entry() -> void:
 	if not working:
 		return
 	var c := sim.units.get_crew(0)
-	sim.events.add(sim.clock.tick, "rollover_sign", {"room": sim.fire.compartment_at(1, 9, 16).display_name(), "crew": sim.units.crew_name(c), "crew_id": 0})
+	sim.events.add(sim.clock.tick, "rollover_sign", {"room": sim.fire.compartment_at(1, 17, 29).display_name(), "crew": sim.units.crew_name(c), "crew_id": 0})
 	sim.step_ticks(2)
 	var card := _card(sim, "ROLLOVER-01")
 	assert_true(card != null, "롤오버 카드")
@@ -179,8 +179,8 @@ func test_rollover_cooling_keeps_forcing_entry() -> void:
 	var before := sim.doors.task_of_crew(0).progress
 	# 밖에 있는 조에게는 냉각 분무 목표를 주지 않는다 (분무 자리가 잡히면 그리로 옮기며 문을 떠났다)
 	var hose := sim.water.held_hose(0)
-	assert_true(hose == null or hose.target != Vector3i(9, 16, 1), "밖에서는 거실 냉각 분무를 시작하지 않는다")
+	assert_true(hose == null or hose.target != Vector3i(17, 29, 1), "밖에서는 거실 냉각 분무를 시작하지 않는다")
 	sim.step_ticks(roundi(5.0 / SimClock.TICK_DT))
 	var dt1 := sim.doors.task_of_crew(0)
-	assert_true(sim.fire.opening_at(Vector3i(13, 20, 1)).is_open or (dt1 != null and dt1.progress > before), "현관 부수기를 이어 간다")
-	assert_true(c.leader.pos.distance_to(Vector2(13.5, 21.5)) < 2.5 or sim.command.interior.crew_inside(0), "현관 앞을 떠나지 않는다")
+	assert_true(sim.fire.opening_at(Vector3i(21, 33, 1)).is_open or (dt1 != null and dt1.progress > before), "현관 부수기를 이어 간다")
+	assert_true(c.leader.pos.distance_to(Vector2(21.5, 34.5)) < 2.5 or sim.command.interior.crew_inside(0), "현관 앞을 떠나지 않는다")

@@ -24,14 +24,19 @@ var stair_down_s := 0.0
 var floor_numbers: Dictionary = {}
 
 
-static func from_roster(roster: Dictionary, speed_cells: float, p_vehicle_stats: Dictionary = {}, p_cell_size_m := 0.5) -> UnitSystem:
+static func from_roster(roster: Dictionary, speed_cells: float, p_vehicle_stats: Dictionary = {}, p_cell_size_m := 0.5, p_shift := Vector2i.ZERO) -> UnitSystem:
 	var units := UnitSystem.new()
+	units.spawn_shift = p_shift
 	units.walk_speed_cells = speed_cells
 	units.vehicle_stats = p_vehicle_stats
 	units.cell_size_m = p_cell_size_m
 	for squad_data: Dictionary in roster.get("squads", []):
 		units.add_squad(squad_data)
 	return units
+
+
+## 편성 파일(여러 지도가 같이 쓴다)의 spawn 칸을 이 지도에 맞게 옮기는 양 (BuildingData.roster_shift — 둘레를 넓힌 지도, 2026-12-11)
+var spawn_shift := Vector2i.ZERO
 
 
 ## 출동대를 추가한다 (편성 형식은 data/units/test_roster.json).
@@ -48,13 +53,16 @@ func add_squad(squad_data: Dictionary, with_crews := true) -> Squad:
 	if with_crews:
 		for crew_data: Dictionary in squad_data.get("crews", []):
 			var spawn: Array = crew_data.get("spawn", [0, 0])
-			add_crew(squad, crew_data, Vector2i(int(spawn[0]), int(spawn[1])), int(crew_data.get("level", 1)))
+			add_crew(squad, crew_data, Vector2i(int(spawn[0]), int(spawn[1])) + spawn_shift, int(crew_data.get("level", 1)))
 	for v_data: Dictionary in squad_data.get("vehicles", []):
 		var type := str(v_data.get("type", ""))
 		if not vehicle_stats.has(type):
 			push_error("차량 제원에 '%s'가 없습니다." % type)
 			continue
 		var v := _make_vehicle(vehicles.size(), squad.id, type, vehicle_stats[type], v_data, cell_size_m)
+		if not v.auto_spot:
+			v.pos += Vector2(spawn_shift)
+			v.prev_pos = v.pos
 		vehicles.append(v)
 	return squad
 

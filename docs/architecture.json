@@ -116,7 +116,7 @@
     },
     {
      "path": "scripts/ui/building/floor_layer.gd",
-     "lines": 8164,
+     "lines": 8191,
      "class": "FloorLayer",
      "doc": "입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선(x + y) 순서로 벽·문·창·가구·화염·대원 (앞에 있는 것이 나중에 그려져 뒤를 가린다) 3) 연기층: 천장에서 계산된 깊이만큼 내려온 반"
     },
@@ -131,6 +131,12 @@
      "lines": 27,
      "class": "LanternLayer",
      "doc": "헤드랜턴 빛 (2026-12-08 사용자: 빛이 평평한 회색 삼각형 같다 → 입체적으로). FloorLayer 의 자식. 덧칠(가산)로 그려 겹치면 밝아지고 연기·벽을 밝힌다 — 회색 막이 아니라 빛으로 보인다. 불빛 번짐(FireGlowLayer)과 같은 방식. FloorLayer 가 대원마다 다각형 [점들, 색들]을 모아 polys 에 넣고 다시 그리게"
+    },
+    {
+     "path": "scripts/ui/building/surround_draw.gd",
+     "lines": 219,
+     "class": "SurroundDraw",
+     "doc": "건물 둘레 그림 (2026-12-11 사용자 결정 — 지도 ③안): 뒷집·옆집·길 건너 집·담장은 상자로, 현장지휘소·구급 자리는 바닥 표시로. 집·담장 칸은 격자에서 빈 칸이라 지나가지 못하고, 그림만 여기서 그린다 (BuildingData.surroundings). 깊이 순서: 상자를 보는 방향의 정사각형 조각으로 나눠, 조각마다 그 대각선 차례에 사람"
     },
     {
      "path": "scripts/ui/building/tile_skin.gd",
@@ -259,7 +265,7 @@
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 13834,
+   "lines": 14080,
    "data": [
     "data/art.json",
     "data/ui/city.json",
@@ -269,6 +275,7 @@
     "data/ui/hose_style.json",
     "data/ui/shadow_style.json",
     "data/ui/smoke_look.json",
+    "data/ui/surroundings.json",
     "data/ui/tank_gauge.json",
     "data/ui/tile_skin.json",
     "data/ui/view_params.json",
@@ -303,15 +310,15 @@
    "uses": [
     {
      "id": "M0",
-     "refs": 17
+     "refs": 18
     },
     {
      "id": "S2",
-     "refs": 15
+     "refs": 16
     },
     {
      "id": "M1",
-     "refs": 12
+     "refs": 13
     },
     {
      "id": "M2",
@@ -661,7 +668,7 @@
    "used_by": [
     {
      "id": "S1",
-     "refs": 15
+     "refs": 16
     },
     {
      "id": "S0",
@@ -1703,7 +1710,7 @@
     },
     {
      "path": "scripts/simulation/grid/building_data.gd",
-     "lines": 321,
+     "lines": 335,
      "class": "BuildingData",
      "doc": "건물 도면 데이터. 층마다 셀 격자(문자 행)와 방(구획) 목록을 가진다. 도면 표시, 길찾기, 그리고 M2 이후 화재 시뮬레이션의 구획 정보로 함께 쓰인다. 건물 밖 (개구부의 외부 쪽 판정 등) 용도 (주택·사무·판매·공연 …): 화재하중을 고른다 (fire_params.json fire_load_mj_m2, Eurocode 표 E.4). 비어 있으면 "
     },
@@ -1726,7 +1733,7 @@
      "doc": "층·세대마다 다른 구조와 집기 (기획안 4-2-1, P2-2). \"같은 뼈대, 다른 속\". 동(건물 JSON의 층 격자·계단실·샤프트)은 그대로 두고, 세대마다 (변형, 집기 세트)를 시드로 골라 끼운다. - 집기 세트(data/furnishings/*.json): 세대 안 가구를 통째로 바꾼다. 가구마다 재질·통과(walk/slow/block)·숨은 잔화"
     }
    ],
-   "lines": 1543,
+   "lines": 1557,
    "data": [],
    "tests": [
     "test_attack_spot.gd",
@@ -1764,11 +1771,11 @@
    ],
    "used_by": [
     {
-     "id": "M7",
-     "refs": 12
+     "id": "S1",
+     "refs": 13
     },
     {
-     "id": "S1",
+     "id": "M7",
      "refs": 12
     },
     {
@@ -2282,7 +2289,7 @@
     },
     {
      "path": "scripts/units/unit_system.gd",
-     "lines": 517,
+     "lines": 525,
      "class": "UnitSystem",
      "doc": "현장의 모든 출동대·조·대원을 관리하고 이동 명령을 처리한다. 각 객체는 id를 배열 인덱스로 쓴다. 보행 속도 (셀/초) vehicle_stats: data/units/vehicles.json (차종 -> 제원) 분대가 줄지어 걸을 때 앞사람과의 간격 (칸, data/units/firefighter.json line_gap_m — SimWorld가 넣는다"
     },
@@ -2293,7 +2300,7 @@
      "doc": "소방 차량 (펌프차·물탱크차). 위치는 차량 중심의 셀 좌표이다. 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다. 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8). 후진 속도 비율 차량 앞쪽 방향 (셀 좌표계 단위 벡터) 이동 목표 (차체 축 위의 점) 남은 경유점 (차로 바꾸기 — 2026-12-10)"
     }
    ],
-   "lines": 1665,
+   "lines": 1673,
    "data": [],
    "tests": [
     "test_crew_and_vision.gd",
@@ -2632,7 +2639,7 @@
     },
     {
      "id": "S1",
-     "refs": 17
+     "refs": 18
     },
     {
      "id": "M4",

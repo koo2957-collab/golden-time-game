@@ -2,7 +2,7 @@ extends TestSuite
 ## 내부 화면 = 층 분리 (2026-11-14): 고른 층과 이웃 층을 화면 위아래로 떼어 모두 온전히 보인다.
 ## 화면 계산(FloorStack)의 층 간격만 본다 — 실제 층·칸 좌표는 건드리지 않는다. 화면은 tests/ui_split.gd
 
-const HOUSE := "res://data/buildings/house_2f.json"
+const HOUSE := "res://data/buildings/dev_house_2f.json"
 
 
 func _split_stack(lift_px := -1.0) -> FloorStack:

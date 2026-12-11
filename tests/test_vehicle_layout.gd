@@ -54,7 +54,9 @@ func test_roster_first_due_in_one_lane() -> void:
 func test_staging_lot_holds_four_off_road() -> void:
 	for path in SCENARIOS:
 		var sim := SimWorld.from_scenario(path)
-		assert_eq(sim.building.width, 100, path.get_file() + " 지도 폭 100칸")
+		# 둘레를 넓힌 지도(2026-12-11)는 서쪽으로 늘린 만큼(roster_shift.x) 더 넓다
+		var sh := sim.building.roster_shift
+		assert_eq(sim.building.width - sh.x, 100, path.get_file() + " 지도 폭 100칸 (+서쪽 넓힘)")
 		var res := sim.command.resources
 		var four: Array = []
 		for i in 4:
@@ -62,7 +64,7 @@ func test_staging_lot_holds_four_off_road() -> void:
 		var plan: Array[Vector2] = res._plan_stops(four)
 		assert_eq(plan.size(), 4, path.get_file() + " 대기1단계 공터에 펌프차 4대")
 		for p in plan:
-			assert_true(not int(p.y) in ROAD_LANES, path.get_file() + " 대기 차량은 도로 차로 밖 (y %.1f)" % p.y)
+			assert_true(not int(p.y) - sh.y in ROAD_LANES, path.get_file() + " 대기 차량은 도로 차로 밖 (y %.1f)" % p.y)
 		# 같은 줄 앞뒤 차 사이 2m
 		for a in plan:
 			for b in plan:

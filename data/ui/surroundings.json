@@ -1,0 +1,25 @@
+{
+  "floor_m": {"value": 3.0, "source": "게임 설정값", "note": "둘레 집 한 층 높이 (m) — 그림 전용"},
+  "fence_m": {"value": 1.6, "source": "게임 설정값", "note": "담장 높이 (m) — 그림 전용 (지나가지 못하는 것은 격자의 빈 칸)"},
+  "cut_m": {"value": 1.0, "source": "화면 설정", "note": "현장을 가리는 둘레 집을 잘라 그리는 높이 (m) — 내부 화면에서는 모두 이 높이"},
+  "site_margin_cells": {"value": 12, "source": "화면 설정", "note": "가리면 안 되는 곳 = 화재 건물 둘레 이만큼(칸, 6m — 뒷골목·옆 띠까지)"},
+  "cover_cells": {"value": 2, "source": "화면 설정", "note": "둘레 집이 가리면 안 되는 곳을 가려도 되는 깊이 (칸). 넘으면 집 높이를 낮춘다 (CityPlan site_cover_cells 와 같은 생각)"},
+  "window_bay_m": {"value": 3.2, "source": "게임 설정값", "note": "둘레 집 창 간격 (m)"},
+  "window_w_m": {"value": 1.4, "source": "게임 설정값", "note": "창 너비 (m)"},
+  "window_sill_m": {"value": 0.9, "source": "게임 설정값", "note": "창 아래 높이 (층 바닥에서, m)"},
+  "window_head_m": {"value": 2.1, "source": "게임 설정값", "note": "창 위 높이 (층 바닥에서, m)"},
+  "south_shade": {"value": 0.18, "source": "화면 설정", "note": "화면 아래쪽(남)을 보는 면 어둡게"},
+  "east_shade": {"value": 0.34, "source": "화면 설정", "note": "화면 오른쪽(동)을 보는 면 어둡게"},
+  "zone_font": {"value": 14, "source": "화면 설정", "note": "자리 이름 글자 크기"},
+  "colors": {
+    "walls": ["#b8ab98", "#a4a7ab", "#c2b29a", "#9da7a1", "#b39f8f"],
+    "roof": "#6d6862",
+    "roof_line": "#4a4642",
+    "window": "#2c3642",
+    "fence": "#8d857b",
+    "fence_top": "#a39b90",
+    "command_post": "#fbbf24",
+    "ems": "#34d399",
+    "zone_fill_alpha": 0.14
+  }
+}

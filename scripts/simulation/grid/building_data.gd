@@ -58,6 +58,11 @@ var door_kinds: Dictionary = {}
 var vertical_exposure := false
 ## 가연성 외장재: 아래층 창 화염이 위층 창을 데우는 속도 배율 (필로티 다세대, SOP 232, R14)
 var facade_factor := 1.0
+## 건물 둘레 (2026-12-11 지도 ③안): [{kind: "house"·"fence"·"zone", id, name, rect: Rect2i, floors}].
+## 집·담장 칸은 격자에서 빈 칸(못 지나감)이고, 이 목록은 그림과 자리 이름에 쓴다. rect는 지도 밖으로 나갈 수 있다
+var surroundings: Array[Dictionary] = []
+## 편성 파일(data/units — 여러 지도가 같이 쓰는 예전 좌표)의 spawn 을 이 지도에서 옮기는 양 (북·서쪽을 넓힌 지도)
+var roster_shift := Vector2i.ZERO
 ## 외관 모양 (화면 전용, R17). {"balcony": true}면 외부 보기에서 위층 창 앞에 발코니 난간을 그린다
 var facade_style: Dictionary = {}
 ## 실제 층 번호 {층 index: 번호} — 초고층처럼 일부 층만 그릴 때 (R14). 없으면 index가 번호
@@ -213,6 +218,15 @@ func _parse(data: Dictionary) -> void:
 		door_kinds[Vector2i(int(d[0]), int(d[1]))] = str(d[2])
 	vertical_exposure = bool(data.get("vertical_exposure", false))
 	facade_factor = float(data.get("facade_factor", 1.0))
+	var rs: Array = data.get("roster_shift", [0, 0])
+	roster_shift = Vector2i(int(rs[0]), int(rs[1]))
+	var sur: Dictionary = data.get("surroundings", {})
+	for it: Dictionary in sur.get("items", []):
+		var sr: Array = it.get("rect", [0, 0, 0, 0])
+		surroundings.append({
+			"kind": str(it.get("kind", "house")), "id": str(it.get("id", "")), "name": str(it.get("name", "")),
+			"rect": Rect2i(int(sr[0]), int(sr[1]), int(sr[2]), int(sr[3])), "floors": int(it.get("floors", 1)),
+		})
 	facade_style = data.get("facade_style", {})
 	for k in data.get("floor_numbers", {}):
 		floor_numbers[int(k)] = int(data.floor_numbers[k])

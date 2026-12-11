@@ -19,7 +19,7 @@ func test_placement_command_and_rule() -> void:
 	sim.issue(CommandOrder.make("placement", [], 0))
 	sim.step_ticks(1)
 	var pump := sim.units.vehicles[0]
-	assert_eq(pump.pos, Vector2(20.5, 42.5), "정면 배치")
+	assert_eq(pump.pos, Vector2(28.5, 55.5), "정면 배치 (둘레 넓힌 지도 — 예전 20.5, 42.5)")
 	assert_true(not Placement.apply(sim, 1, 1), "한 번만 고른다")
 	assert_eq(sim.events.of_type("placement").size(), 1, "배치 기록")
 	var report := Evaluator.evaluate(sim)

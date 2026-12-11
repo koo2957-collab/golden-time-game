@@ -757,7 +757,7 @@ func _run() -> void:
 		if n is Button:
 			labels.append(n.text)
 		stack.append_array(n.get_children())
-	_check("리플레이 보기 버튼", labels.has("이 시점부터 리플레이 보기"), true)
+	_check("리플레이 보기 버튼", labels.has("리플레이 보기"), true)
 
 	print("조작 점검: %s" % ("모두 통과" if _failed == 0 else "%d건 실패" % _failed))
 	quit(1 if _failed > 0 else 0)

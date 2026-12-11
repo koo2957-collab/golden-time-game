@@ -1077,6 +1077,11 @@ func _nearest_pump(p: Vector2) -> int:
 	return best
 
 
+## 같은 층 pos 에서 target 까지 그 주수 형태의 물줄기가 막히지 않고 닿는가 (NearbyFireSystem 이 쓴다)
+func reaches(pos: Vector2, level: int, target: Vector2, pattern: HoseLine.Pattern) -> bool:
+	return _can_spray_to(pos, level, target, level, pattern)
+
+
 ## 이 위치에서 target까지 물줄기가 막히지 않고 닿는지 (사거리의 APPROACH_RANGE_RATIO 안)
 func _can_spray_to(pos: Vector2, level: int, target: Vector2, target_level: int, pattern: HoseLine.Pattern) -> bool:
 	if level != target_level:

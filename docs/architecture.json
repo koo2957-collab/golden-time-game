@@ -37,12 +37,12 @@
     },
     {
      "path": "scripts/world.gd",
-     "lines": 1407,
+     "lines": 1429,
      "class": "",
      "doc": "게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판: Map(도면) / Effects(화염·연기) / Units(대원) 선택·이동·카메라는 현재 화면의 좌표 변환(ViewProjection)을 따른"
     }
    ],
-   "lines": 1475,
+   "lines": 1497,
    "data": [
     "data/scenarios/dev_house_fire.json"
    ],
@@ -116,7 +116,7 @@
     },
     {
      "path": "scripts/ui/building/floor_layer.gd",
-     "lines": 7156,
+     "lines": 8019,
      "class": "FloorLayer",
      "doc": "입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선(x + y) 순서로 벽·문·창·가구·화염·대원 (앞에 있는 것이 나중에 그려져 뒤를 가린다) 3) 연기층: 천장에서 계산된 깊이만큼 내려온 반"
     },
@@ -128,7 +128,7 @@
     },
     {
      "path": "scripts/ui/building/lantern_layer.gd",
-     "lines": 21,
+     "lines": 27,
      "class": "LanternLayer",
      "doc": "헤드랜턴 빛 (2026-12-08 사용자: 빛이 평평한 회색 삼각형 같다 → 입체적으로). FloorLayer 의 자식. 덧칠(가산)로 그려 겹치면 밝아지고 연기·벽을 밝힌다 — 회색 막이 아니라 빛으로 보인다. 불빛 번짐(FireGlowLayer)과 같은 방식. FloorLayer 가 대원마다 다각형 [점들, 색들]을 모아 polys 에 넣고 다시 그리게"
     },
@@ -140,19 +140,19 @@
     },
     {
      "path": "scripts/ui/building/view_params.gd",
-     "lines": 302,
+     "lines": 306,
      "class": "ViewParams",
      "doc": "건물 화면(외부 보기·인형집 단면) 설정. data/ui/view_params.json에서 읽는다 (R17). 화면 분위기 (2026-11-14): 시나리오 시각에 따라 낮 값과 밤 값 사이를 쓴다 (mood_at) \"cut\"(잘린 벽) 또는 \"hidden\"(숨김) 내부 화면에서 낮게 자른 앞벽의 문 진하기 (2026-11-27) 다시 그리기 간격 (실제 "
     },
     {
      "path": "scripts/ui/city_mass_view.gd",
-     "lines": 464,
+     "lines": 473,
      "class": "CityMassView",
      "doc": "전체 지도의 도시 배경 (기획안 4-4, 결정 ①): 화재 건물·도로·소화전·차량 등 활동에 영향을 주는 것만 색을 넣고, 나머지 건물은 흰색 매스 모형(아이소 박스, 윗면 밝게·옆면 조금 어둡게)으로만 그린다. 2026-11-14 (사용자 결정): 화면을 꽉 채우는 도시 — 배치는 CityPlan(격자 도로망·필지·안전센터·출동 경로)이 만들고 여기서는 "
     },
     {
      "path": "scripts/ui/city_plan.gd",
-     "lines": 294,
+     "lines": 305,
      "class": "CityPlan",
      "doc": "출동 단계에 보는 도시의 배치 (기획안 4-4, 2026-11-14). 그리기(CityMassView)와 따로 두어 화면 없이 점검할 수 있다. 현장 앞 도로를 큰길로 이어 격자 도로망을 만들고, 블록을 필지로 나눠 건물(흰 덩어리)을 세운다. - 화면을 꽉 채운다: 원경 배율에서 화면에 들어오는 땅(화면 축으로 가로 overview_width_m)을 모두"
     },
@@ -230,7 +230,7 @@
     },
     {
      "path": "scripts/ui/sprite_art.gd",
-     "lines": 179,
+     "lines": 220,
      "class": "SpriteArt",
      "doc": "구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금처럼 도형으로 그린다. 방향: 칸 좌표 각도 45° 단위 (0 = +x 화면 오른쪽 아래, 2 = +y 왼쪽 아래 …). 가구는 4방향(앞이 0"
     },
@@ -247,7 +247,7 @@
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 12403,
+   "lines": 13337,
    "data": [
     "data/art.json",
     "data/ui/city.json",
@@ -268,13 +268,18 @@
     "test_facade_skin.gd",
     "test_fire_draw.gd",
     "test_hose_draw.gd",
+    "test_hydrant_art.gd",
+    "test_hydrant_visible.gd",
+    "test_lantern.gd",
     "test_motion_smooth.gd",
     "test_posture.gd",
     "test_shadow_draw.gd",
     "test_smoke_look.gd",
     "test_split_view.gd",
+    "test_thermal_art.gd",
     "test_three_d.gd",
-    "test_view_facing.gd"
+    "test_view_facing.gd",
+    "test_window_wave.gd"
    ],
    "screen_checks": [
     "ui_cutaway.gd"
@@ -301,6 +306,10 @@
      "refs": 8
     },
     {
+     "id": "M3",
+     "refs": 4
+    },
+    {
      "id": "M6",
      "refs": 4
     },
@@ -310,10 +319,6 @@
     },
     {
      "id": "S3",
-     "refs": 3
-    },
-    {
-     "id": "M3",
      "refs": 3
     },
     {
@@ -332,7 +337,7 @@
    "used_by": [
     {
      "id": "S2",
-     "refs": 14
+     "refs": 16
     },
     {
      "id": "S0",
@@ -408,7 +413,7 @@
     },
     {
      "path": "scripts/ui/dispatch_ui.gd",
-     "lines": 801,
+     "lines": 957,
      "class": "DispatchUi",
      "doc": "출동 중 장면 (기획안 4-4, 2026-11-14 사용자 결정 — 예전: 출동 지령 창 하나에 지령·배치·장비·임무를 한꺼번에). 소방차가 도시를 달리는 동안 결정을 한 번에 하나씩 묻는다 (프로스트펑크의 사건 창 방식): 오른쪽 = 장면 (먹물 바탕 + 차량 안에서 무전하는 소방관 그림 + 글 + 둥근 단추) — 가운데의 출동 경로·현장을 가리지 않는다"
     },
@@ -438,7 +443,7 @@
     },
     {
      "path": "scripts/ui/hud.gd",
-     "lines": 1231,
+     "lines": 1274,
      "class": "Hud",
      "doc": "화면 정보: 게임 시계·배속·모드, 층 탭, 선택 정보, 명령 패널, 조작 안내, 열화상 범례, 개발용 화재 정보 패널. 지휘 화면(무전·상황보고·전략)은 command_ui.gd, 디브리핑은 debrief_ui.gd. 명령 카드 칸을 눌렀을 때 (Q W E R A S — 단축키와 같은 처리, P10-2) 배속 단추 (1·2·4배) / 정지 단추 — Wor"
     },
@@ -480,13 +485,13 @@
     },
     {
      "path": "scripts/ui/radio_subtitles.gd",
-     "lines": 229,
+     "lines": 245,
      "class": "RadioSubtitles",
-     "doc": "무전 자막 줄 (2026-11-27 사용자 결정 — 위쪽 알림 칩에서 무전을 빼고 무전은 여기 한 곳에): 화면 아래 왼쪽, 최근 무전 2~3줄 + 지금 송신 중인 무전. 줄마다 말한 쪽 배지(분대 색 원 + 짧은 이름)·이름·본문 (레인보우 식스 자막처럼 누가 말하는지 색으로). 대원 안전 무전은 빨간 테두리. 5초 뒤 사라진다 (실제 시간이 아니라 현장"
+     "doc": "무전 자막 줄 (2026-11-27 사용자 결정 — 위쪽 알림 칩에서 무전을 빼고 무전은 여기 한 곳에): 화면 아래 가운데(팀 초상화 줄 위, 2026-12-08), 최근 무전 2~3줄 + 지금 송신 중인 무전. 줄마다 말한 쪽 배지(분대 색 원 + 짧은 이름)·이름·본문 (레인보우 식스 자막처럼 누가 말하는지 색으로). 대원 안전 무전은 빨간 테두리. "
     },
     {
      "path": "scripts/ui/selection_controller.gd",
-     "lines": 1777,
+     "lines": 2303,
      "class": "SelectionController",
      "doc": "마우스 선택과 명령. 좌클릭 = 보기·고르기, 우클릭 = 지시 (2026-11-16 사용자 결정 — docs/decisions.md '조작'). - 좌클릭: 조·차량·지휘관 고르기 / Shift+좌클릭: 추가·해제 / 드래그: 범위 선택 / 더블클릭: 같은 출동대 전체. 빈 곳: 외부 보기의 외벽 층 → 그 층 내부 보기, 내부 화면의 바깥 땅 → 외부 보"
     },
@@ -522,9 +527,9 @@
     },
     {
      "path": "scripts/ui/team_strip.gd",
-     "lines": 209,
+     "lines": 326,
      "class": "TeamStrip",
-     "doc": "팀 초상 줄 (기획안 9-2, P10-1): 하단 콘솔 가운데 위에 현장의 조마다 초상 + 공기 잔량 링 + 질문 대기 \"?\". 누르면 선택, 두 번 누르면 그 조로 화면 이동. 숫자키 1~9는 이 순서의 조를 고른다 (질문 카드가 떠 있으면 1~4는 카드 답). 전술상황판을 닫아도 공기와 질문 상태는 늘 보인다. 무전 표시 색 (무전 카드의 분대 배지·지"
+     "doc": "팀 초상 줄 (기획안 9-2, P10-1): 하단 콘솔 가운데에 현장의 조마다 헬멧 카드 + 공기 3칸 막대 + 질문 대기 \"?\". 누르면 선택, 두 번 누르면 그 조로 화면 이동. 숫자키 1~9는 이 순서의 조를 고른다 (질문 카드가 떠 있으면 1~4는 카드 답). 전술상황판을 닫아도 공기와 질문 상태는 늘 보인다. 헬멧 카드 (2026-12-08 사용자"
     },
     {
      "path": "scripts/ui/text_lines.gd",
@@ -545,13 +550,14 @@
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 12935,
+   "lines": 13793,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
     "data/ui/board_style.json",
     "data/ui/dispatch.json",
     "data/ui/notices.json",
+    "data/ui/radio_chips.json",
     "data/ui/side_panel.json",
     "data/ui/speech.json",
     "data/ui/top_bar.json",
@@ -583,15 +589,15 @@
     },
     {
      "id": "M7",
-     "refs": 20
+     "refs": 21
     },
     {
      "id": "S1",
-     "refs": 14
+     "refs": 16
     },
     {
      "id": "M5",
-     "refs": 13
+     "refs": 14
     },
     {
      "id": "M10",
@@ -606,11 +612,11 @@
      "refs": 5
     },
     {
-     "id": "M2",
-     "refs": 4
+     "id": "M6",
+     "refs": 5
     },
     {
-     "id": "M6",
+     "id": "M2",
      "refs": 4
     },
     {
@@ -776,7 +782,7 @@
     },
     {
      "path": "scripts/ui/sound_director.gd",
-     "lines": 449,
+     "lines": 512,
      "class": "SoundDirector",
      "doc": "게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioSettings.data()): - 사이렌: 출동 중 장면(DispatchUi.active)과 선착대 도착 연출 동안 반복, 끝나면 siren_f"
     },
@@ -787,7 +793,7 @@
      "doc": "파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)·공개 소리 파일이 생기면 sounds.json 에서 file 로 바꾸고 이것은 쓰지 않는다. siren       웨일 사이렌: low_hz ↔"
     }
    ],
-   "lines": 958,
+   "lines": 1021,
    "data": [
     "data/audio/sounds.json"
    ],
@@ -836,19 +842,19 @@
    "files": [
     {
      "path": "scripts/command/command_order.gd",
-     "lines": 169,
+     "lines": 170,
      "class": "CommandOrder",
      "doc": "지휘 명령. 실행하면 CommandSystem이 무전으로 송신하고, 송신이 끝나야 받는 쪽에 전달된다. declare:        지휘권 선언 + 최초 상황보고 (answers) entry:          내부 진입 명령 (squad_ids) strategy:       전략 변경 전파 (value = CommandSystem.Strategy) comm"
     },
     {
      "path": "scripts/command/command_post.gd",
-     "lines": 353,
+     "lines": 344,
      "class": "CommandPost",
      "doc": "지휘소와 후착대 임무 받기 (P4-4, 기획안 9-1-1, SOP 101-2.1⑤·101-3·103-2.1·104-1.3). 지휘 방식: 이동지휘(MOBILE, 시작) / 고정지휘(FIXED) / 전진지휘(FORWARD). 지휘권 선언 때 지휘 위치(지휘소)를 정하면 지휘관이 그 반경 안에 있는 동안 고정지휘. 지휘관이 건물 안(위험지역)에 들어가 대원과 "
     },
     {
      "path": "scripts/command/command_system.gd",
-     "lines": 1937,
+     "lines": 2037,
      "class": "CommandSystem",
      "doc": "현장지휘 계층. 근거: 2025 재난현장표준작전절차 (조항 번호는 이 판 기준). 지휘권 선언 + 최초 상황보고 (SOP 101-1.2, 2.1): 8개 항목 + 차량 진입·회차(교재 참고, 채점 안 함)를 무전으로 송신, 그때 확인할 수 있던 사실과 비교해 기록 진입 명령 (102-5.2): 명령을 받은 출동대만 건물 안으로 들어간다. 지휘관은 혼자 들어"
     },
@@ -866,7 +872,7 @@
     },
     {
      "path": "scripts/command/equipment_command.gd",
-     "lines": 172,
+     "lines": 178,
      "class": "EquipmentCommand",
      "doc": "차량·수관·방수 명령. action에 따라 WaterSystem의 해당 동작을 실행한다. vehicle_move: 차량 이동 (target) hydrant:      소화전 점령 (vehicle_id, other = 소화전 index) supply:       물탱크차 급수 (vehicle_id = 물탱크차, other = 펌프차) hose:        "
     },
@@ -896,12 +902,12 @@
     },
     {
      "path": "scripts/command/tactical_system.gd",
-     "lines": 1094,
+     "lines": 1098,
      "class": "TacticalSystem",
      "doc": "고수준 명령 (분대 명령칸). 명령 하나에 SOP 순서대로 여러 행동이 자동으로 이어진다. 진압 (attack): 수관 연장(호스부터 — 자기 펌프차 후면에서 꺼낸다, 2026-11-24) → 길의 닫힌 문 개방 → 접근·분무 방수 (WaterSystem) → 그 방 불이 꺼지면 방수 중지 외부 방수 (exterior): 밖에서 직사로 연소 확대 저지 수색"
     }
    ],
-   "lines": 4435,
+   "lines": 4537,
    "data": [
     "data/command/mission_params.json",
     "data/command/radio_lines.json"
@@ -911,6 +917,7 @@
     "test_command_board.gd",
     "test_command_post.gd",
     "test_command_tour.gd",
+    "test_door_entry.gd",
     "test_entry_flow.gd",
     "test_entry_request.gd",
     "test_entry_verdict_floor.gd",
@@ -970,7 +977,7 @@
    "used_by": [
     {
      "id": "S2",
-     "refs": 20
+     "refs": 21
     },
     {
      "id": "M0",
@@ -1003,6 +1010,10 @@
     {
      "id": "M8",
      "refs": 1
+    },
+    {
+     "id": "M3",
+     "refs": 1
     }
    ]
   },
@@ -1014,12 +1025,12 @@
    "files": [
     {
      "path": "scripts/command/card_system.gd",
-     "lines": 996,
+     "lines": 1018,
      "class": "CardSystem",
      "doc": "질문 카드 (기획안 3-3, 7장, P7). 대원이 판단을 묻고 지휘관이 고르며, 결과는 시뮬레이션이 만든다. 트리거: 사건(tactical_halt 종류·air_alarm·knockdown_reported)이 생기면 data/cards/cards.json에서 맞는 카드를 만든다 대기열: 최대 queue_max장, 긴급도(긴급·중요·일반) 순, 긴급은 맨 "
     }
    ],
-   "lines": 996,
+   "lines": 1018,
    "data": [],
    "tests": [
     "test_apt_cards.gd",
@@ -1045,15 +1056,15 @@
      "refs": 3
     },
     {
+     "id": "M3",
+     "refs": 3
+    },
+    {
      "id": "M5",
      "refs": 3
     },
     {
      "id": "M1",
-     "refs": 2
-    },
-    {
-     "id": "M3",
      "refs": 2
     },
     {
@@ -1142,12 +1153,12 @@
     },
     {
      "path": "scripts/simulation/perception.gd",
-     "lines": 541,
+     "lines": 546,
      "class": "Perception",
      "doc": "지휘관이 아는 것 (정보 안개). 건물 밖은 늘 보인다. 건물 안은 대원이 지금 보고 있거나, 밖에서 창·열린 문으로 보이는 곳만 보인다. 한 번 본 곳은 마지막으로 확인한 상태(화염·그을음·연기층)를 기억한다.  시선 계산: 관찰자에서 사방으로 시선을 쏘고, 지나가는 칸마다 그 칸의 가시거리만큼 \"흐림\"을 쌓는다. - 흐림 1까지: 형체가 보인다 (그 칸"
     }
    ],
-   "lines": 1494,
+   "lines": 1499,
    "data": [],
    "tests": [
     "test_fog_clear.gd",
@@ -1257,13 +1268,13 @@
     },
     {
      "path": "scripts/command/resource_system.gd",
-     "lines": 1014,
+     "lines": 1166,
      "class": "ResourceSystem",
      "doc": "자원의 동원과 관리 (SOP 103). 후착대 도착: 시나리오 도착표(arrivals) 시각에 차량이 지도 동쪽 끝에서 들어와 대기1단계 장소에 선다 대기1단계 (103-2.1.1): 차량이 서면 조가 내려 기다리고, 출동대명·인원·위치를 보고한다 (squad_staged 사건) 투입 (2.1.2): 대기 중인 출동대는 투입 명령을 받아야 움직인다 (무전은"
     },
     {
      "path": "scripts/command/safety_system.gd",
-     "lines": 597,
+     "lines": 605,
      "class": "SafetySystem",
      "doc": "대원 안전 지휘 (2025 SOP 108·109, SSG 9). 긴급탈출 선언 (109-1.2): 대원이 쓰러지면 같은 조가 \"긴급탈출\"을 3회 송신한다. 조 전원이 쓰러지면 무응답으로 본다 (109-1.1) 무선 침묵 (109-1.2.3): 긴급탈출 상황에서는 대원 안전·구조대상자 외의 보고를 멈춘다 (CommandSystem이 확인) 긴급탈출 지시 (S"
     },
@@ -1274,7 +1285,7 @@
      "doc": "구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·환자 집결지·진입통제선과 구급대 분류소. - 안전구역: 건물 밖 사각형 (칸). 낙하물 위험구역과 겹치면 경고만 한다 - 환자 집결지: 안전구역 안 한 점. 구급대가 분류소를 차리면 분류소가 집결지를 대신한다 - 진입통제선: 두 점을 잇는 선 (표시·기록용) 지휘관 지정은 무"
     }
    ],
-   "lines": 2274,
+   "lines": 2434,
    "data": [
     "data/units/dismount.json"
    ],
@@ -1408,7 +1419,7 @@
     },
     {
      "path": "scripts/evaluation/sim_event_log.gd",
-     "lines": 672,
+     "lines": 694,
      "class": "SimEventLog",
      "doc": "시뮬레이션에서 일어난 사건의 기록 (예: 거실 플래시오버, 방1 창 파손). 디브리핑 타임라인과 평가의 원재료가 된다. 사건을 한 줄 문장으로 (예: \"06:02 플래시오버 — 1층 거실 (597℃)\") 시각 없이 사건 내용만 (무전 보고 본문 등)"
     },
@@ -1419,7 +1430,7 @@
      "doc": "평가용 상태 기록. 1초마다 사건 기록에 남지 않는 상태(연소 칸 수, 직접 지휘 수, 내부 대원)를 샘플링한다. 판정(Evaluator)은 활동이 끝난 뒤 사건 기록과 이 기록만 읽는다. 초마다: 연소 중인 칸 수 초마다: 현장지휘관이 직접 지휘하는 수 초마다: 건물 안 대원 수 공기호흡기 경보 뒤 건물 안에 있던 구간 [{ff, start_tick, e"
     }
    ],
-   "lines": 2301,
+   "lines": 2323,
    "data": [
     "data/sop/rules.json",
     "data/units/growth.json"
@@ -1481,7 +1492,7 @@
     },
     {
      "id": "M3",
-     "refs": 6
+     "refs": 7
     },
     {
      "id": "M7",
@@ -1664,9 +1675,9 @@
     },
     {
      "path": "scripts/simulation/grid/pathfinder.gd",
-     "lines": 223,
+     "lines": 307,
      "class": "Pathfinder",
-     "doc": "셀 격자 길찾기. 층마다 AStarGrid2D를 두고, 다른 층으로 갈 때는 계단을 거친다. 경로는 Vector3i(x, y, 층) 목록이다. 대형 슬롯 탐색 시 살펴볼 최대 셀 수 닫힌 문 등으로 일시적으로 막힌 셀 (Vector3i -> true) 차체 바닥이 차도 위에 있는지 볼 때 표본을 찍는 간격 (셀) 지나가기 어렵게 (입구에 내려놓은 구조자 등"
+     "doc": "셀 격자 길찾기. 층마다 AStarGrid2D를 두고, 다른 층으로 갈 때는 계단을 거친다. 경로는 Vector3i(x, y, 층) 목록이다. 대형 슬롯 탐색 시 살펴볼 최대 셀 수 닫힌 문 등으로 일시적으로 막힌 셀 (Vector3i -> true) 멈춰 선 차량 몸통 칸 (2026-12-10 사용자 결정 — 사람은 차를 지나가거나 차와 겹쳐 서지 못한다"
     },
     {
      "path": "scripts/simulation/grid/stair_cores.gd",
@@ -1681,16 +1692,18 @@
      "doc": "층·세대마다 다른 구조와 집기 (기획안 4-2-1, P2-2). \"같은 뼈대, 다른 속\". 동(건물 JSON의 층 격자·계단실·샤프트)은 그대로 두고, 세대마다 (변형, 집기 세트)를 시드로 골라 끼운다. - 집기 세트(data/furnishings/*.json): 세대 안 가구를 통째로 바꾼다. 가구마다 재질·통과(walk/slow/block)·숨은 잔화"
     }
    ],
-   "lines": 1459,
+   "lines": 1543,
    "data": [],
    "tests": [
+    "test_attack_spot.gd",
     "test_building.gd",
     "test_door_kind.gd",
     "test_door_layout.gd",
     "test_door_material.gd",
     "test_door_stack.gd",
     "test_floor_flow.gd",
-    "test_pathfinder.gd"
+    "test_pathfinder.gd",
+    "test_stair_climb.gd"
    ],
    "screen_checks": [],
    "uses": [
@@ -1741,15 +1754,15 @@
      "refs": 6
     },
     {
+     "id": "M3",
+     "refs": 5
+    },
+    {
      "id": "M9",
      "refs": 4
     },
     {
      "id": "M6",
-     "refs": 4
-    },
-    {
-     "id": "M3",
      "refs": 4
     },
     {
@@ -1832,6 +1845,7 @@
     "test_fire_extras.gd",
     "test_fire_literature.gd",
     "test_flameover.gd",
+    "test_nearby_fire.gd",
     "test_smoke_front.gd",
     "test_spread.gd"
    ],
@@ -1859,7 +1873,7 @@
     },
     {
      "id": "M3",
-     "refs": 17
+     "refs": 20
     },
     {
      "id": "S1",
@@ -1927,7 +1941,7 @@
     },
     {
      "path": "scripts/simulation/suppression/hose_line.gd",
-     "lines": 113,
+     "lines": 118,
      "class": "HoseLine",
      "doc": "수관 한 줄: 펌프차에서 관창을 든 조(조장 = 관창수)까지 깔린 호스와 관창 상태. 주수 형태 (2026-11-30 — 소방전술1 화재1 제11절 12. 3D 주수 기법): PENCIL = 펜슬링(직사 형태로 끊어 던지듯 화점에 직접 — 실제 진압), PULSE = 펄싱(분무를 끊어 상층부 가스층 냉각 — 숏·미디움·롱), PAINT = 페인팅(벽·천장에"
     },
@@ -1938,6 +1952,12 @@
      "doc": "방수포 (기획안 P6·R11, SOP 207-1.1): 펌프차에 달린 대용량 방수포로 밖에서 창·개구부 안을 친다. - 출동대의 펌프차 운전원이 조작한다. 차량에서 사거리(monitor_range_m) 안의 바깥 창·문을 겨눈다. 유리는 물줄기에 깨진다 - 펌프차 물탱크에서 monitor_lpm으로 물을 쓴다 (급수가 없으면 금방 바닥난다) - 진입대원이 "
     },
     {
+     "path": "scripts/simulation/suppression/nearby_fire_system.gd",
+     "lines": 128,
+     "class": "NearbyFireSystem",
+     "doc": "가까운 불 스스로 대응 (잔불 1번, 2026-12-10 사용자 결정 — docs/decisions.md '잔불정리·재발화 감시' ①): 물 찬 호스를 든 조가 임무 없이 쉬거나(대기·임무 끝) 잔불정리·재발화 감시 중이고 멈춰 서 있을 때, 같은 층 self_spray_m(게임 설정값 3m) 안에 물줄기가 막힘없이 닿는 타는 칸이 있으면 스스로 분무 방수"
+    },
+    {
      "path": "scripts/simulation/suppression/shuttle_system.gd",
      "lines": 114,
      "class": "ShuttleSystem",
@@ -1945,22 +1965,24 @@
     },
     {
      "path": "scripts/simulation/suppression/vent_system.gd",
-     "lines": 170,
+     "lines": 684,
      "class": "VentSystem",
-     "doc": "송풍기 양압배연 (기획안 P3·R11, 소방전술 화재1 배연전술 — 양압배연): 진압대 조가 바깥 출입문 앞에 송풍기를 놓으면 그 문으로 바람을 넣어 같은 층의 열린 문으로 이어진 구획의 연기를 배출구(깨진·열린 창, 다른 열린 바깥 문)로 밀어낸다. - 배출구가 없으면 연기가 빠지지 않는다 (배출구 먼저 확보) → \"배출구 없음\" 보고 - 바람길에 타는 "
+     "doc": "송풍기 양압배연 (기획안 P3·R11, 소방전술 화재1 배연전술 — 양압배연). 송풍기는 여러 대 — 차마다 실린 수(data/units/vehicles.json ppv_fans). - 바깥 출입문: 운전원 1명이 차에서 꺼내 바퀴 달린 송풍기를 끌고 문 앞까지 간다 (2026-12-09 사용자 결정 — 12-08의 둘이 들기 대신). 펌프차가 방수 중이면"
     },
     {
      "path": "scripts/simulation/suppression/water_system.gd",
-     "lines": 1887,
+     "lines": 2056,
      "class": "WaterSystem",
      "doc": "물 공급과 방수. - 차량: 탱크 물, 소화전 점령(계속 공급), 물탱크차 → 펌프차 급수 (SOP 200-3.1) - 수관: 펌프차에서 관창 조까지 깔리고, 조가 움직이면 따라 늘어난다. 적재 길이를 넘으면 더 못 간다 (SOP 208) - 방수: 직사(멀리, 가연물 냉각) / 분무(가까이, 고온 가스 냉각). 벽에 막히면 그 앞까지만 닿는다 (SOP 2"
     }
    ],
-   "lines": 2682,
+   "lines": 3498,
    "data": [],
    "tests": [
     "test_aerial.gd",
+    "test_driver_hose.gd",
     "test_exterior_line.gd",
+    "test_fan_route.gd",
     "test_field_work.gd",
     "test_hose_fetch_cancel.gd",
     "test_hose_first.gd",
@@ -1978,41 +2000,45 @@
    "uses": [
     {
      "id": "M2",
-     "refs": 17
+     "refs": 20
     },
     {
      "id": "M5",
-     "refs": 11
+     "refs": 15
     },
     {
      "id": "M11",
-     "refs": 6
+     "refs": 7
     },
     {
      "id": "M0",
-     "refs": 5
+     "refs": 7
     },
     {
      "id": "M6",
-     "refs": 4
+     "refs": 5
     },
     {
      "id": "M1",
-     "refs": 4
+     "refs": 5
+    },
+    {
+     "id": "M4",
+     "refs": 2
     },
     {
      "id": "M10",
      "refs": 1
     },
     {
-     "id": "M4",
+     "id": "M7",
      "refs": 1
     }
    ],
    "used_by": [
     {
      "id": "M0",
-     "refs": 6
+     "refs": 7
     },
     {
      "id": "M7",
@@ -2023,16 +2049,16 @@
      "refs": 4
     },
     {
-     "id": "M4",
-     "refs": 3
-    },
-    {
      "id": "S1",
-     "refs": 3
+     "refs": 4
     },
     {
      "id": "M8",
-     "refs": 2
+     "refs": 3
+    },
+    {
+     "id": "M4",
+     "refs": 3
     },
     {
      "id": "M11",
@@ -2173,6 +2199,10 @@
      "refs": 3
     },
     {
+     "id": "M3",
+     "refs": 2
+    },
+    {
      "id": "S1",
      "refs": 2
     },
@@ -2182,10 +2212,6 @@
     },
     {
      "id": "M1",
-     "refs": 1
-    },
-    {
-     "id": "M3",
      "refs": 1
     }
    ]
@@ -2198,7 +2224,7 @@
    "files": [
     {
      "path": "scripts/simulation/crew_condition_system.gd",
-     "lines": 640,
+     "lines": 643,
      "class": "CrewConditionSystem",
      "doc": "대원 상태: 자세, 복사열, 열 스트레스, 공기호흡기, 행동 불능, 열기에 따른 접근 제한. - 연기층이 서 있는 눈높이보다 내려오면 낮은 자세 (느려지고, 고온층 복사를 덜 받는다. SOP 201-3.3) - 복사열 = 천장 고온층 복사 + 주변 화염 복사 (kW/㎡) - 다음 칸이 위험 상한(heat_hazard) 이상이면 더 다가가지 않고, 지금 칸이"
     },
@@ -2210,9 +2236,9 @@
     },
     {
      "path": "scripts/units/firefighter.gd",
-     "lines": 104,
+     "lines": 166,
      "class": "Firefighter",
-     "doc": "대원 한 명. 위치는 셀 단위 좌표(셀 중심 = 정수 + 0.5)이다. 팀장 (분대 지휘관): 분대원 옆에서 통솔하고 무전·질문 카드의 주인이 된다 (2026-11-16 결정, 편성 파일 officer) 직전 틱의 위치 (화면 보간용) 이동 속도 배율 (수관을 끌면 느려지는 등) 자세 (연기층이 내려오면 낮은 자세: 느려지고 시선이 낮아진다) 임무에 따른 "
+     "doc": "대원 한 명. 위치는 셀 단위 좌표(셀 중심 = 정수 + 0.5)이다. 팀장 (분대 지휘관): 분대원 옆에서 통솔하고 무전·질문 카드의 주인이 된다 (2026-11-16 결정, 편성 파일 officer) 직전 틱의 위치 (화면 보간용) 계단 오르내리기 (2026-12-10 사용자 결정 — 층을 바꾸는 데 시간이 0이라 1층에서 5층으로 순간이동했다): cl"
     },
     {
      "path": "scripts/units/squad.gd",
@@ -2222,18 +2248,18 @@
     },
     {
      "path": "scripts/units/unit_system.gd",
-     "lines": 503,
+     "lines": 517,
      "class": "UnitSystem",
      "doc": "현장의 모든 출동대·조·대원을 관리하고 이동 명령을 처리한다. 각 객체는 id를 배열 인덱스로 쓴다. 보행 속도 (셀/초) vehicle_stats: data/units/vehicles.json (차종 -> 제원) 분대가 줄지어 걸을 때 앞사람과의 간격 (칸, data/units/firefighter.json line_gap_m — SimWorld가 넣는다"
     },
     {
      "path": "scripts/units/vehicle.gd",
-     "lines": 147,
+     "lines": 192,
      "class": "Vehicle",
-     "doc": "소방 차량 (펌프차·물탱크차). 위치는 차량 중심의 셀 좌표이다. 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다. 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8). 후진 속도 비율 차량 앞쪽 방향 (셀 좌표계 단위 벡터) 이동 목표 (차체 축 위의 점) 차체 크기 (셀) 65mm 관창(외부 방수) 방수량"
+     "doc": "소방 차량 (펌프차·물탱크차). 위치는 차량 중심의 셀 좌표이다. 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다. 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8). 후진 속도 비율 차량 앞쪽 방향 (셀 좌표계 단위 벡터) 이동 목표 (차체 축 위의 점) 남은 경유점 (차로 바꾸기 — 2026-12-10)"
     }
    ],
-   "lines": 1517,
+   "lines": 1641,
    "data": [
     "data/units/traits.json"
    ],
@@ -2247,7 +2273,11 @@
     "test_squads.gd",
     "test_unit_layout.gd",
     "test_units.gd",
+    "test_vehicle_block.gd",
+    "test_vehicle_lane.gd",
+    "test_vehicle_layout.gd",
     "test_walk_smooth.gd",
+    "test_withdraw_click.gd",
     "test_withdraw_heat.gd"
    ],
    "screen_checks": [
@@ -2273,20 +2303,20 @@
    ],
    "used_by": [
     {
+     "id": "M3",
+     "refs": 15
+    },
+    {
      "id": "M4",
+     "refs": 14
+    },
+    {
+     "id": "S2",
      "refs": 14
     },
     {
      "id": "M10",
      "refs": 13
-    },
-    {
-     "id": "S2",
-     "refs": 13
-    },
-    {
-     "id": "M3",
-     "refs": 11
     },
     {
      "id": "M7",
@@ -2330,7 +2360,7 @@
    "files": [
     {
      "path": "scripts/simulation/ems_system.gd",
-     "lines": 623,
+     "lines": 793,
      "class": "EmsSystem",
      "doc": "구급대 현장처치·이송·인계 (SOP 400 구급 공통, 402 중증도 분류). 구조된 사람(밖으로 나온 요구조자)은 환자가 된다. 구조 때 상태로 중증도를 나눈다: 긴급(의식 잃음) / 응급(의식은 있지만 노출이 크거나 거동 불편) / 비응급 처치: 구급대 조가 환자 옆에서 정해진 시간 처치한다 (400-3.2). 긴급 환자는 처치가 늦으면 사망한다 이송:"
     },
@@ -2347,13 +2377,15 @@
      "doc": "요구조자. 연기(독성)와 열 노출량이 쌓이면 의식을 잃고, 더 쌓이면 사망한다. 발견되기 전에는 지휘관 화면에 나타나지 않는다. 독성·열 노출량 (FED). 합이 1이면 의식 잃음 업고 있는 조 (-1: 없음) 구조될 때의 상태 (의식 있음·의식 잃음) 구조해 내려놓은 곳 (P10-2 ⓒ): \"환자 집결지\"·\"분류소\"·\"구급차 옆\"·\"입구\"·\"\" (예전 방"
     }
    ],
-   "lines": 1623,
+   "lines": 1793,
    "data": [],
    "tests": [
     "test_dropoff.gd",
     "test_ems.gd",
+    "test_ems_transport.gd",
     "test_hospital_split.gd",
     "test_search_heat.gd",
+    "test_search_hose.gd",
     "test_victim_discovery.gd"
    ],
    "screen_checks": [],
@@ -2397,15 +2429,15 @@
      "refs": 7
     },
     {
-     "id": "M7",
-     "refs": 4
-    },
-    {
      "id": "M3",
-     "refs": 4
+     "refs": 5
     },
     {
      "id": "S2",
+     "refs": 5
+    },
+    {
+     "id": "M7",
      "refs": 4
     },
     {
@@ -2478,12 +2510,12 @@
     },
     {
      "path": "scripts/simulation/sim_world.gd",
-     "lines": 1476,
+     "lines": 1539,
      "class": "SimWorld",
      "doc": "시뮬레이션 전체 상태. 화면 노드에 의존하지 않는다. 명령은 issue()로 받아 다음 틱 시작 시 실행하고 기록한다. 한 틱의 순서: 명령(투입·지연 판정) → 문 작업 → 열기 접근 판정 → 진입 통제 → 이동 → 후착대 도착 → 대원 상태 → 구조(운반·검색) → 물 → 화재 → 특수현상 → 불씨·재발화 → 인접 건물·가스·붕괴 → 고수준 명령 → 요"
     }
    ],
-   "lines": 1666,
+   "lines": 1729,
    "data": [
     "data/cards/card_params.json",
     "data/cards/cards.json",
@@ -2516,6 +2548,10 @@
      "refs": 8
     },
     {
+     "id": "M3",
+     "refs": 7
+    },
+    {
      "id": "M9",
      "refs": 6
     },
@@ -2525,10 +2561,6 @@
     },
     {
      "id": "M1",
-     "refs": 6
-    },
-    {
-     "id": "M3",
      "refs": 6
     },
     {
@@ -2594,11 +2626,11 @@
      "refs": 7
     },
     {
-     "id": "M1",
-     "refs": 5
+     "id": "M3",
+     "refs": 7
     },
     {
-     "id": "M3",
+     "id": "M1",
      "refs": 5
     },
     {

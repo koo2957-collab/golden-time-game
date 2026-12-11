@@ -292,6 +292,10 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s 열기로 닫지 못함 — %s" % [e.room, e.crew]
 		"watch_start":
 			text = "%s 재발화 감시 — 탄 방을 차례로 확인 — %s" % [e.level, e.crew]
+		"self_spray":
+			text = "%s 가까이 불 — 스스로 방수 실시 — %s" % [e.room, e.crew]
+		"self_spray_done":
+			text = "가까운 불 진화, 방수 중지 — %s" % e.crew
 		"rekindle_found":
 			text = "%s 재발화 (화점 재발생) — %s" % [e.room, e.crew]
 		"mayday":

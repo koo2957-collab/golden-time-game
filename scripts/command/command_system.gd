@@ -129,6 +129,7 @@ const REPORT_PRIORITY := {
 	"plan_diff_found": Radio.Priority.KEY_FACTOR,
 	"mission_withdraw": Radio.Priority.SAFETY,
 	"overhaul_done": Radio.Priority.KEY_FACTOR,
+	"self_spray": Radio.Priority.KEY_FACTOR,
 }
 ## 최초 상황보고 보기 (SOP 101-2.1). 연소 상황 보기는 층 수에 따라 fire_options()로 만든다.
 const REPORT_OPTIONS := {

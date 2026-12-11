@@ -43,6 +43,8 @@ var perception: Perception
 var rescue: RescueSystem
 var hazards: HazardSystem
 var rekindle: RekindleSystem
+## 가까운 불 스스로 대응 (잔불 1번, 2026-12-10)
+var nearby_fire: NearbyFireSystem
 var tactical: TacticalSystem
 var exposure: ExposureSystem
 var gas: GasSystem
@@ -223,6 +225,12 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.ems.return_scene = sim.command.resources.drive_back
 	sim.tactical = TacticalSystem.new(sim.fire, sim.units, sim.water, sim.doors, sim.rescue, sim.events)
 	sim.tactical.safety = safety
+	sim.nearby_fire = NearbyFireSystem.new(sim.water, sim.fire, sim.units, fire_config, sim.events)
+	sim.nearby_fire.rekindle = sim.rekindle
+	sim.nearby_fire.tactical = sim.tactical
+	sim.nearby_fire.rescue = sim.rescue
+	sim.nearby_fire.doors = sim.doors
+	sim.nearby_fire.withdrawing = func(id: int) -> bool: return safety.withdrawing.has(id)
 	sim.tactical.perception = sim.perception
 	sim.command.tactical = sim.tactical
 	sim.tactical.ems = sim.ems
@@ -1386,6 +1394,7 @@ func _step() -> void:
 	conditions.after_move(dt, clock.tick)
 	rescue.step_after_move(dt, clock.tick)
 	water.step(dt, clock.tick)
+	nearby_fire.step(clock.tick)
 	fire.step(dt, clock.tick)
 	hazards.step(clock.tick)
 	rekindle.step(dt, clock.tick)

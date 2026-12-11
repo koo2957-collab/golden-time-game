@@ -103,7 +103,8 @@
     "panel_fire_floor": "수신기 확인",
     "plan_diff_found": "도면과 다름",
     "mission_withdraw": "철수",
-    "overhaul_done": "잔화 정리 끝"
+    "overhaul_done": "잔화 정리 끝",
+    "self_spray": "가까운 불"
   },
   "by_text": [
     ["파괴 개방 허가", "파괴 허가 요청"],

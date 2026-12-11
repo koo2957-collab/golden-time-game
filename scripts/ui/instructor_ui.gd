@@ -11,6 +11,7 @@ var _note: LineEdit
 var _mode: OptionButton
 var _difficulty: OptionButton
 var _realism: OptionButton
+var _show_dev: CheckBox
 var _status: Label
 var _spins: Dictionary = {}  # "표.키" -> SpinBox
 var _defaults: Dictionary = {}  # "표.키" -> 기본값
@@ -76,6 +77,10 @@ func _ready() -> void:
 		_realism.add_item(r)
 	_realism.select(maxi(0, ["훈련", "실전", "악조건"].find(str(settings.get("defaults", {}).get("realism", "실전")))))
 	defs.add_child(_realism)
+	_show_dev = CheckBox.new()
+	_show_dev.text = "개발용 시나리오 보이기"
+	_show_dev.button_pressed = bool(settings.get("show_dev", false))
+	defs.add_child(_show_dev)
 	box.add_child(defs)
 	# 수치
 	box.add_child(_label("수치 덮어쓰기 — 기본값은 교재·추정값 (마우스를 올리면 설명). 바꾼 값은 결과 파일에 기록된다", Color("94a3b8")))
@@ -142,7 +147,7 @@ func collect() -> Dictionary:
 		"mode": "교육" if _mode.selected == 1 else "평가",
 		"difficulty": ["", "입문", "중급", "상급"][_difficulty.selected],
 		"realism": ["훈련", "실전", "악조건"][_realism.selected],
-	}}
+	}, "show_dev": _show_dev.button_pressed}
 	if _weekly.selected > 0:
 		out["weekly"] = {"scenario": _scenario_ids[_weekly.selected], "note": _note.text}
 	return out

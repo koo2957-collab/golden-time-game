@@ -230,7 +230,7 @@
     },
     {
      "path": "scripts/ui/sprite_art.gd",
-     "lines": 220,
+     "lines": 282,
      "class": "SpriteArt",
      "doc": "구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금처럼 도형으로 그린다. 방향: 칸 좌표 각도 45° 단위 (0 = +x 화면 오른쪽 아래, 2 = +y 왼쪽 아래 …). 가구는 4방향(앞이 0"
     },
@@ -247,7 +247,7 @@
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 13337,
+   "lines": 13399,
    "data": [
     "data/art.json",
     "data/ui/city.json",
@@ -647,7 +647,7 @@
     },
     {
      "id": "S3",
-     "refs": 2
+     "refs": 1
     },
     {
      "id": "S4",
@@ -699,24 +699,38 @@
     },
     {
      "path": "scripts/ui/instructor_ui.gd",
-     "lines": 177,
+     "lines": 182,
      "class": "InstructorUi",
      "doc": "교관 설정 화면 (시작 화면에서 연다). 이번 주 훈련 시나리오와 안내 문구, 시작 화면 기본값, 수치 덮어쓰기(화재 위험·구급·대원 안전)를 user://instructor.json에 저장한다. 결과 파일에는 바뀐 수치가 함께 남는다 (instructor_params). 화면 값 → 설정 사전 (기본값과 같은 수치는 넣지 않는다)"
     },
     {
+     "path": "scripts/ui/scenario_groups.gd",
+     "lines": 70,
+     "class": "ScenarioGroups",
+     "doc": "훈련 고르기 화면의 건물 종류 탭과 카드 글 (data/ui/scenario_groups.json, 2026-12-11 첫 화면) 탭 목록 [{id, name, items}] — items 는 ScenarioLoader.list() 의 항목. 빈 탭은 뺀다. 표에 없는 시나리오(직접 추가한 것)는 맨 끝 '추가' 탭, 개발용은 show_dev 일 때만 그 "
+    },
+    {
      "path": "scripts/ui/scenario_menu.gd",
-     "lines": 374,
+     "lines": 336,
      "class": "ScenarioMenu",
-     "doc": "시작 화면: 시나리오 목록·설명·검증 결과. 문제가 있는 시나리오는 시작할 수 없다. 게임 종료 버튼 (확인 창은 main이 띄운다, 기획안 8-4) 시작 화면 배경 그림과 그 위를 덮는 어둡기 (화면 설정값) 열려 있는 내 기록·교관 설정 화면 자료 출처 (P15): data/credits.json 배경 그림 위의 반투명 어두운 판 (목록·설명이 읽히게)"
+     "doc": "시작 화면 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식): 제목 화면: 큰 메뉴(훈련 시작·캠페인·내 기록·설정, 종료), 오른쪽 위 교육생 프로필 훈련 시작 → 훈련 고르기(ScenarioPicker: 건물 종류 탭·카드), 설정 → 화면·소리·교관 설정·편집기·프로필·자료 출처 문제가 있는 시나리오는 시작할 수 없다. 개발용 시나리오"
+    },
+    {
+     "path": "scripts/ui/scenario_picker.gd",
+     "lines": 488,
+     "class": "ScenarioPicker",
+     "doc": "훈련 고르기 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식): 위에 건물 종류 탭, 왼쪽에 카드(외관 사진·이름·난이도 점·시간), 오른쪽에 고른 카드의 한 줄 요약·목표 3줄·교육/평가 스위치·접힌 세부 설정·시작. 카드 두 번 누르기·Enter = 시작, Esc = 뒤로 목표는 3줄까지 (나머지는 '외 N개') 위에 다른 창이 떠 있으"
     }
    ],
-   "lines": 1591,
+   "lines": 2116,
    "data": [
-    "data/credits.json"
+    "data/credits.json",
+    "data/ui/scenario_groups.json"
    ],
    "tests": [
     "test_cut_in.gd",
-    "test_editor.gd"
+    "test_editor.gd",
+    "test_title_menu.gd"
    ],
    "screen_checks": [
     "ui_end_menu.gd"
@@ -724,19 +738,15 @@
    "uses": [
     {
      "id": "M12",
-     "refs": 11
+     "refs": 12
+    },
+    {
+     "id": "M0",
+     "refs": 6
     },
     {
      "id": "M11",
      "refs": 4
-    },
-    {
-     "id": "M0",
-     "refs": 4
-    },
-    {
-     "id": "S2",
-     "refs": 2
     },
     {
      "id": "M10",
@@ -744,6 +754,10 @@
     },
     {
      "id": "S4",
+     "refs": 1
+    },
+    {
+     "id": "S2",
      "refs": 1
     }
    ],
@@ -1268,7 +1282,7 @@
     },
     {
      "path": "scripts/command/resource_system.gd",
-     "lines": 1166,
+     "lines": 1172,
      "class": "ResourceSystem",
      "doc": "자원의 동원과 관리 (SOP 103). 후착대 도착: 시나리오 도착표(arrivals) 시각에 차량이 지도 동쪽 끝에서 들어와 대기1단계 장소에 선다 대기1단계 (103-2.1.1): 차량이 서면 조가 내려 기다리고, 출동대명·인원·위치를 보고한다 (squad_staged 사건) 투입 (2.1.2): 대기 중인 출동대는 투입 명령을 받아야 움직인다 (무전은"
     },
@@ -1285,7 +1299,7 @@
      "doc": "구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·환자 집결지·진입통제선과 구급대 분류소. - 안전구역: 건물 밖 사각형 (칸). 낙하물 위험구역과 겹치면 경고만 한다 - 환자 집결지: 안전구역 안 한 점. 구급대가 분류소를 차리면 분류소가 집결지를 대신한다 - 진입통제선: 두 점을 잇는 선 (표시·기록용) 지휘관 지정은 무"
     }
    ],
-   "lines": 2434,
+   "lines": 2440,
    "data": [
     "data/units/dismount.json"
    ],
@@ -1562,9 +1576,9 @@
     },
     {
      "path": "scripts/scenario/instructor_settings.gd",
-     "lines": 64,
+     "lines": 70,
      "class": "InstructorSettings",
-     "doc": "교관 설정 (user://instructor.json). 교관이 시작 화면의 '교관 설정'에서 바꾼다. weekly: 이번 주 훈련 시나리오 {scenario: id, note} params: 수치 덮어쓰기 {표 이름: {키: 값}} — 표는 TABLES (화재 위험·구급·대원 안전) defaults: 시작 화면 기본값 {mode, difficulty} 실"
+     "doc": "교관 설정 (user://instructor.json). 교관이 시작 화면의 '교관 설정'에서 바꾼다. weekly: 이번 주 훈련 시나리오 {scenario: id, note} params: 수치 덮어쓰기 {표 이름: {키: 값}} — 표는 TABLES (화재 위험·구급·대원 안전) defaults: 시작 화면 기본값 {mode, difficulty} s"
     },
     {
      "path": "scripts/scenario/profile.gd",
@@ -1591,7 +1605,7 @@
      "doc": "시나리오 변형 (기획안 P9 \"발화 세대 번호와 요구조자 배치는 시드로 무작위\"): 시나리오 파일의 {F}·{F+1}·{F-1} 토큰을 발화층 숫자로 바꿔 읽는다. \"level\": \"{F+1}\"  → 숫자 (따옴표째 바뀜) \"{F}01호 거실\", \"{F}F_01_room1\" → 글 안의 숫자 발화층은 variation.fire_floor {base, min"
     }
    ],
-   "lines": 606,
+   "lines": 612,
    "data": [
     "data/campaign/campaign.json",
     "data/command/safety_params.json",
@@ -1633,7 +1647,7 @@
    "used_by": [
     {
      "id": "S3",
-     "refs": 11
+     "refs": 12
     },
     {
      "id": "S0",
@@ -2630,15 +2644,15 @@
      "refs": 7
     },
     {
+     "id": "S3",
+     "refs": 6
+    },
+    {
      "id": "M1",
      "refs": 5
     },
     {
      "id": "M6",
-     "refs": 4
-    },
-    {
-     "id": "S3",
      "refs": 4
     },
     {

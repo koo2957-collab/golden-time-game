@@ -1,0 +1,14 @@
+{
+  "_source": "화면 설정 — 훈련 고르기 화면의 건물 종류 탭 (2026-12-11 사용자 결정: 제목 화면 → 건물 종류별 카드, 프로스트펑크·도어 키커스 방식). 목록에 없는 시나리오(직접 추가한 것)는 '추가' 탭에 모인다",
+  "tabs": [
+    {"id": "basic", "name": "기본", "scenarios": ["tutorial_basics", "stage0_training_tower"]},
+    {"id": "house", "name": "주택", "scenarios": ["sop214_1_day_living", "sop214_2_night_upstairs", "sop214_3_kitchen_lpg", "sop214_4_alley"]},
+    {"id": "apartment", "name": "아파트", "scenarios": ["sop213_1_apartment_3f", "sop213_2_apartment_night", "sop213_3_15f_day_low", "sop213_4_15f_night_mid", "sop213_5_15f_winter_high", "sop222_1_highrise_25f", "stage1_2_piloti"]},
+    {"id": "commercial", "name": "상가·시장", "scenarios": ["sop212_1_commercial_kitchen", "stage3_1_market", "stage3_2_basement"]},
+    {"id": "large", "name": "대형 건물", "scenarios": ["stage3_3_warehouse", "stage4_1_supertall"]}
+  ],
+  "extra_tab": "추가",
+  "dev": ["dev_house_fire", "dev_squad_house_fire"],
+  "difficulty_dots": {"_source": "화면 설정 — 난이도 점 (3개 중 채운 수)", "튜토리얼": 1, "입문": 1, "중급": 2, "상급": 3},
+  "card_image_dir": "res://art/ui/scenarios"
+}

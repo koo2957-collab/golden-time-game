@@ -4,6 +4,7 @@ extends RefCounted
 ##   weekly: 이번 주 훈련 시나리오 {scenario: id, note}
 ##   params: 수치 덮어쓰기 {표 이름: {키: 값}} — 표는 TABLES (화재 위험·구급·대원 안전)
 ##   defaults: 시작 화면 기본값 {mode, difficulty}
+##   show_dev: 훈련 고르기에 개발용 시나리오도 보인다 (기본 false)
 ## 실제 게임(world)에서만 켠다 (active). 자동 테스트는 늘 기본 수치로 돈다.
 
 const PATH := "user://instructor.json"
@@ -61,3 +62,8 @@ static func changed_params() -> Array[String]:
 
 static func weekly() -> Dictionary:
 	return load_settings().get("weekly", {})
+
+
+## 훈련 고르기 화면에 개발용 시나리오를 보일까 (2026-12-11 첫 화면 — 평소에는 숨김)
+static func show_dev() -> bool:
+	return bool(load_settings().get("show_dev", false))

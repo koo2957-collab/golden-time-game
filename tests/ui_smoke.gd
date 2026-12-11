@@ -25,9 +25,12 @@ func _run() -> void:
 	_check("시나리오 목록에 개발용 시나리오", dev >= 0, true)
 	for s in menu.scenarios:
 		_check("시나리오 검증 통과: %s" % s.title, s.errors, PackedStringArray())
-	menu.select(dev)
+	# 첫 화면(2026-12-11): 제목 화면 → 훈련 고르기. 개발용 시나리오는 숨겨져 있으므로 보이게 켜고 고른다
+	menu.picker.load_scenarios(menu.scenarios, true)
+	menu.open_picker()
+	_check("훈련 고르기에서 개발용 시나리오 고름", menu.picker.select_id("dev_house_fire"), true)
 	# 배속·일시정지 조작을 확인하므로 훈련 난이도로 시작한다 (실전·악조건은 1배속 고정)
-	menu._realism.select(0)
+	menu.picker._realism.select(0)
 	_key(KEY_ENTER)
 	await process_frame
 	await process_frame

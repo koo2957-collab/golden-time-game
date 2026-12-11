@@ -25,7 +25,7 @@
      "keywords": ["ui_", "hud", "top_bar", "notice", "radio_sub", "side_panel", "chip", "tutorial", "selection", "command_card", "dispatch", "board", "team_strip", "minimap", "hint"]},
     {"id": "S3", "layer": "screen", "name": "시작 화면·메뉴",
      "does": "시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면",
-     "files": ["ui/scenario_menu.gd", "ui/campaign_ui.gd", "ui/editor_ui.gd", "ui/history_ui.gd", "ui/instructor_ui.gd", "ui/display_*.gd", "ui/debrief_ui.gd"],
+     "files": ["ui/scenario_menu.gd", "ui/scenario_picker.gd", "ui/scenario_groups.gd", "ui/campaign_ui.gd", "ui/editor_ui.gd", "ui/history_ui.gd", "ui/instructor_ui.gd", "ui/display_*.gd", "ui/debrief_ui.gd"],
      "keywords": ["menu", "editor", "display", "debrief_ui"]},
 
     {"id": "S4", "layer": "screen", "name": "소리",

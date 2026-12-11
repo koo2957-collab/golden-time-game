@@ -74,10 +74,9 @@ flowchart TB
   S2 -->|3| M8
   S2 -->|3| M11
   S2 -->|3| S3
-  S3 -->|11| M12
+  S3 -->|12| M12
+  S3 -->|6| M0
   S3 -->|4| M11
-  S3 -->|4| M0
-  S3 -->|2| S2
   S4 -->|4| M7
   S4 -->|3| M0
   M7 -->|14| M0
@@ -169,16 +168,16 @@ flowchart TB
 | 번호 | 모듈 | 하는 일 | 파일 | 줄 | 테스트 |
 | --- | --- | --- | --- | --- | --- |
 | S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1497 | 0 |
-| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 24 | 13337 | 19 |
+| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 24 | 13399 | 19 |
 | S2 | 조작·HUD·창 | 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트 | 33 | 13793 | 10 |
-| S3 | 시작 화면·메뉴 | 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면 | 8 | 1591 | 2 |
+| S3 | 시작 화면·메뉴 | 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면 | 10 | 2116 | 3 |
 | S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 1021 | 1 |
 | M7 | 지휘 명령·임무 | 지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직 | 11 | 4537 | 17 |
 | M8 | 질문 카드 | 대원이 판단을 무전으로 묻고 지휘관이 고르는 카드 — 정답·피드백·SOP 근거 (틀린 답도 그대로 수행) | 1 | 1018 | 7 |
 | M9 | 정보·무전·상황판 기록 | 대원 눈에 보이는 것(정보 안개), 무전 채널·우선순위, 보고된 정보만 쌓는 KnowledgeBoard, 도면 정보, 360° 둘러보기, 관계인 진술 | 8 | 1499 | 4 |
-| M10 | 단계·안전·자원·구역 | 활동 8단계·초진·완진, 대원 안전(RIT·긴급탈출·인원점검), 후착대 도착·대기단계·차량 배치, 안전구역·환자 집결지, 게임 종료 조건 | 6 | 2434 | 6 |
+| M10 | 단계·안전·자원·구역 | 활동 8단계·초진·완진, 대원 안전(RIT·긴급탈출·인원점검), 후착대 도착·대기단계·차량 배치, 안전구역·환자 집결지, 게임 종료 조건 | 6 | 2440 | 6 |
 | M11 | 평가·기록 | 사건 기록, 상태 샘플, SOP 규칙 판정·등급, 결과 출력, 대원 성장, 개인 기록 | 6 | 2323 | 5 |
-| M12 | 스테이지·캠페인·설정 | 시나리오 목록·검증·변형(발화층 무작위), 캠페인 장, 교관 설정, 프로필, 시나리오 편집 데이터 | 6 | 606 | 9 |
+| M12 | 스테이지·캠페인·설정 | 시나리오 목록·검증·변형(발화층 무작위), 캠페인 장, 교관 설정, 프로필, 시나리오 편집 데이터 | 6 | 612 | 9 |
 | M1 | 건물·문·길찾기 | 건물 도면 격자·방, 층·세대 변형과 집기, 계단실, 길찾기, 문 열기·파괴, 비상용승강기 | 6 | 1543 | 9 |
 | M2 | 화재·연기 | 칸 단위 가연물 착화·연소, 방(구획) 2층 연기 모델, 개구부 흐름, 플래시오버·백드래프트 | 6 | 1540 | 7 |
 | M3 | 방수·물·호스·배연 | 차량 물·소화전·중계 송수, 수관 연장, 관창 주수(직사·분무·3D 펄싱·페인팅), 방수포, 굴절차, 물탱크차 순환, 양압배연 | 8 | 3498 | 16 |
@@ -234,7 +233,7 @@ flowchart TB
 | [ui/rts_camera.gd](../scripts/ui/rts_camera.gd) | 110 | RTS 카메라. 방향키 이동, 휠 버튼 끌기 이동, 마우스 휠로 커서 위치 기준 줌. 실제 시간으로 움직이므로 일시정지 중에도 조작할 수 있다. 휠로 확대·축소했다 (커서 아래 지점의 world 좌표) — 줌으로 외 |
 | [ui/shadow_draw.gd](../scripts/ui/shadow_draw.gd) | 245 | 미리 그려 넣는 그림자·음영 (입체감 1단계, 2026-11-22). 입체 화면(FloorLayer)과 배경 도시(CityMassView)가 같이 쓴다. 1) 건물·차량·가구가 땅에 드리우는 그림자: 바닥 다각형을  |
 | [ui/smoke_look.gd](../scripts/ui/smoke_look.gd) | 53 | 연기 읽기 (2026-11-24 사용자 결정): 개구부로 나오는 연기의 색·속도·뻗는 길이를 그 방의 시뮬레이션 값으로 정한다. 화면 계산만 한다. 수치는 data/ui/smoke_look.json (교재 근거는 그 |
-| [ui/sprite_art.gd](../scripts/ui/sprite_art.gd) | 220 | 구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금 |
+| [ui/sprite_art.gd](../scripts/ui/sprite_art.gd) | 282 | 구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금 |
 | [ui/units_view.gd](../scripts/ui/units_view.gd) | 358 | 대원을 원형 아이콘으로 그린다. 색 = 출동대, 숫자 = 조 번호. 다른 층의 대원은 흐리게 표시한다. 선택된 조는 고리와 남은 경로를 표시한다. 발견한 요구조자: 상태별 색 마름모 + 이름표 방별 표시: 검색 완료 |
 | [ui/zone_draw.gd](../scripts/ui/zone_draw.gd) | 93 | 구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은  |
 
@@ -243,7 +242,7 @@ flowchart TB
 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트
 
 - 쓰는 모듈: M0(34), M7(21), S1(16), M5(14), M10(11), M1(7), M9(5), M6(5), M2(4), M8(3), M11(3), S3(3), M3(1)
-- 쓰이는 곳: S1(14), S0(9), S3(2), S4(1)
+- 쓰이는 곳: S1(14), S0(9), S3(1), S4(1)
 - 데이터: `data/commands.json`, `data/sop/hints.json`, `data/ui/board_style.json`, `data/ui/dispatch.json`, `data/ui/notices.json`, `data/ui/radio_chips.json`, `data/ui/side_panel.json`, `data/ui/speech.json`, `data/ui/top_bar.json`, `data/units/equipment.json`
 - 테스트: `test_board.gd`, `test_chip_group.gd`, `test_dispatch_prep.gd`, `test_dispatch_scenes.gd`, `test_hints.gd`, `test_notice_feed.gd`, `test_radio_subtitles.gd`, `test_side_panel.gd`, `test_text_lines.gd`, `test_tutorial.gd`
 - 화면 점검(창 띄움): `ui_clicks.gd`, `ui_command_card.gd`, `ui_pick.gd`, `ui_split.gd`, `ui_tour.gd`
@@ -288,10 +287,10 @@ flowchart TB
 
 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면
 
-- 쓰는 모듈: M12(11), M11(4), M0(4), S2(2), M10(1), S4(1)
+- 쓰는 모듈: M12(12), M0(6), M11(4), M10(1), S4(1), S2(1)
 - 쓰이는 곳: S0(3), S1(3), S2(3)
-- 데이터: `data/credits.json`
-- 테스트: `test_cut_in.gd`, `test_editor.gd`
+- 데이터: `data/credits.json`, `data/ui/scenario_groups.json`
+- 테스트: `test_cut_in.gd`, `test_editor.gd`, `test_title_menu.gd`
 - 화면 점검(창 띄움): `ui_end_menu.gd`
 
 | 파일 | 줄 | 하는 일 |
@@ -302,8 +301,10 @@ flowchart TB
 | [ui/display_ui.gd](../scripts/ui/display_ui.gd) | 181 | 화면·소리 설정 화면 (시작 화면에서 연다). 해상도·창/전체 화면·프레임 상한을 고르고 바로 적용해 user://display.json에 저장한다. 소리 음량(2026-12-07)은 갈래마다 0~100 — 움직이면 |
 | [ui/editor_ui.gd](../scripts/ui/editor_ui.gd) | 276 | 시나리오 편집기 화면 (시작 화면에서 연다). 기존 시나리오를 사본으로 불러와 제목·설명·출동 지령·난이도·제한 시간을 고치고, 도면을 클릭해 발화점·구조대상자·관계인 위치를 정한 뒤 저장한다. 데이터 처리는 Sce |
 | [ui/history_ui.gd](../scripts/ui/history_ui.gd) | 107 | 내 기록 화면 (시작 화면에서 연다). 지난 판의 등급·점수, 축별 성장(처음 3판 → 최근 3판), 익명 집계 내보내기. 다른 사람과의 순위 비교는 없다 (SOP 113-3.1.6). |
-| [ui/instructor_ui.gd](../scripts/ui/instructor_ui.gd) | 177 | 교관 설정 화면 (시작 화면에서 연다). 이번 주 훈련 시나리오와 안내 문구, 시작 화면 기본값, 수치 덮어쓰기(화재 위험·구급·대원 안전)를 user://instructor.json에 저장한다. 결과 파일에는 바뀐 |
-| [ui/scenario_menu.gd](../scripts/ui/scenario_menu.gd) | 374 | 시작 화면: 시나리오 목록·설명·검증 결과. 문제가 있는 시나리오는 시작할 수 없다. 게임 종료 버튼 (확인 창은 main이 띄운다, 기획안 8-4) 시작 화면 배경 그림과 그 위를 덮는 어둡기 (화면 설정값) 열려 |
+| [ui/instructor_ui.gd](../scripts/ui/instructor_ui.gd) | 182 | 교관 설정 화면 (시작 화면에서 연다). 이번 주 훈련 시나리오와 안내 문구, 시작 화면 기본값, 수치 덮어쓰기(화재 위험·구급·대원 안전)를 user://instructor.json에 저장한다. 결과 파일에는 바뀐 |
+| [ui/scenario_groups.gd](../scripts/ui/scenario_groups.gd) | 70 | 훈련 고르기 화면의 건물 종류 탭과 카드 글 (data/ui/scenario_groups.json, 2026-12-11 첫 화면) 탭 목록 [{id, name, items}] — items 는 ScenarioLoad |
+| [ui/scenario_menu.gd](../scripts/ui/scenario_menu.gd) | 336 | 시작 화면 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식): 제목 화면: 큰 메뉴(훈련 시작·캠페인·내 기록·설정, 종료), 오른쪽 위 교육생 프로필 훈련 시작 → 훈련 고르기(ScenarioPic |
+| [ui/scenario_picker.gd](../scripts/ui/scenario_picker.gd) | 488 | 훈련 고르기 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식): 위에 건물 종류 탭, 왼쪽에 카드(외관 사진·이름·난이도 점·시간), 오른쪽에 고른 카드의 한 줄 요약·목표 3줄·교육/평가 스위치·접 |
 
 ## S4 소리
 
@@ -392,7 +393,7 @@ flowchart TB
 | [command/mission_end_checker.gd](../scripts/command/mission_end_checker.gd) | 162 | 게임이 끝나는 조건 (기획안 8-3, P11-1). 시나리오 제한시간은 두지 않고 현장 상황으로 끝낸다. 작전 완료 / 조기 종료: 지휘관의 활동 종료 선언(CommandOrder "end"). 완진·연소·미검색 + |
 | [command/phase_system.gd](../scripts/command/phase_system.gd) | 202 | 활동 단계와 종료 체계 (SOP 111~113, 202-6, 소방전술 I 현장지휘권 확립 8단계). ① 출동·도착 → ② 지휘권 확립 → ③ 진압·인명구조 → ④ 초진 → ⑤ 잔불정리·2차 검색 → ⑥ 완진 선언 → |
 | [command/placement.gd](../scripts/command/placement.gd) | 73 | 선착대 차량 배치 (SOP 200-3.1.1). 시나리오 approach.options 중 하나를 출동 중 장면(DispatchUi)에서 고르면 선착 출동대 차량이 그 자리에 선다. 배치마다 장단점(낙하물·화염, 후 |
-| [command/resource_system.gd](../scripts/command/resource_system.gd) | 1166 | 자원의 동원과 관리 (SOP 103). 후착대 도착: 시나리오 도착표(arrivals) 시각에 차량이 지도 동쪽 끝에서 들어와 대기1단계 장소에 선다 대기1단계 (103-2.1.1): 차량이 서면 조가 내려 기다리고 |
+| [command/resource_system.gd](../scripts/command/resource_system.gd) | 1172 | 자원의 동원과 관리 (SOP 103). 후착대 도착: 시나리오 도착표(arrivals) 시각에 차량이 지도 동쪽 끝에서 들어와 대기1단계 장소에 선다 대기1단계 (103-2.1.1): 차량이 서면 조가 내려 기다리고 |
 | [command/safety_system.gd](../scripts/command/safety_system.gd) | 605 | 대원 안전 지휘 (2025 SOP 108·109, SSG 9). 긴급탈출 선언 (109-1.2): 대원이 쓰러지면 같은 조가 "긴급탈출"을 3회 송신한다. 조 전원이 쓰러지면 무응답으로 본다 (109-1.1) 무선  |
 | [command/zone_system.gd](../scripts/command/zone_system.gd) | 226 | 구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·환자 집결지·진입통제선과 구급대 분류소. - 안전구역: 건물 밖 사각형 (칸). 낙하물 위험구역과 겹치면 경고만 한다 - 환자 집결지 |
 
@@ -419,7 +420,7 @@ flowchart TB
 시나리오 목록·검증·변형(발화층 무작위), 캠페인 장, 교관 설정, 프로필, 시나리오 편집 데이터
 
 - 쓰는 모듈: M0(7), M1(2), M9(1), M11(1)
-- 쓰이는 곳: S3(11), S0(2), M11(2), M0(2)
+- 쓰이는 곳: S3(12), S0(2), M11(2), M0(2)
 - 데이터: `data/campaign/campaign.json`, `data/command/safety_params.json`, `data/fire/hazard_params.json`, `data/scenarios`, `data/scenarios/ (기본 제공) + user://scenarios/ (직접 추가). meta(SOP·난이도·역할·예상 시간·요약)를 읽는다
 ##   검증: 필수 항목, 파일 경로, 좌표가 도면 안·올바른 칸인지, 방·문·차종·출동대·규칙 id. 문제는 한글 문장으로 돌려준다
 
@@ -429,7 +430,7 @@ const DIRS := [`, `data/units/ems_params.json`
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
 | [scenario/campaign.gd](../scripts/scenario/campaign.gd) | 79 | 캠페인 뼈대 (data/campaign/campaign.json). 장마다 시나리오를 묶고, 앞 장을 min_grade 이상으로 끝내면 다음 장이 열린다. 진행은 내 기록(결과 파일)의 최고 등급으로 계산한다. 좋은 |
-| [scenario/instructor_settings.gd](../scripts/scenario/instructor_settings.gd) | 64 | 교관 설정 (user://instructor.json). 교관이 시작 화면의 '교관 설정'에서 바꾼다. weekly: 이번 주 훈련 시나리오 {scenario: id, note} params: 수치 덮어쓰기 {표 이 |
+| [scenario/instructor_settings.gd](../scripts/scenario/instructor_settings.gd) | 70 | 교관 설정 (user://instructor.json). 교관이 시작 화면의 '교관 설정'에서 바꾼다. weekly: 이번 주 훈련 시나리오 {scenario: id, note} params: 수치 덮어쓰기 {표 이 |
 | [scenario/profile.gd](../scripts/scenario/profile.gd) | 36 | 교육생 프로필 (기획안 8-4 화면 흐름 '프로필(이름·소속)', P11-1). 결과 파일·결과 CSV(교관 제출용)에만 쓰고, 순위는 만들지 않는다 (SOP 113-3.1.6 지도·개선 용도). {name, uni |
 | [scenario/scenario_draft.gd](../scripts/scenario/scenario_draft.gd) | 164 | 시나리오 편집기의 데이터 (화면과 분리). 기존 시나리오를 사본으로 불러와 고치고 user://scenarios/에 저장한다. 저장할 때 ScenarioLoader.validate로 검증해 한글 오류를 돌려준다. 기 |
 | [scenario/scenario_loader.gd](../scripts/scenario/scenario_loader.gd) | 175 | 시나리오 목록과 검증. 목록: res://data/scenarios/ (기본 제공) + user://scenarios/ (직접 추가). meta(SOP·난이도·역할·예상 시간·요약)를 읽는다 검증: 필수 항목, 파일 |
@@ -553,7 +554,7 @@ const DIRS := [`, `data/units/ems_params.json`
 EventBus·GameManager 오토로드, 고정 틱 시계, SimWorld(한 틱의 순서 — 모든 시뮬레이션 시스템을 묶는다), 다시 하기, JSON·수치 표 읽기
 
 - 쓰는 모듈: M4(10), M7(8), M3(7), M9(6), M5(6), M1(6), M10(5), M2(4), M11(3), M6(3), M12(2), M8(1)
-- 쓰이는 곳: S2(34), M4(16), S1(15), M7(14), M10(10), M11(8), S0(7), M9(7), M12(7), M3(7), M1(5), M6(4), S3(4), M8(3), M5(3), S4(3), M2(2)
+- 쓰이는 곳: S2(34), M4(16), S1(15), M7(14), M10(10), M11(8), S0(7), M9(7), M12(7), M3(7), S3(6), M1(5), M6(4), M8(3), M5(3), S4(3), M2(2)
 - 데이터: `data/cards/card_params.json`, `data/cards/cards.json`, `data/command/phase_params.json`, `data/command/radio_params.json`, `data/command/safety_params.json`, `data/command/survey_params.json`, `data/commands.json`, `data/fire/fire_params.json`, `data/fire/hazard_params.json`, `data/materials/materials.json`, `data/units/ems_params.json`, `data/units/equipment.json`, `data/units/firefighter.json`, `data/units/vehicles.json`
 - 테스트: `test_replay.gd`, `test_sim_clock.gd`, `test_time_axis.gd`
 

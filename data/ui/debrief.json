@@ -1,0 +1,30 @@
+{
+  "_source": "게임 설정값 — 디브리핑 화면 모양 (2026-12-11 사용자 결정: 부분별 카드로 나누고, 위에 등급·5축 막대·기록 칸, 왼쪽 목차, 아래 단추는 '다시 보기'와 '나가기' 두 묶음으로 한 화면에)",
+  "colors": {
+    "bg": "#0b0f16",
+    "panel": "#121924",
+    "card": "#172030",
+    "card_border": "#263245",
+    "text": "#e2e8f0",
+    "dim": "#94a3b8",
+    "good": "#86efac",
+    "bad": "#fca5a5",
+    "warn": "#fde68a",
+    "quote": "#a5b4fc",
+    "accent": "#e3201b",
+    "nav_on": "#24324a",
+    "bar_bg": "#0d131c",
+    "shade": "#000000b0"
+  },
+  "margin": 28,
+  "gap": 12,
+  "nav_width": 230,
+  "badge": 118,
+  "axis_name_width": 120,
+  "axis_bar": [210, 10],
+  "card_bar": [180, 8],
+  "moments_width": 300,
+  "button_h": 46,
+  "summary_max": 3,
+  "font": {"body": 17, "title": 19, "small": 14, "badge": 64, "head": 28, "tile_value": 24, "button": 16}
+}

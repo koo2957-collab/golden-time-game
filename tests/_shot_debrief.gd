@@ -1,7 +1,7 @@
 extends SceneTree
 ## 디브리핑 글 점검 사진 (점검용, 테스트 목록에 넣지 않음, 2026-12-08 글자 줄이기):
 ## godot --path . -s res://tests/_shot_debrief.gd -- 저장폴더 [시나리오] [진행 초]
-## 도착 뒤 정해진 시간 동안 봇 없이 돌린 다음 활동 종료 → 디브리핑 탭 4개를 차례로 찍는다
+## 도착 뒤 정해진 시간 동안 봇 없이 돌린 다음 활동 종료 → 디브리핑 목차 5개를 차례로 찍는다
 
 
 func _initialize() -> void:
@@ -46,8 +46,8 @@ func _run() -> void:
 	for i in 8:
 		await process_frame
 	var db = world.hud.debrief
-	for t in db.tab_count():
-		db._tabs.current_tab = t
+	for t in db.section_count():
+		db.show_section(t)
 		for i in 6:
 			await process_frame
 		root.get_texture().get_image().save_png(out + "debrief_%d.png" % t)

@@ -306,7 +306,7 @@ R4 추가: 트리거 arrival·rollover_sign·jump_risk·exposure_heating·shaft�
 
 | 요소 | 내용 |
 |---|---|
-| 개성 | `data/units/traits.json` (air·speed·heat 배율). 편성 members[].traits → `Firefighter.traits/air_factor/trait_speed/heat_factor`. 공기 소모(crew_condition_system)·이동(firefighter.step)·열 스트레스에 반영. HUD 조 상태 "개성: 이름 개성" |
+| 개성 | 2026-12-11 없앰 (대원 이름·개성·성장 없음 — 대원은 임무로 부른다: UnitSystem.name_by_role) |
 | 캠페인 | `data/campaign/campaign.json` (장: scenarios, min_grade), `scripts/scenario/campaign.gd` (`Campaign.progress`), 화면 `scripts/ui/campaign_ui.gd`. 시작 화면 '캠페인' 버튼 → 도전 가능한 시나리오를 누르면 목록에서 고른다 |
 
 검증은 `tests/test_campaign.gd`.

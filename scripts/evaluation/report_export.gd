@@ -42,12 +42,6 @@ static func html(report: Dictionary) -> String:
 		for l in intel:
 			h.append("<li>%s</li>" % _esc(str(l)))
 		h.append("</ul>")
-	var growth: Array = report.get("growth_lines", [])
-	if not growth.is_empty():
-		h.append("<h2>대원 성장</h2><ul>")
-		for l in growth:
-			h.append("<li>%s</li>" % _esc(str(l)))
-		h.append("</ul>")
 	h.append("<h2>틀린 SOP 조항</h2><p>%s</p>" % _esc(", ".join(wrong_sops(report))))
 	h.append("<p class=\"dim\">결과는 지도·개선 용도로만 씁니다 (SOP 113-3.1.6). 판정 기준값 중 '추정'은 현장 검수 전 값입니다.</p></body></html>")
 	return "\n".join(h)

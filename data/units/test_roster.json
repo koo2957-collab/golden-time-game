@@ -7,23 +7,23 @@
       "type": "진압대",
       "color": "#3B82F6",
       "vehicles": [
-        {"type": "펌프차", "spawn": [10, 42], "heading": [1, 0], "driver": {"name": "김기현", "rank": "소방장"}},
-        {"type": "물탱크차", "spawn": [26, 42], "heading": [1, 0], "driver": {"name": "이상우", "rank": "소방교"}}
+        {"type": "펌프차", "spawn": [10, 42], "heading": [1, 0], "driver": {"rank": "소방장"}},
+        {"type": "물탱크차", "spawn": [26, 42], "heading": [1, 0], "driver": {"rank": "소방교"}}
       ],
       "crews": [
         {
           "spawn": [10, 23],
           "thermal_camera": true,
           "members": [
-            {"name": "김도현", "rank": "소방위", "role": "진압대장"},
-            {"name": "이준호", "rank": "소방교", "role": "관창수"}
+            {"rank": "소방위", "role": "진압대장"},
+            {"rank": "소방교", "role": "관창수"}
           ]
         },
         {
           "spawn": [13, 23],
           "members": [
-            {"name": "박성민", "rank": "소방장", "role": "관창보조"},
-            {"name": "정우진", "rank": "소방사", "role": "관창보조"}
+            {"rank": "소방장", "role": "관창보조"},
+            {"rank": "소방사", "role": "관창보조"}
           ]
         }
       ]
@@ -38,15 +38,15 @@
           "spawn": [17, 23],
           "thermal_camera": true,
           "members": [
-            {"name": "최현수", "rank": "소방위", "role": "구조대장"},
-            {"name": "강민재", "rank": "소방장", "role": "구조대원"}
+            {"rank": "소방위", "role": "구조대장"},
+            {"rank": "소방장", "role": "구조대원"}
           ]
         },
         {
           "spawn": [20, 23],
           "members": [
-            {"name": "윤태경", "rank": "소방교", "role": "구조대원"},
-            {"name": "한지훈", "rank": "소방사", "role": "구조대원"}
+            {"rank": "소방교", "role": "구조대원"},
+            {"rank": "소방사", "role": "구조대원"}
           ]
         }
       ]

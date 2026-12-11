@@ -1,5 +1,6 @@
 extends TestSuite
-## R12: 디브리핑 확장 — 인쇄용 보고서·CSV(기획안 8-1 ⑤), 대원 성장(6-2), 리플레이 보기(명령 없이 기록대로)
+## R12: 디브리핑 확장 — 인쇄용 보고서·CSV(기획안 8-1 ⑤), 리플레이 보기(명령 없이 기록대로)
+## 2026-12-11: 부분별 카드 화면, 나가기 단추(메인 메뉴로·게임 종료), 대원 성장 없앰
 
 const TMP := "user://test_r12"
 
@@ -29,29 +30,6 @@ func test_html_and_csv() -> void:
 		DirAccess.remove_absolute(TMP + "/" + f)
 
 
-func test_crew_growth() -> void:
-	var path := TMP + "_growth.json"
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	assert_eq(str(CrewGrowth.level_of(0).name), "신임", "0 = 신임")
-	assert_eq(str(CrewGrowth.level_of(3).name), "일반", "3 = 일반")
-	assert_eq(str(CrewGrowth.level_of(15).name), "고참", "15 = 고참")
-	var sim := _finished_sim()
-	var report := Evaluator.evaluate(sim)
-	var lines := CrewGrowth.award(sim, report, path)
-	assert_true(not lines.is_empty(), "판을 마치면 경험치 (%s)" % [lines])
-	var xp := CrewGrowth.load_xp(path)
-	assert_true(float(xp.get("김도현", 0)) >= 4.0, "기본 3 + 참가 1 이상")
-	# 고참으로 시작하면 공기를 덜 쓴다
-	var sim2 := SimWorld.from_scenario(DEV_SCENARIO_PATH)
-	var ff := sim2.units.get_crew(0).leader
-	var before := ff.air_factor
-	sim2.apply_growth({ff.name: 20})
-	assert_eq(ff.grade, "고참", "고참")
-	assert_true(ff.air_factor < before, "고참은 공기를 덜 쓴다")
-	DirAccess.remove_absolute(path)
-
-
 func test_view_only_replay_ignores_commands() -> void:
 	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH)
 	sim.view_only = true
@@ -63,11 +41,53 @@ func test_view_only_replay_ignores_commands() -> void:
 	assert_eq(sim.command_log.entries.size(), 1, "기록된 명령은 넣는다")
 
 
-func test_replay_keeps_growth() -> void:
-	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH, true, 5)
-	sim.apply_growth({"김도현": 20})
-	sim.step_ticks(30)
-	var r := Replay.begin(DEV_SCENARIO_PATH, sim.issued, 30, 5, "", "", sim.growth)
-	while not r.step(50):
-		pass
-	assert_eq(r.sim.units.get_crew(0).leader.grade, "고참", "다시 하기에도 같은 성장")
+func _debrief() -> DebriefUi:
+	var sim := _finished_sim()
+	var report := Evaluator.evaluate(sim)
+	var ui := DebriefUi.new()
+	ui.show_report(report, "user://x.json")
+	return ui
+
+
+func test_debrief_sections() -> void:
+	var ui := _debrief()
+	assert_eq(ui.section_count(), 5, "요약 + 4단계")
+	assert_eq(ui.section, 0, "처음에는 요약")
+	assert_true(ui.section_text().contains("잘한 점") and ui.section_text().contains("고칠 점"), "요약: 잘한 점·고칠 점 카드")
+	ui.show_section(3)
+	assert_true(ui.section_text().contains("SOP"), "③ 원인: SOP 근거")
+	for a: Dictionary in ui.report.axes:
+		assert_true(ui.section_text().contains(str(a.name)), "③ 축 카드 %s" % a.name)
+	ui.show_section(1)
+	assert_true(ui.section_text().contains("학습 목표"), "① 계획")
+	ui.show_section(2)
+	assert_true(ui.section_text().contains("타임라인"), "② 실제")
+	ui.show_section(4)
+	assert_true(not ui.section_text().contains("대원 성장"), "대원 성장 줄 없음")
+	ui.free()
+
+
+func test_exit_buttons_fit_and_fire() -> void:
+	var ui := _debrief()
+	for id in ["replay", "view", "export", "restart", "menu", "quit"]:
+		assert_true(ui.buttons.has(id), "단추 %s" % id)
+	var w := float(ProjectSettings.get_setting("display/window/size/viewport_width")) - 2.0 * DebriefUi.num("margin")
+	assert_true(ui.bar_min_width() <= w, "아래 단추 줄이 화면 안에 들어간다 (%.0f / %.0f)" % [ui.bar_min_width(), w])
+	var got := {"menu": 0, "quit": 0}
+	ui.menu_requested.connect(func() -> void: got.menu += 1)
+	ui.quit_requested.connect(func() -> void: got.quit += 1)
+	(ui.buttons.menu as Button).pressed.emit()
+	assert_eq(got.menu, 1, "메인 메뉴로")
+	(ui.buttons.quit as Button).pressed.emit()
+	assert_true(ui.quit_confirm_visible(), "게임 종료는 확인 창부터")
+	assert_eq(got.quit, 0, "확인 전에는 끝나지 않는다")
+	ui.confirm_quit()
+	assert_eq(got.quit, 1, "확인하면 종료")
+	assert_true(not ui.quit_confirm_visible(), "확인 창 닫힘")
+	ui.free()
+
+
+func test_no_growth_in_report() -> void:
+	var report := Evaluator.evaluate(_finished_sim())
+	assert_true(not report.has("growth_lines"), "성장 기록 없음")
+	assert_true(not ReportExport.html(report).contains("대원 성장"), "보고서에도 없음")

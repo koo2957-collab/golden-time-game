@@ -14,7 +14,6 @@
   "building": "res://data/buildings/house_2f.json",
   "roster": "res://data/units/squad_roster.json",
   "commander": {
-    "name": "서정호",
     "rank": "소방경",
     "title": "선착대장",
     "spawn": [

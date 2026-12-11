@@ -62,15 +62,15 @@ func test_member_numbers_and_roles() -> void:
 				assert_eq(model.member_label(ff, res.crews[0])[1], "구조대원", "구조대원")
 
 
-func test_names_only_in_tooltip() -> void:
+func test_rank_and_role_in_tooltip() -> void:
 	var sim := _sim()
 	var model := SelectionModel.new(sim)
 	var c := sim.units.crews[0]
 	var m := model.build([c.id] as Array[int], [] as Array[int], false, null)
 	assert_true(not m.is_empty(), "조를 고르면 모델이 있다")
 	var member: Dictionary = m.groups[0].members[0]
-	assert_true(not str(member.num).contains(c.leader.name) and not str(member.role).contains(c.leader.name), "창에 이름이 보이지 않는다")
-	assert_true(str(member.tip).contains(c.leader.name), "이름은 툴팁에")
+	# 2026-12-11: 대원 이름 없음 — 툴팁은 "계급 · 임무"
+	assert_true(str(member.tip).begins_with("%s · %s" % [c.leader.rank, c.leader.role]), "툴팁은 계급 · 임무 (%s)" % member.tip)
 	# 2026-12-07: 공기가 넉넉하면 막대를 숨긴다(-1), 툴팁에는 잔압
 	assert_true(float(member.air) < 0.0, "공기가 넉넉하면 막대 없음")
 	assert_true(str(member.tip).contains("잔압"), "잔압은 툴팁에")
@@ -86,7 +86,6 @@ func test_vehicle_driver_row() -> void:
 	var m := model.build([] as Array[int], [v.id] as Array[int], false, null)
 	var row: Dictionary = m.groups[0].members[0]
 	assert_eq(str(row.num), "운전원 · %s" % v.type, "운전원 · 차량 종류")
-	assert_true(not str(row.num).contains(v.driver_name) or v.driver_name == "", "운전원 이름은 창에 없다")
 	if v.tank_capacity > 0.0:
 		assert_true(m.bars.any(func(b: Dictionary) -> bool: return str(b.label) == "물탱크"), "물탱크 막대")
 

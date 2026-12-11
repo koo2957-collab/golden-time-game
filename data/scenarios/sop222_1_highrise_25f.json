@@ -32,7 +32,6 @@
     "speed_mps": 3
   },
   "commander": {
-    "name": "서정호",
     "rank": "소방경",
     "title": "선착대장",
     "spawn": [
@@ -555,7 +554,6 @@
     "time_s": 480,
     "name": "○○소방서 지휘대",
     "chief": {
-      "name": "한도윤",
       "rank": "소방령",
       "title": "지휘대장"
     },

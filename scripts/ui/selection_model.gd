@@ -206,13 +206,7 @@ func _member(ff: Firefighter, c: Crew) -> Dictionary:
 		extra.append("열화상카메라")
 	if c.has_item("fire_door_breaker") and ff == c.leader:
 		extra.append("방화문 파괴기")
-	var traits: PackedStringArray = []
-	if ff.grade != "":
-		traits.append(ff.grade)
-	traits.append_array(ff.traits)
-	if not traits.is_empty():
-		extra.append("개성: " + ", ".join(traits))
-	var tip := "%s %s%s" % [ff.rank, ff.name, " · " + ff.role if ff.role != "" else ""]
+	var tip := "%s · %s" % [ff.rank, ff.role] if ff.role != "" else ff.rank
 	tip += "
 공기 %s" % air_tip
 	if not extra.is_empty():
@@ -328,7 +322,7 @@ static func _thousands(value: float) -> String:
 func _commander_model() -> Dictionary:
 	var cmd := sim.command
 	var m := {"title": "현장지휘관", "chips": [], "bars": [], "warns": [], "groups": [], "compact": []}
-	m.title_tip = "%s %s (%s)\n우클릭: 이동 (건물 안으로는 혼자 들어가지 않음) · 관계인 우클릭: 다가가 질문" % [cmd.commander.rank, cmd.commander.name, cmd.commander_title]
+	m.title_tip = "%s %s\n우클릭: 이동 (건물 안으로는 혼자 들어가지 않음) · 관계인 우클릭: 다가가 질문" % [cmd.commander.rank, cmd.commander_title]
 	m.chips.append({"icon": "pin", "text": cmd.commander_position_text(), "color": SidePanelStyle.TEXT, "tip": "지휘 위치"})
 	m.chips.append({"icon": "person", "text": cmd.commander_title, "color": style.accent, "tip": ""})
 	var ask := cmd.survey.asking()

@@ -60,7 +60,7 @@ func test_treat_transport_handover_return() -> void:
 	var amb := sim.units.vehicles[-1]
 	assert_true(amb.away, "구급차는 현장을 떠남")
 	assert_true(sim.units.get_crew(crew).leader.aboard, "구급대원도 함께 감")
-	assert_true(sim.events.of_type("ems_depart")[0].driver.contains("민서준"), "운전원이 운전")
+	assert_true(sim.events.of_type("ems_depart")[0].driver == "운전원", "운전원이 운전")
 	_seconds(sim, 610.0)
 	assert_eq(p.stage, EmsSystem.Stage.HANDED, "병원 인계")
 	_seconds(sim, 610.0)
@@ -120,7 +120,7 @@ func test_only_ems_treats_and_move_cancels() -> void:
 
 func test_driver_and_data() -> void:
 	var sim := _sim()
-	assert_eq(sim.units.vehicles[0].driver_label(), "소방장 김기현", "펌프차 운전원")
+	assert_eq(sim.units.vehicles[0].driver_label(), "운전원", "펌프차 운전원 (이름 없음, 2026-12-11)")
 	assert_true(CommandCard.load_sets().has("ems"), "구급대 명령 카드 (P10-2)")
 	var sc := SimWorld.from_scenario("res://data/scenarios/sop214_1_day_living.json")
 	assert_true(sc.ems.hospital.contains("병원"), "시나리오 이송 병원")

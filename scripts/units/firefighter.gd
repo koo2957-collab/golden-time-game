@@ -45,18 +45,14 @@ var heat_stress := 0.0
 var heat_flux := 0.0
 ## 행동 불능 (공기 소진·열 스트레스 한계)
 var incapacitated := false
-## 개성 (data/units/traits.json): 공기 소모·걷는 속도·열 스트레스 배율
-var traits: Array[String] = []
+## 공기 소모·열 스트레스 배율 (테스트·악조건에서 바꾼다)
 var air_factor := 1.0
-var trait_speed := 1.0
 var heat_factor := 1.0
 ## 구급차에 타고 현장을 떠나 있음 (화면·선택에서 빠진다)
 var aboard := false
 var air_alarm_logged := false
 ## 출구까지 필요 공기(ℓ) — 건물 안에서만 계산 (R9)
 var exit_air_l := 0.0
-## 성장 단계 (신임·일반·숙련·고참, R12). 빈 문자열이면 성장 기록 없음
-var grade := ""
 ## "퇴각 건의"를 보고했는가 (밖에 나오면 다시 false)
 var exit_air_logged := false
 ## 공기호흡기 교체 진행 시간 (초)
@@ -150,7 +146,7 @@ func step(dt: float, speed_cells: float, corner_cut := 0.0, stair_s := Callable(
 		_stop_climb()
 		return
 	_keep_climb()
-	var budget := speed_cells * speed_factor * trait_speed * minf(crouch_factor, task_factor) * carry_factor * dt
+	var budget := speed_cells * speed_factor * minf(crouch_factor, task_factor) * carry_factor * dt
 	while budget > 0.0 and not path.is_empty():
 		var wp := path[0]
 		if wp.z != level:

@@ -54,8 +54,7 @@ var pending_supply := -1
 var tank_empty_logged := false
 ## 운전원 작업 (기획안 6-1 현장 작업 시간): {kind: hydrant|supply|fdc, label, remain, total, target, people}. 비어 있으면 없음
 var work: Dictionary = {}
-## 운전원 (기관원). 차량 명령은 운전원에게 내리는 지시다
-var driver_name := ""
+## 운전원 (기관원) 계급. 차량 명령은 운전원에게 내리는 지시다. 이름은 두지 않는다 (2026-12-11)
 var driver_rank := ""
 ## 환자 이송 등으로 현장을 떠나 있음 (화면·선택에서 빠진다)
 var away := false
@@ -66,7 +65,7 @@ var auto_home := false
 
 
 func driver_label() -> String:
-	return "%s %s" % [driver_rank, driver_name] if driver_name != "" else "운전원"
+	return "운전원"
 
 
 func display_name(squad_name: String) -> String:

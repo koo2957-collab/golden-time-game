@@ -690,4 +690,4 @@ static func describe_text(e: Dictionary) -> String:
 
 
 static func _driver(e: Dictionary) -> String:
-	return " (운전원 %s)" % e.driver if e.has("driver") else ""
+	return " (운전원)" if e.has("driver") else ""

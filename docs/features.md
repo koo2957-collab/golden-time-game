@@ -116,7 +116,7 @@
 | 번호 | 기능 | 지금 동작 | 주요 파일 | 연결 | 테스트 | 추천 | 결정 |
 |---|---|---|---|---|---|---|---|
 | F45 | 평가·디브리핑·다시 하기·보고서 | 5축 점수, 타임라인, 리플레이, PDF·CSV | evaluation/*, ui/debrief_ui, simulation/replay | 모든 사건 | test_evaluation, test_replay, test_scoring | ✅ (기능 완성에 맞춰 마지막에 다듬기) | |
-| F46 | 대원 성장(경험치) | 플레이마다 대원 경험 누적 | evaluation/crew_growth | F45 | test_history | ⏸ 핵심이 아님 | |
+| F46 | 대원 성장(경험치) | (2026-12-11 없앰 — 사용자 결정) | — | F45 | — | ✖ 없앰 | |
 | F47 | 시작 메뉴·캠페인·난이도 | 시나리오 목록, 캠페인, 훈련/실전/악조건 | ui/scenario_menu, ui/campaign_ui | — | test_campaign, test_realism | ✅ | |
 | F48 | 교관 모드·맵 편집기 | 교관 사건 넣기, 건물 편집기 | ui/instructor_ui, ui/editor_ui | — | test_editor | ⏸ 나중에 | |
 | F49 | 튜토리얼·힌트 | 15단계 안내(예전 조작으로 쓰여 있음) | ui/tutorial_ui, ui/hint_ui, data/tutorial | 전부 | test_tutorial, test_hints | ⏸ 맨 마지막에 완성 기능으로 다시 | |

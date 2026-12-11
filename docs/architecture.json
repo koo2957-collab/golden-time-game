@@ -37,12 +37,12 @@
     },
     {
      "path": "scripts/world.gd",
-     "lines": 1431,
+     "lines": 1426,
      "class": "",
      "doc": "게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판: Map(도면) / Effects(화염·연기) / Units(대원) 선택·이동·카메라는 현재 화면의 좌표 변환(ViewProjection)을 따른"
     }
    ],
-   "lines": 1499,
+   "lines": 1494,
    "data": [
     "data/scenarios/dev_house_fire.json"
    ],
@@ -70,10 +70,6 @@
      "refs": 3
     },
     {
-     "id": "M11",
-     "refs": 3
-    },
-    {
      "id": "M12",
      "refs": 2
     },
@@ -83,6 +79,10 @@
     },
     {
      "id": "M10",
+     "refs": 2
+    },
+    {
+     "id": "M11",
      "refs": 2
     },
     {
@@ -511,7 +511,7 @@
     },
     {
      "path": "scripts/ui/selection_model.gd",
-     "lines": 338,
+     "lines": 332,
      "class": "SelectionModel",
      "doc": "고른 조·차량·지휘관 → 오른쪽 정보 창 모델 (SelectionInfo 가 그린다). 2026-11-27 사용자 결정: - 대원 이름 대신 \"대원1·2·3\" + 임무(관창수·관창보조 / 구조대원 / 주처치자·보조처치자). 팀장은 \"팀장\". 실제 이름은 툴팁에만 - 상태 글 대신 칩(위치·지금 하는 일)·막대(공기·열·수관·작업 진행)·빨간 경고. 숫자는 "
     },
@@ -558,7 +558,7 @@
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 13793,
+   "lines": 13787,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
@@ -677,9 +677,9 @@
     },
     {
      "path": "scripts/ui/debrief_ui.gd",
-     "lines": 314,
+     "lines": 668,
      "class": "DebriefUi",
-     "doc": "디브리핑 화면 (SOP 113-2.1). 활동이 끝나면 전체 화면으로 띄운다. 머리: 등급·점수·축별 점수 (대원 안전·인명구조 기준에 못 미치면 등급 상한, 108-1.2·214-2.1) ① 무엇을 계획했나  ② 실제로 무슨 일이 (타임라인·숨은 정보 공개)  ③ 왜 일어났나 (판단 → 결과 → 조항) ④ 다음에는 (고칠 점·잘한 점, 113-3.1 칭찬"
+     "doc": "디브리핑 화면 (SOP 113-2.1). 활동이 끝나면 전체 화면으로 띄운다. (2026-12-11 사용자 결정 — 부분별 카드) 위: 등급 배지 · 시나리오와 종료 사유 · 5축 막대 / 기록 칸 6개 (초진·완진·사용 수량·수손·재발화·소실) 왼쪽 목차: 요약(잘한 점·고칠 점) · ① 무엇을 계획했나 · ② 실제로 무슨 일이 · ③ 왜 일어났나(축별 "
     },
     {
      "path": "scripts/ui/display_settings.gd",
@@ -730,9 +730,10 @@
      "doc": "훈련 고르기 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식): 위에 건물 종류 탭, 왼쪽에 카드(외관 사진·이름·난이도 점·시간), 오른쪽에 고른 카드의 한 줄 요약·목표 3줄·교육/평가 스위치·접힌 세부 설정·시작. 카드 두 번 누르기·Enter = 시작, Esc = 뒤로 목표는 3줄까지 (나머지는 '외 N개') 위에 다른 창이 떠 있으"
     }
    ],
-   "lines": 2116,
+   "lines": 2470,
    "data": [
     "data/credits.json",
+    "data/ui/debrief.json",
     "data/ui/scenario_groups.json"
    ],
    "tests": [
@@ -750,7 +751,7 @@
     },
     {
      "id": "M0",
-     "refs": 6
+     "refs": 7
     },
     {
      "id": "M11",
@@ -880,7 +881,7 @@
     },
     {
      "path": "scripts/command/command_system.gd",
-     "lines": 2037,
+     "lines": 2038,
      "class": "CommandSystem",
      "doc": "현장지휘 계층. 근거: 2025 재난현장표준작전절차 (조항 번호는 이 판 기준). 지휘권 선언 + 최초 상황보고 (SOP 101-1.2, 2.1): 8개 항목 + 차량 진입·회차(교재 참고, 채점 안 함)를 무전으로 송신, 그때 확인할 수 있던 사실과 비교해 기록 진입 명령 (102-5.2): 명령을 받은 출동대만 건물 안으로 들어간다. 지휘관은 혼자 들어"
     },
@@ -933,7 +934,7 @@
      "doc": "고수준 명령 (분대 명령칸). 명령 하나에 SOP 순서대로 여러 행동이 자동으로 이어진다. 진압 (attack): 수관 연장(호스부터 — 자기 펌프차 후면에서 꺼낸다, 2026-11-24) → 길의 닫힌 문 개방 → 접근·분무 방수 (WaterSystem) → 그 방 불이 꺼지면 방수 중지 외부 방수 (exterior): 밖에서 직사로 연소 확대 저지 수색"
     }
    ],
-   "lines": 4537,
+   "lines": 4538,
    "data": [
     "data/command/mission_params.json",
     "data/command/radio_lines.json"
@@ -1420,12 +1421,6 @@
    "does": "사건 기록, 상태 샘플, SOP 규칙 판정·등급, 결과 출력, 대원 성장, 개인 기록",
    "files": [
     {
-     "path": "scripts/evaluation/crew_growth.gd",
-     "lines": 72,
-     "class": "CrewGrowth",
-     "doc": "대원 성장 (기획안 6-2, R12): 판을 마칠 때마다 대원(이름 기준)에게 경험치가 쌓여 신임 → 일반 → 숙련 → 고참. 단계마다 공기 소모·열 스트레스 배율이 달라진다 (data/units/growth.json). 기록은 user://crew_growth.json. 판을 시작할 때 SimWorld.apply_growth로 적용하고, 그 값은 다시 하"
-    },
-    {
      "path": "scripts/evaluation/evaluator.gd",
      "lines": 1274,
      "class": "Evaluator",
@@ -1439,7 +1434,7 @@
     },
     {
      "path": "scripts/evaluation/report_export.gd",
-     "lines": 107,
+     "lines": 101,
      "class": "ReportExport",
      "doc": "교육 결과 출력 (기획안 8-1 ⑤ \"PDF·CSV\", R12): 인쇄용 HTML(브라우저에서 PDF로 저장) + 결과 CSV 한 줄. HTML에는 시나리오·등급·5축 점수·판정 항목·판단 요청 해설·틀린 SOP 조항이, CSV에는 교관이 모아 볼 요약이 들어간다. 인쇄용 HTML 문자열 점수가 절반 아래인 판정 항목의 SOP 조항 (중복 없이) CSV 한"
     },
@@ -1456,10 +1451,9 @@
      "doc": "평가용 상태 기록. 1초마다 사건 기록에 남지 않는 상태(연소 칸 수, 직접 지휘 수, 내부 대원)를 샘플링한다. 판정(Evaluator)은 활동이 끝난 뒤 사건 기록과 이 기록만 읽는다. 초마다: 연소 중인 칸 수 초마다: 현장지휘관이 직접 지휘하는 수 초마다: 건물 안 대원 수 공기호흡기 경보 뒤 건물 안에 있던 구간 [{ff, start_tick, e"
     }
    ],
-   "lines": 2323,
+   "lines": 2245,
    "data": [
-    "data/sop/rules.json",
-    "data/units/growth.json"
+    "data/sop/rules.json"
    ],
    "tests": [
     "test_debrief_ext.gd",
@@ -1472,7 +1466,7 @@
    "uses": [
     {
      "id": "M0",
-     "refs": 8
+     "refs": 6
     },
     {
      "id": "M10",
@@ -1533,15 +1527,7 @@
      "refs": 4
     },
     {
-     "id": "S0",
-     "refs": 3
-    },
-    {
      "id": "M9",
-     "refs": 3
-    },
-    {
-     "id": "M0",
      "refs": 3
     },
     {
@@ -1549,11 +1535,19 @@
      "refs": 3
     },
     {
+     "id": "S0",
+     "refs": 2
+    },
+    {
      "id": "M1",
      "refs": 2
     },
     {
      "id": "M6",
+     "refs": 2
+    },
+    {
+     "id": "M0",
      "refs": 2
     },
     {
@@ -2262,7 +2256,7 @@
     },
     {
      "path": "scripts/units/firefighter.gd",
-     "lines": 191,
+     "lines": 187,
      "class": "Firefighter",
      "doc": "대원 한 명. 위치는 셀 단위 좌표(셀 중심 = 정수 + 0.5)이다. 팀장 (분대 지휘관): 분대원 옆에서 통솔하고 무전·질문 카드의 주인이 된다 (2026-11-16 결정, 편성 파일 officer) 직전 틱의 위치 (화면 보간용) 계단 오르내리기 (2026-12-10 사용자 결정 — 층을 바꾸는 데 시간이 0이라 1층에서 5층으로 순간이동했다): cl"
     },
@@ -2280,15 +2274,13 @@
     },
     {
      "path": "scripts/units/vehicle.gd",
-     "lines": 192,
+     "lines": 191,
      "class": "Vehicle",
      "doc": "소방 차량 (펌프차·물탱크차). 위치는 차량 중심의 셀 좌표이다. 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다. 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8). 후진 속도 비율 차량 앞쪽 방향 (셀 좌표계 단위 벡터) 이동 목표 (차체 축 위의 점) 남은 경유점 (차로 바꾸기 — 2026-12-10)"
     }
    ],
-   "lines": 1670,
-   "data": [
-    "data/units/traits.json"
-   ],
+   "lines": 1665,
+   "data": [],
    "tests": [
     "test_crew_and_vision.gd",
     "test_crew_draw_spots.gd",
@@ -2296,6 +2288,7 @@
     "test_crew_trapped.gd",
     "test_heat_stop.gd",
     "test_numbers.gd",
+    "test_role_names.gd",
     "test_squads.gd",
     "test_unit_layout.gd",
     "test_units.gd",
@@ -2315,12 +2308,12 @@
      "refs": 4
     },
     {
-     "id": "M0",
+     "id": "M1",
      "refs": 3
     },
     {
-     "id": "M1",
-     "refs": 3
+     "id": "M0",
+     "refs": 2
     },
     {
      "id": "M11",
@@ -2528,7 +2521,7 @@
     },
     {
      "path": "scripts/simulation/replay.gd",
-     "lines": 49,
+     "lines": 48,
      "class": "Replay",
      "doc": "다시 하기: 같은 시나리오를 처음부터 다시 만들고, 기록된 명령을 내린 틱에 그대로 넣으며 target 틱까지 빠르게 진행한다. 시뮬레이션은 결정론적이므로(시드 난수만 쓴다) 그 시점의 상태가 원래 판과 같아진다. 화면이 멈추지 않도록 step()을 여러 프레임에 나눠 부른다. path 시나리오로 새로 시작해 entries([{tick, command}])"
     },
@@ -2540,12 +2533,12 @@
     },
     {
      "path": "scripts/simulation/sim_world.gd",
-     "lines": 1539,
+     "lines": 1525,
      "class": "SimWorld",
      "doc": "시뮬레이션 전체 상태. 화면 노드에 의존하지 않는다. 명령은 issue()로 받아 다음 틱 시작 시 실행하고 기록한다. 한 틱의 순서: 명령(투입·지연 판정) → 문 작업 → 열기 접근 판정 → 진입 통제 → 이동 → 후착대 도착 → 대원 상태 → 구조(운반·검색) → 물 → 화재 → 특수현상 → 불씨·재발화 → 인접 건물·가스·붕괴 → 고수준 명령 → 요"
     }
    ],
-   "lines": 1729,
+   "lines": 1714,
    "data": [
     "data/cards/card_params.json",
     "data/cards/cards.json",
@@ -2602,12 +2595,12 @@
      "refs": 4
     },
     {
-     "id": "M11",
+     "id": "M6",
      "refs": 3
     },
     {
-     "id": "M6",
-     "refs": 3
+     "id": "M11",
+     "refs": 2
     },
     {
      "id": "M12",
@@ -2640,10 +2633,6 @@
      "refs": 10
     },
     {
-     "id": "M11",
-     "refs": 8
-    },
-    {
      "id": "S0",
      "refs": 7
     },
@@ -2661,6 +2650,10 @@
     },
     {
      "id": "S3",
+     "refs": 7
+    },
+    {
+     "id": "M11",
      "refs": 6
     },
     {
@@ -2676,12 +2669,12 @@
      "refs": 3
     },
     {
-     "id": "M5",
+     "id": "S4",
      "refs": 3
     },
     {
-     "id": "S4",
-     "refs": 3
+     "id": "M5",
+     "refs": 2
     },
     {
      "id": "M2",

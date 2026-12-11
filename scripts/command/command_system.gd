@@ -305,9 +305,10 @@ func apply_scenario(data: Dictionary) -> void:
 	dispatch = data.get("dispatch", {})
 	report_truth = data.get("report_truth", {})
 	var cmd: Dictionary = data.get("commander", {})
-	commander.name = str(cmd.get("name", commander.name))
 	commander.rank = str(cmd.get("rank", ""))
 	commander_title = str(cmd.get("title", commander_title))
+	# 지휘관도 이름 없이 직책으로 부른다 (2026-12-11 사용자 결정)
+	commander.name = commander_title
 	var spawn: Array = cmd.get("spawn", [])
 	if spawn.size() >= 2:
 		commander.pos = Vector2(int(spawn[0]) + 0.5, int(spawn[1]) + 0.5)
@@ -1330,7 +1331,7 @@ func grade_report(answers: Dictionary) -> Dictionary:
 	hazards.sort()
 	items.append(_item(4, "위험 요소", ", ".join(PackedStringArray(hazards)) if not hazards.is_empty() else "없음",
 		", ".join(PackedStringArray(truth.hazards)) if not truth.hazards.is_empty() else "없음"))
-	items.append(_item(5, "지휘권 선언", "%s %s, %s" % [commander_title, commander.name, commander_position_text()], null))
+	items.append(_item(5, "지휘권 선언", "%s, %s" % [commander_title, commander_position_text()], null))
 	var acts: Array = answers.get("activities", [])
 	items.append(_item(6, "소방 활동", ", ".join(PackedStringArray(acts)) if not acts.is_empty() else "없음", null))
 	var s := int(answers.get("strategy", Strategy.OFFENSIVE))
@@ -1408,7 +1409,7 @@ func _report_text(a: Dictionary) -> String:
 	parts.append("구조대상자 %s." % a.get("victims", ""))
 	var hz: Array = a.get("hazards", [])
 	parts.append("위험 요소 %s." % (", ".join(PackedStringArray(hz)) if not hz.is_empty() else "없음"))
-	parts.append("%s %s, %s에서 지휘권 선언." % [commander_title, commander.name, commander_position_text()])
+	parts.append("%s, %s에서 지휘권 선언." % [commander_title, commander_position_text()])
 	var acts: Array = a.get("activities", [])
 	if not acts.is_empty():
 		parts.append("%s 실시." % ", ".join(PackedStringArray(acts)))

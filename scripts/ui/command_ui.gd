@@ -245,8 +245,8 @@ func open_command_dialog() -> void:
 			_strategy_buttons[i].disabled = i + 1 == current
 	else:
 		_auto_labels["arrived"].text = sim.command.arrived_text()
-		_auto_labels["commander"].text = "%s %s %s, %s" % [sim.command.commander_title, sim.command.commander.name,
-			sim.command.commander.rank, sim.command.commander_position_text()]
+		_auto_labels["commander"].text = "%s %s, %s" % [sim.command.commander.rank,
+			sim.command.commander_title, sim.command.commander_position_text()]
 		_update_submit()
 		_open(_report)
 

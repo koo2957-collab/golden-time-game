@@ -740,7 +740,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check("활동 종료 → 디브리핑 표시", world.hud.debrief.visible, true)
-	_check("디브리핑 4단계 탭", world.hud.debrief.tab_count(), 4)
+	_check("디브리핑 목차 5개 (요약 + 4단계)", world.hud.debrief.section_count(), 5)
 	_check("디브리핑 중에는 무전 패널 숨김", cui._radio_panel.visible, false)
 	_check("다시 하기 시점 목록", world.hud.debrief.moment_count() > 3, true)
 	_check("종료 때 감시 지정 기록", sim.command.watch, "관계자에게 감시 당부")

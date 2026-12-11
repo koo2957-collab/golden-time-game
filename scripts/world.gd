@@ -75,8 +75,6 @@ func _ready() -> void:
 			sim.tactical.set_level(_automation_level(data if data is Dictionary else {}))
 			sim.apply_realism(GameManager.realism)
 			sim.cards.crew_judgment = GameManager.crew_judgment
-			# 대원 성장 기록 적용 (신임·일반·숙련·고참, R12)
-			sim.apply_growth(CrewGrowth.load_xp())
 	if sim == null:
 		push_error("시나리오를 불러오지 못했습니다: %s" % path)
 		return
@@ -227,8 +225,9 @@ func _ready() -> void:
 	hud.floor_bar.floor_step.connect(_step_level)
 	hud.debrief.restart_requested.connect(GameManager.restart)
 	hud.debrief.menu_requested.connect(GameManager.back_to_menu)
-	hud.debrief.replay_requested.connect(func(tick: int) -> void: GameManager.request_replay(sim.issued, tick, sim.rng_seed, sim.tactical.level_name, sim.realism, false, sim.growth))
-	hud.debrief.view_requested.connect(func(tick: int) -> void: GameManager.request_replay(sim.issued, tick, sim.rng_seed, sim.tactical.level_name, sim.realism, true, sim.growth))
+	hud.debrief.quit_requested.connect(func() -> void: get_tree().quit())
+	hud.debrief.replay_requested.connect(func(tick: int) -> void: GameManager.request_replay(sim.issued, tick, sim.rng_seed, sim.tactical.level_name, sim.realism, false))
+	hud.debrief.view_requested.connect(func(tick: int) -> void: GameManager.request_replay(sim.issued, tick, sim.rng_seed, sim.tactical.level_name, sim.realism, true))
 	hud.debrief.export_requested.connect(_export_report)
 	hud.debrief.next_requested.connect(func(next_path: String) -> void:
 		GameManager.scenario_path = next_path
@@ -271,8 +270,7 @@ func _run_replay(path: String) -> SimWorld:
 	GameManager.replay = {}
 	var entries: Array[Dictionary] = []
 	entries.assign(info.get("entries", []))
-	var r := Replay.begin(path, entries, int(info.get("tick", 0)), int(info.get("seed", -1)), str(info.get("automation", "")), str(info.get("realism", "")),
-		info.get("growth", {}))
+	var r := Replay.begin(path, entries, int(info.get("tick", 0)), int(info.get("seed", -1)), str(info.get("automation", "")), str(info.get("realism", "")))
 	# 대원 판단 장면 설정도 같아야 같은 결과가 나온다 (꺼져 있었으면 대원이 알아서 한 판)
 	if r:
 		r.sim.cards.crew_judgment = GameManager.crew_judgment
@@ -335,9 +333,6 @@ func _show_debrief() -> void:
 	if result_button:
 		result_button.visible = false
 	var report := Evaluator.evaluate(sim)
-	# 대원 성장: 끝까지 한 판만 (리플레이 보기·개발용 기능을 쓴 판·미완료 판 제외, R12·P11-1)
-	if not sim.view_only and sim.replayable and sim.end_type != MissionEndChecker.END_INCOMPLETE:
-		report["growth_lines"] = CrewGrowth.award(sim, report)
 	report["decision_lines"] = decision_lines()
 	_last_report = report
 	hud.debrief.show_report(report, Evaluator.save(report) if not sim.view_only else "")

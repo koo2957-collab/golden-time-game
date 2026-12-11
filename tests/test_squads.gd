@@ -75,7 +75,8 @@ func test_whole_squad_is_called_by_squad_name() -> void:
 	assert_true(units.whole_squad(c), "나누지 않은 분대")
 	assert_eq(units.crew_name(c), "진압1", "분대 이름으로 부른다")
 	assert_eq(units.crew_short(c), "분대", "출동대 이름 없이는 '분대'")
-	assert_eq(units.ff_name(c.list[1]), "진압1 %s" % c.list[1].name, "대원 이름")
+	assert_eq(units.ff_name(c.list[1]), "진압1 %s" % c.list[1].name, "대원을 부르는 말")
+	assert_true(c.list[1].name.begins_with(UnitSystem.role_label(c.list[1].role)), "이름 대신 임무 (%s)" % c.list[1].name)
 	# 예전 2인조 편성은 그대로 "진압1 1조"
 	var old := _units("res://data/units/test_roster.json")
 	assert_eq(old.crew_name(old.crews[0]), "진압1 1조", "나뉜 조는 조 번호까지")
@@ -270,7 +271,7 @@ func test_solo_water_help_and_return() -> void:
 	var solo := _send_solo(sim, squad, "water_help")
 	assert_true(solo != null and solo.solo and solo.list.size() == 1 and solo.leader == who, "한 명이 떨어져 나간다")
 	assert_eq(main.list.size(), 2, "분대에는 2명이 남는다")
-	assert_eq(sim.units.crew_name(solo), "진압1 %s 대원" % who.name, "나간 대원 이름")
+	assert_eq(sim.units.crew_name(solo), "진압1 %s" % who.name, "나간 대원은 임무로 부른다")
 	assert_eq(sim.units.crew_name(main), "진압1", "남은 분대는 그대로 분대 이름")
 	assert_eq(sim.solo_label(solo.id), "급수 지원", "이름표에 맡은 임무")
 	# 나간 대원에게는 직접 명령할 수 없다

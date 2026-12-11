@@ -8,17 +8,17 @@
       "type": "진압대",
       "color": "#3B82F6",
       "vehicles": [
-        {"type": "펌프차", "spawn": [10, 42], "heading": [-1, 0], "driver": {"name": "김기현", "rank": "소방장"}},
-        {"type": "물탱크차", "spawn": [29, 42], "heading": [-1, 0], "driver": {"name": "이상우", "rank": "소방교"}}
+        {"type": "펌프차", "spawn": [10, 42], "heading": [-1, 0], "driver": {"rank": "소방장"}},
+        {"type": "물탱크차", "spawn": [29, 42], "heading": [-1, 0], "driver": {"rank": "소방교"}}
       ],
       "crews": [
         {
           "spawn": [10, 23],
           "thermal_camera": true,
           "members": [
-            {"name": "박성민", "rank": "소방장", "role": "관창수"},
-            {"name": "이준호", "rank": "소방교", "role": "관창보조"},
-            {"name": "정우진", "rank": "소방사", "role": "관창보조"}
+            {"rank": "소방장", "role": "관창수"},
+            {"rank": "소방교", "role": "관창보조"},
+            {"rank": "소방사", "role": "관창보조"}
           ]
         }
       ]
@@ -31,17 +31,17 @@
       "arrive_s": 120,
       "arrive_source": "게임 설정값 — 2026-11-30 사용자: 구조대원이 차량 없이 처음부터 서 있었다. 1착 구조대는 선착대(SOP 103-2.1 '선착대 = 선착·2착 안전센터, 1착 구조대')라 대기1단계 없이 바로 현장에 들어오지만, 보통 더 넓은 구역을 맡는 119구조대에서 오므로 안전센터보다 늦게 도착한다. 시나리오 first_due_delay 로 바꾼다",
       "vehicles": [
-        {"type": "구조공작차", "spawn": "auto", "heading": [-1, 0], "driver": {"name": "서동민", "rank": "소방장"}}
+        {"type": "구조공작차", "spawn": "auto", "heading": [-1, 0], "driver": {"rank": "소방장"}}
       ],
       "crews": [
         {
           "spawn": [17, 23],
           "thermal_camera": true,
           "members": [
-            {"name": "최현수", "rank": "소방위", "role": "구조팀장", "officer": true},
-            {"name": "강민재", "rank": "소방장", "role": "구조대원"},
-            {"name": "윤태경", "rank": "소방교", "role": "구조대원"},
-            {"name": "한지훈", "rank": "소방사", "role": "구조대원"}
+            {"rank": "소방위", "role": "구조팀장", "officer": true},
+            {"rank": "소방장", "role": "구조대원"},
+            {"rank": "소방교", "role": "구조대원"},
+            {"rank": "소방사", "role": "구조대원"}
           ]
         }
       ]

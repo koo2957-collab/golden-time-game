@@ -544,20 +544,6 @@ func apply_realism(name: String) -> void:
 
 ## 리플레이 보기 (디브리핑, R12): 명령을 받지 않고 기록대로만 진행
 var view_only := false
-## 적용한 대원 성장 {이름: xp} (다시 하기에 넘긴다)
-var growth: Dictionary = {}
-
-
-## 대원 성장 적용 (CrewGrowth, R12): 이름별 경험치 단계의 공기·열 배율을 곱한다. 판 시작 때 한 번
-func apply_growth(xp: Dictionary) -> void:
-	if not growth.is_empty() or xp.is_empty():
-		return
-	growth = xp.duplicate()
-	for ff in units.firefighters:
-		var l := CrewGrowth.level_of(CrewGrowth.xp_of(growth, ff.name))
-		ff.air_factor *= float(l.get("air", 1.0))
-		ff.heat_factor *= float(l.get("heat", 1.0))
-		ff.grade = str(l.get("name", ""))
 
 
 # --- 분대 편성: 2개 조로 나누기 · 합치기 (2026-11-16 결정 — docs/decisions.md '분대', 팀장 둥근 버튼) ---

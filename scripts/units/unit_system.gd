@@ -3,9 +3,6 @@ extends RefCounted
 ## 현장의 모든 출동대·조·대원을 관리하고 이동 명령을 처리한다.
 ## 각 객체는 id를 배열 인덱스로 쓴다.
 
-const TRAITS_PATH := "res://data/units/traits.json"
-static var _traits: Dictionary = {}
-
 var squads: Array[Squad] = []
 var crews: Array[Crew] = []
 var firefighters: Array[Firefighter] = []
@@ -63,14 +60,6 @@ func add_squad(squad_data: Dictionary, with_crews := true) -> Squad:
 
 
 ## 조를 추가한다. 조장은 spawn 셀, 짝은 오른쪽 옆 셀에 선다.
-## 대원 개성 표 (한 번 읽어 둔다)
-static func traits() -> Dictionary:
-	if _traits.is_empty():
-		var data: Variant = JsonData.load_file(TRAITS_PATH)
-		_traits = data.get("traits", {}) if data is Dictionary else {}
-	return _traits
-
-
 ## 출동대 종류별 기본 휴대 장비 (data/units/equipment.json default_items)
 var default_items: Dictionary = {}
 
@@ -95,19 +84,9 @@ func add_crew(squad: Squad, crew_data: Dictionary, spawn: Vector2i, level := 1) 
 	for i in members.size():
 		var ff := Firefighter.new()
 		ff.id = firefighters.size()
-		ff.name = str(members[i].get("name", ""))
 		ff.rank = str(members[i].get("rank", ""))
 		ff.role = str(members[i].get("role", ""))
 		ff.officer = bool(members[i].get("officer", false))
-		for t in members[i].get("traits", []):
-			var spec: Dictionary = traits().get(str(t), {})
-			if spec.is_empty():
-				push_error("대원 개성 '%s'가 traits.json에 없습니다." % t)
-				continue
-			ff.traits.append(str(t))
-			ff.air_factor *= float(spec.get("air", 1.0))
-			ff.trait_speed *= float(spec.get("speed", 1.0))
-			ff.heat_factor *= float(spec.get("heat", 1.0))
 		ff.squad_id = squad.id
 		ff.crew_id = crew.id
 		ff.pos = Vector2(spawn.x + i + 0.5, spawn.y + 0.5)
@@ -118,7 +97,29 @@ func add_crew(squad: Squad, crew_data: Dictionary, spawn: Vector2i, level := 1) 
 		crew.list.append(ff)
 	squad.crews.append(crew)
 	crews.append(crew)
+	name_by_role(squad)
 	return crew
+
+
+## 대원은 이름 대신 임무로 부른다 (2026-12-11 사용자 결정): "관창수", 출동대 안에 같은 임무가 둘 이상이면 "관창보조1"·"관창보조2".
+## 괄호 속 자격("구급대장 (1급 응급구조사)")은 뺀다. 조를 더할 때마다 출동대 전체를 다시 번호 매긴다
+static func role_label(role: String) -> String:
+	var r := role.get_slice("(", 0).strip_edges()
+	return r if r != "" else "대원"
+
+
+static func name_by_role(squad: Squad) -> void:
+	var groups: Dictionary = {}
+	for c in squad.crews:
+		for ff in c.list:
+			var k := role_label(ff.role)
+			if not groups.has(k):
+				groups[k] = []
+			(groups[k] as Array).append(ff)
+	for k: String in groups:
+		var list: Array = groups[k]
+		for i in list.size():
+			(list[i] as Firefighter).name = k if list.size() == 1 else "%s%d" % [k, i + 1]
 
 
 func vehicles_of_squad(squad_id: int) -> Array[Vehicle]:
@@ -173,7 +174,6 @@ static func _make_vehicle(id: int, squad_id: int, type: String, stats: Dictionar
 	v.basket_load_s = float(stats.get("basket_load_s", 30.0))
 	v.feed_m = float(stats.get("feed_m", 40.0))
 	var d: Dictionary = v_data.get("driver", {})
-	v.driver_name = str(d.get("name", ""))
 	v.driver_rank = str(d.get("rank", ""))
 	return v
 
@@ -289,7 +289,7 @@ func whole_squad(c: Crew) -> bool:
 
 
 ## 조 이름 — 무전·기록·화면이 모두 이것을 쓴다: 나누지 않은 분대는 "진압2", 나뉜 조는 "진압1 1조",
-## 한 명 보내기로 나간 대원은 "진압1 정우진 대원". 합쳐져 비어 있는 조는 합쳐진 조의 이름
+## 한 명 보내기로 나간 대원은 "진압1 관창수". 합쳐져 비어 있는 조는 합쳐진 조의 이름
 func crew_name(c: Crew) -> String:
 	if c.list.is_empty() and c.merged_into != null:
 		return crew_name(c.merged_into)
@@ -298,16 +298,16 @@ func crew_name(c: Crew) -> String:
 	return "%s %s" % [squads[c.squad_id].name, crew_short(c)]
 
 
-## 출동대 이름 없이: "1조" (나누지 않은 분대는 "분대", 나간 대원은 "정우진 대원")
+## 출동대 이름 없이: "1조" (나누지 않은 분대는 "분대", 나간 대원은 그 임무 "관창수")
 func crew_short(c: Crew) -> String:
 	if c.list.is_empty() and c.merged_into != null:
 		return crew_short(c.merged_into)
 	if c.solo:
-		return "%s 대원" % c.list[0].name
+		return c.list[0].name
 	return "분대" if whole_squad(c) else "%d조" % c.number
 
 
-## 대원 이름: "진압1 1조 이준호" (나간 대원은 "진압1 정우진 대원")
+## 대원을 부르는 말: "진압1 1조 관창수" (나간 대원은 "진압1 관창수")
 func ff_name(ff: Firefighter) -> String:
 	var c := get_crew(ff.crew_id)
 	if c.solo:

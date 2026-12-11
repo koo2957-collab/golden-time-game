@@ -1612,7 +1612,7 @@ func _draw_layer() -> void:
 				if skip_live and not (item[1] is Witness or mass):
 					continue
 				if mass:
-					SurroundDraw.draw_chunk(self, proj, item[1])
+					SurroundDraw.draw_chunk(self, item[1])
 				elif item[1] is Dictionary:
 					if not skip_live:
 						if item[1].has("fan"):

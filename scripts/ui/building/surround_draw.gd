@@ -9,6 +9,13 @@ extends RefCounted
 
 const PATH := "res://data/ui/surroundings.json"
 
+
+## 삼각형 묶음 (Packed 배열은 사전·인자로 넘기면 복사되므로 객체 멤버로 둔다)
+class Tris extends RefCounted:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+
 static var _cfg: Dictionary = {}
 
 
@@ -92,12 +99,22 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool) -> Arra
 			var w0 := proj.world_cell(cv.position)
 			var w1 := proj.world_cell(cv.end)
 			var wr := Rect2(Vector2(minf(w0.x, w1.x), minf(w0.y, w1.y)), (w0 - w1).abs())
-			out.append({"rect": wr, "item": item, "index": i, "h": h, "d": d})
+			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d}
+			ch["mesh"] = build_mesh(proj, ch)
+			out.append(ch)
 	return out
 
 
-## 조각 하나: 보는 쪽 옆면 둘 + 지붕, 바깥 면에는 창
-static func draw_chunk(ci: CanvasItem, proj: IsoProjection, ch: Dictionary) -> void:
+## 조각 하나를 그린다: 미리 만든 삼각형 묶음을 한 번에 (2026-12-11 성능 — 다각형을 하나씩 그리면 외부 화면이 약 15ms 느렸다)
+static func draw_chunk(ci: CanvasItem, ch: Dictionary) -> void:
+	var m: Tris = ch.mesh
+	if not m.idx.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), m.idx, m.pts, m.cols)
+
+
+## 조각 하나의 삼각형 묶음: 보는 쪽 옆면 + 바깥 면의 창 + 지붕 + 지붕 가장자리 선 (화면 방향이 바뀔 때만 만든다)
+static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
+	var m := Tris.new()
 	var r: Rect2 = ch.rect
 	var item: Dictionary = ch.item
 	var h: float = ch.h
@@ -105,7 +122,7 @@ static func draw_chunk(ci: CanvasItem, proj: IsoProjection, ch: Dictionary) -> v
 	var wall := col("fence") if fence else wall_color(int(ch.index))
 	var top := col("fence_top") if fence else col("roof")
 	var whole := Rect2(item.rect)
-	# 면: [바깥 법선, 시작 칸, 끝 칸] (북서 → 남동 순서의 모서리)
+	# 면: [바깥 법선, 시작 칸, 끝 칸]
 	var faces := [
 		[Vector2(0, 1), Vector2(r.position.x, r.end.y), r.end],
 		[Vector2(1, 0), Vector2(r.end.x, r.position.y), r.end],
@@ -113,26 +130,38 @@ static func draw_chunk(ci: CanvasItem, proj: IsoProjection, ch: Dictionary) -> v
 		[Vector2(-1, 0), r.position, Vector2(r.position.x, r.end.y)],
 	]
 	var full := not fence and h >= float(item.floors) * num("floor_m", 3.0) - 0.01
+	var south := num("south_shade", 0.18)
+	var east := num("east_shade", 0.34)
 	for f: Array in faces:
 		var n: Vector2 = f[0]
 		if not proj.front(n):
 			continue
 		var v := proj.view_vec(n)
-		var c := wall.darkened(num("south_shade", 0.18) if v.y > 0.5 else num("east_shade", 0.34))
 		var a: Vector2 = f[1]
 		var e: Vector2 = f[2]
-		ci.draw_colored_polygon(PackedVector2Array([proj.to_screen(a, 0.0), proj.to_screen(e, 0.0), proj.to_screen(e, h), proj.to_screen(a, h)]), c)
+		_quad(m, proj.to_screen(a, 0.0), proj.to_screen(e, 0.0), proj.to_screen(e, h), proj.to_screen(a, h), wall.darkened(south if v.y > 0.5 else east))
 		if full and _outer(n, r, whole):
-			_windows(ci, proj, item, a, e, n, whole)
-	var roof := PackedVector2Array([proj.to_screen(r.position, h), proj.to_screen(Vector2(r.end.x, r.position.y), h),
-		proj.to_screen(r.end, h), proj.to_screen(Vector2(r.position.x, r.end.y), h)])
-	ci.draw_colored_polygon(roof, top)
-	# 지붕 가장자리 선 (전체 상자의 바깥 변만 — 조각 사이 이음새는 그리지 않는다)
+			_windows(m, proj, item, a, e, n, whole)
+	var roof := [proj.to_screen(r.position, h), proj.to_screen(Vector2(r.end.x, r.position.y), h),
+		proj.to_screen(r.end, h), proj.to_screen(Vector2(r.position.x, r.end.y), h)]
+	_quad(m, roof[0], roof[1], roof[2], roof[3], top)
+	# 지붕 가장자리 선 (전체 상자의 바깥 변만 — 조각 사이 이음새는 그리지 않는다): 1px 띠
 	var line := col("roof_line")
 	var edges := [[Vector2(0, -1), 0, 1], [Vector2(1, 0), 1, 2], [Vector2(0, 1), 2, 3], [Vector2(-1, 0), 3, 0]]
 	for eg: Array in edges:
 		if _outer(eg[0], r, whole):
-			ci.draw_line(roof[int(eg[1])], roof[int(eg[2])], line, 1.0)
+			var p: Vector2 = roof[int(eg[1])]
+			var q: Vector2 = roof[int(eg[2])]
+			var off := (q - p).orthogonal().normalized() * 0.5
+			_quad(m, p - off, q - off, q + off, p + off, line)
+	return m
+
+
+static func _quad(m: Tris, a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void:
+	var base := m.pts.size()
+	m.pts.append_array([a, b, c, d])
+	m.cols.append_array([color, color, color, color])
+	m.idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 
 
 ## 조각의 이 면이 전체 상자의 바깥 면인가
@@ -147,13 +176,13 @@ static func _outer(n: Vector2, r: Rect2, whole: Rect2) -> bool:
 
 
 ## 면 위 창: 전체 상자 모서리 기준으로 간격을 두어 조각이 나뉘어도 같은 자리에. 조각 밖으로 나간 부분은 자른다
-static func _windows(ci: CanvasItem, proj: IsoProjection, item: Dictionary, a: Vector2, e: Vector2, n: Vector2, whole: Rect2) -> void:
+static func _windows(m: Tris, proj: IsoProjection, item: Dictionary, a: Vector2, e: Vector2, n: Vector2, whole: Rect2) -> void:
 	var cell := 0.5
 	var along_x := absf(n.y) > 0.5
 	var w0 := whole.position.x if along_x else whole.position.y
 	var w1 := whole.end.x if along_x else whole.end.y
-	var c0 := a.x if along_x else a.y
-	var c1 := e.x if along_x else e.y
+	var c0 := minf(a.x, e.x) if along_x else minf(a.y, e.y)
+	var c1 := maxf(a.x, e.x) if along_x else maxf(a.y, e.y)
 	var bay := num("window_bay_m", 3.2) / cell
 	var half := num("window_w_m", 1.4) / cell * 0.5
 	var count := floori((w1 - w0) / bay)
@@ -162,6 +191,8 @@ static func _windows(ci: CanvasItem, proj: IsoProjection, item: Dictionary, a: V
 	var pad := ((w1 - w0) - count * bay) * 0.5
 	var color := col("window")
 	var fm := num("floor_m", 3.0)
+	var sill := num("window_sill_m", 0.9)
+	var head := num("window_head_m", 2.1)
 	for k in count:
 		var mid := w0 + pad + bay * (k + 0.5)
 		var u0 := maxf(mid - half, c0)
@@ -171,9 +202,9 @@ static func _windows(ci: CanvasItem, proj: IsoProjection, item: Dictionary, a: V
 		var p0 := Vector2(u0, a.y) if along_x else Vector2(a.x, u0)
 		var p1 := Vector2(u1, a.y) if along_x else Vector2(a.x, u1)
 		for fl in int(item.floors):
-			var z0 := fl * fm + num("window_sill_m", 0.9)
-			var z1 := fl * fm + num("window_head_m", 2.1)
-			ci.draw_colored_polygon(PackedVector2Array([proj.to_screen(p0, z0), proj.to_screen(p1, z0), proj.to_screen(p1, z1), proj.to_screen(p0, z1)]), color)
+			var z0 := fl * fm + sill
+			var z1 := fl * fm + head
+			_quad(m, proj.to_screen(p0, z0), proj.to_screen(p1, z0), proj.to_screen(p1, z1), proj.to_screen(p0, z1), color)
 
 
 ## 자리 바닥 표시 (현장지휘소·구급): 옅은 칠 + 점선 테두리

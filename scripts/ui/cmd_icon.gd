@@ -61,7 +61,7 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 		"standby", "hold":
 			ci.draw_rect(Rect2(p.call(-0.5, -0.65), Vector2(r * 0.32, r * 1.3)), col)
 			ci.draw_rect(Rect2(p.call(0.18, -0.65), Vector2(r * 0.32, r * 1.3)), col)
-		"withdraw":
+		"withdraw", "withdraw_leave", "withdraw_recover":
 			ci.draw_polyline(PackedVector2Array([p.call(0.1, -0.85), p.call(-0.75, -0.85), p.call(-0.75, 0.85), p.call(0.1, 0.85)]), col, w, true)
 			ci.draw_line(p.call(-0.3, 0.0), p.call(0.85, 0.0), col, w, true)
 			ci.draw_polyline(PackedVector2Array([p.call(0.5, -0.35), p.call(0.88, 0.0), p.call(0.5, 0.35)]), col, w, true)

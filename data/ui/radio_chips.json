@@ -28,6 +28,8 @@
     "rehab_rest": "휴식",
     "rehab_checked": "휴식 끝",
     "hose_takeover": "관창 인수",
+    "nozzle_relieved": "관창 교대",
+    "relief_failed": "교대 못 함",
     "steam_mix": "수증기 위험",
     "firebrand_ignition": "비화 착화",
     "flow_short": "방수량 부족",

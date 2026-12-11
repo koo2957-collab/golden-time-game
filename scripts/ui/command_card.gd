@@ -25,6 +25,9 @@ var enabled_fn: Callable
 var reason_fn: Callable
 ## 칸 상태 (항목 Dictionary -> int: CmdButton.STATE_NONE·STATE_TARGET 대상 고르는 중·STATE_ACTIVE 수행 중) — 2026-11-27
 var state_fn: Callable
+## 하위 칸이 있는 항목을 펼칠지 (항목 Dictionary -> bool, 2026-12-11). false 면 펼치지 않고 그 항목 id 를 바로 실행한다
+## (철수: 깔린 수관을 든 조만 '관창 두고·수관 거두며'를 고르고, 아니면 바로 철수)
+var expand_fn: Callable
 
 
 func _init() -> void:
@@ -164,7 +167,7 @@ func press_item(item: Dictionary) -> String:
 	if not is_enabled(item):
 		return ""
 	var id := str(item.id)
-	if parent == "" and item.has("sub"):
+	if parent == "" and item.has("sub") and (not expand_fn.is_valid() or bool(expand_fn.call(item))):
 		parent = id
 		changed.emit()
 		if item.get("act", true) == false:

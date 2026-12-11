@@ -132,7 +132,7 @@ func execute(sim: SimWorld) -> void:
 			var fei := int(answers.get("entry", -1))
 			if fei >= 0 and fei < sim.entries.list.size():
 				fe = sim.entries.list[fei]
-			cmd.order_floor_mission(squad_ids, value, fe, str(answers.get("kind", "search")), tick)
+			cmd.order_floor_mission(squad_ids, value, fe, str(answers.get("kind", "search")), tick, bool(answers.get("new_hose", false)))
 		"stair":
 			for id in squad_ids:
 				cmd.order_stair(id, value, tick)

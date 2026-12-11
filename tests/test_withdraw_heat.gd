@@ -121,7 +121,7 @@ func test_blocked_recovery_waits_and_resumes() -> void:
 	var safety := sim.command.safety
 	var cond := sim.conditions
 	_heat(sim, true)
-	safety.withdraw_crew(c, sim.clock.tick)
+	safety.withdraw_crew(c, sim.clock.tick, "withdraw", {}, "recover")
 	assert_true(h.recovering, "호스를 거두며 철수")
 	assert_true(safety.withdrawing.has(c.id), "철수 중으로 적어 둔다")
 	var left := _run(sim, 600, true, func() -> bool: return not sim.events.of_type("hose_left_heat").is_empty())

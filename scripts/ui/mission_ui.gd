@@ -35,6 +35,8 @@ var _order_box: VBoxContainer
 var _order_crews: Array[int] = []
 var order_level := 0
 var order_kind := ""
+## 화재진압: 그 층에 놓인 관창이 있을 때 이어받지 않고 자기 차에서 새 수관을 깐다 (2026-12-11 사용자 결정 — 기본은 이어받기)
+var order_new_hose := false
 var order_entries: Array[int] = []
 var order_entry := -1
 ## 명령 카드 (Hud와 같은 것)와 칸 누르기 (World._press_card)
@@ -196,6 +198,7 @@ func open_order(crew_ids: Array[int], level: int, screen_pos: Vector2) -> void:
 	order_kind = "mixed" if _mixed_defaults(crew_ids) else selection.default_kind(crew_ids[0])
 	if order_kind == "":
 		order_kind = "search"
+	order_new_hose = false
 	# 진입구: 밖에 있는 분대가 있을 때만. 가까운 순 (첫 밖의 분대 기준)
 	order_entries.clear()
 	order_entry = -1
@@ -263,6 +266,24 @@ func _below_target(lv: int) -> Vector3i:
 	return Vector3i(mid.x, mid.y, lv)
 
 
+## 지시 창에서 수관을 고른다: false = 놓인 수관 이어받기, true = 새 수관 전개
+func pick_order_hose(new_hose: bool) -> void:
+	if not order.visible or not _hose_choice():
+		return
+	order_new_hose = new_hose
+	_rebuild_order()
+
+
+## 수관 고르기를 보이는가: 화재진압(분대별 기본 포함)이고 그 층에 놓인 관창이 있다 (잔불정리로 바뀌는 때는 빼고)
+func _hose_choice() -> bool:
+	if not order_kind in ["attack", "mixed"] or _overhaul_now("attack", order_level):
+		return false
+	for h in sim.water.dropped_hoses():
+		if h.points[-1].z == order_level:
+			return true
+	return false
+
+
 ## 지시 창에서 진입구를 바꾼다 (EntryPoints 목록 index)
 func pick_order_entry(entry_index: int) -> void:
 	if not order.visible or not entry_index in order_entries:
@@ -280,9 +301,10 @@ func confirm_order() -> void:
 	var lv := order_level
 	var entry := order_entry
 	var kind := order_kind
+	var new_hose := order_new_hose and _hose_choice()
 	close_order()
 	if kind != "mixed":
-		_issue_order(kind, crews, lv, entry)
+		_issue_order(kind, crews, lv, entry, new_hose)
 		return
 	var groups := {}
 	for id in crews:
@@ -291,11 +313,11 @@ func confirm_order() -> void:
 			groups[k] = [] as Array[int]
 		(groups[k] as Array[int]).append(id)
 	for k: String in groups:
-		_issue_order(k, groups[k], lv, entry)
+		_issue_order(k, groups[k], lv, entry, new_hose)
 
 
 ## 한 종류의 임무를 내린다 (entry = 진입구 목록 index, -1 = 건물 안 분대)
-func _issue_order(kind: String, crews: Array[int], lv: int, entry: int) -> void:
+func _issue_order(kind: String, crews: Array[int], lv: int, entry: int, new_hose := false) -> void:
 	var names: PackedStringArray = []
 	for id in crews:
 		names.append(_crew_name(id))
@@ -312,7 +334,7 @@ func _issue_order(kind: String, crews: Array[int], lv: int, entry: int) -> void:
 		return
 	# 인명검색·화재진압: 그 층으로 가서(진입구 → 진입 허가, 계단이 갈리면 질문 카드) 닿으면 층 단위 임무 (2026-11-17).
 	# 초진 뒤 그 층에 보이는 불이 없으면 닿았을 때 화재진압이 층 잔불정리로 바뀐다 (CommandSystem.floor_overhaul)
-	order_issued.emit(CommandOrder.make("floor_mission", crews, lv, Vector3i.ZERO, {"kind": kind, "entry": entry}))
+	order_issued.emit(CommandOrder.make("floor_mission", crews, lv, Vector3i.ZERO, {"kind": kind, "entry": entry, "new_hose": new_hose and kind == "attack"}))
 	var mid := Vector2i(sim.building.footprint(lv).get_center())
 	var text := sim.command.interior.order_text(TacticalCommand.make(kind + "_floor", crews, Vector3i(mid.x, mid.y, lv)))
 	if kind == "watch":
@@ -359,6 +381,18 @@ func _rebuild_order() -> void:
 		b.pressed.connect(func() -> void: pick_order_kind.call_deferred(k))
 		kinds.add_child(b)
 	_order_box.add_child(kinds)
+	# 그 층에 놓인 관창이 있으면: 이어받기(기본) / 새 수관 전개 (2026-12-11 사용자 결정)
+	if _hose_choice():
+		_order_box.add_child(_order_caption("수관 (이 층에 놓인 관창이 있습니다)"))
+		var hoses := HBoxContainer.new()
+		hoses.add_theme_constant_override("separation", 6)
+		for opt: Array in [[false, "A  놓인 수관 이어받기"], [true, "S  새 수관 전개 (자기 차)"]]:
+			var b := _order_button(str(opt[1]), bool(opt[0]) == order_new_hose)
+			b.custom_minimum_size = Vector2(200, 34)
+			var nh: bool = opt[0]
+			b.pressed.connect(func() -> void: pick_order_hose.call_deferred(nh))
+			hoses.add_child(b)
+		_order_box.add_child(hoses)
 	if order_entries.is_empty():
 		_order_box.add_child(_order_caption("건물 안 분대 — 무전으로 지시합니다"))
 	else:
@@ -520,6 +554,10 @@ func _order_input(event: InputEvent) -> void:
 			pick_order_kind("watch")
 		elif event.keycode == KEY_D:
 			pick_order_kind("mixed")
+		elif event.keycode == KEY_A and _hose_choice():
+			pick_order_hose(false)
+		elif event.keycode == KEY_S and _hose_choice():
+			pick_order_hose(true)
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var n: int = event.keycode - KEY_1
 			if n < order_entries.size():

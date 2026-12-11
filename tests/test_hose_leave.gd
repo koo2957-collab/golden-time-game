@@ -82,7 +82,8 @@ func test_withdraw_recovers_hose() -> void:
 		return
 	var start := h.points[0]
 	var len0 := h.points.size()
-	sim.tactical.order("withdraw", crew.id, Vector3i.ZERO, sim.clock.tick)
+	# 철수 ▸ 수관 거두며 (2026-12-11 — 불이 남았을 때 그냥 철수는 관창을 두고 나온다)
+	sim.tactical.order("withdraw", crew.id, Vector3i.ZERO, sim.clock.tick, Vector3i(-1, -1, -1), {"hose": "recover"})
 	assert_true(h.recovering, "호스를 거두는 중")
 	assert_true(not h.flowing, "관창을 잠갔다")
 	for ff in crew.members():

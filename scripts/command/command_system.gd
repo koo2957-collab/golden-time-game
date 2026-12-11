@@ -53,6 +53,8 @@ const REPORT_PRIORITY := {
 	"rehab_rest": Radio.Priority.TACTICS,
 	"rehab_checked": Radio.Priority.TACTICS,
 	"hose_takeover": Radio.Priority.TACTICS,
+	"nozzle_relieved": Radio.Priority.TACTICS,
+	"relief_failed": Radio.Priority.TACTICS,
 	"steam_mix": Radio.Priority.SAFETY,
 	"firebrand_ignition": Radio.Priority.KEY_FACTOR,
 	"flow_short": Radio.Priority.KEY_FACTOR,
@@ -188,6 +190,8 @@ var watch := ""
 var floor_goals: Dictionary = {}
 ## 어느 계단으로 갈지 묻고 답을 기다리는 조 {crew id: {level: 지금 층, goal: 갈 층, cores: [계단 index]}}
 var stair_asks: Dictionary = {}
+## 지시 창에서 '새 수관 전개'를 고른 조 {crew id: true} — 층에 닿아 화재진압을 시작할 때 놓인 관창을 이어받지 않는다 (2026-12-11)
+var floor_new_hose: Dictionary = {}
 ## 층에 닿으면 시작할 층 단위 임무 {crew id: "search"·"attack"} (지시 창 floor_mission, 2026-11-17)
 var floor_missions: Dictionary = {}
 ## 화재진압 임무를 받고 펌프차 후면에서 호스를 꺼내는 중인 밖의 조 {crew id: {level, entry, kind}} — 다 꺼내면 진입구로 간다 (2026-11-24)
@@ -1604,7 +1608,8 @@ func order_floor(crew_ids: Array, level: int, e: EntryPoints.Entry, tick: int) -
 
 
 ## 지시 창의 층 임무 (2026-11-17): 그 층으로 보내고(order_floor — 진입구·진입 허가·계단 묻기), 닿으면 층 단위 임무를 시작한다
-func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind: String, tick: int) -> void:
+## new_hose = 화재진압에서 그 층에 놓인 관창을 이어받지 않고 자기 차에서 새 수관을 깐다 (지시 창, 2026-12-11)
+func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind: String, tick: int, new_hose := false) -> void:
 	if not fire.building.has_level(level) or not kind in ["search", "attack", "watch"]:
 		return
 	# 화재진압은 호스부터 (2026-11-24 사용자·현직 소방관): 밖에서 대기하던 조는 문으로 가지 않고 자기 펌프차 후면에서 호스를 꺼낸 뒤
@@ -1617,6 +1622,10 @@ func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind
 			continue
 		# 새 임무: '교체 뒤 관창으로 돌아가기'·'막힌 철수 다시 잇기'는 잊는다 (2026-11-24 검사)
 		safety.forget_return(c.id)
+		if kind == "attack" and new_hose:
+			floor_new_hose[c.id] = true
+		else:
+			floor_new_hose.erase(c.id)
 		# 호스를 든 조가 인명검색을 받았다 (2026-12-09 사용자 결정, 소방전술1 화재 1차·2차 검색 · SOP 202-5.3 정밀탐색):
 		# 그 층이나 관창이 있는 층에 아직 불이 있으면 호스를 든 채 1차 검색(호스 줄을 따라 양옆), 불이 꺼졌으면
 		# 관창을 그 자리에 두고 맨몸으로 정밀검색 (호스를 든 채 하는 검색은 잔불정리 임무 — 화장실·발코니 인명검색 병행)
@@ -1633,7 +1642,7 @@ func order_floor_mission(crew_ids: Array, level: int, e: EntryPoints.Entry, kind
 			water.release_dropped(c.id)
 			_hose_first.erase(c.id)
 		if kind == "attack" and water and not _indoor(c.leader.level, c.leader.pos) and not water.uses_outlet(level) \
-				and (water.held_hose(c.id) != null or water.ensure_hose(c.id, level, tick)) and water.fetching(c.id):
+				and (water.held_hose(c.id) != null or water.ensure_hose(c.id, level, tick, not new_hose)) and water.fetching(c.id):
 			if tactical:
 				tactical.cancel(c.id)
 			if doors:
@@ -1972,7 +1981,8 @@ func _step_floor_goals(tick: int) -> void:
 				continue
 			if mission != "" and tactical:
 				var mid := Vector2i(fire.building.footprint(goal).get_center())
-				tactical.order(mission + "_floor", id, Vector3i(mid.x, mid.y, goal), tick)
+				tactical.order(mission + "_floor", id, Vector3i(mid.x, mid.y, goal), tick, Vector3i(-1, -1, -1), {"new_hose": floor_new_hose.has(id)})
+				floor_new_hose.erase(id)
 			continue
 		if c.leader.is_moving() or stair_asks.has(id) or not _indoor(c.leader.level, c.leader.pos):
 			continue

@@ -89,12 +89,14 @@ const MODE_HINTS := {
 	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
 	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
 	Mode.PUT_DOWN: "여기 내려놓기: 건물 밖 땅을 클릭 — 업은 조가 가서 요구조자를 내려놓는다 (Esc·우클릭 = 취소)",
-	Mode.TARGET: "대상 지시: 노랗게 표시된 문(열고 대기)·창·펌프차·요구조자를 클릭 (Esc·우클릭 = 취소)",
+	Mode.TARGET: "대상 지시: 노랗게 표시된 문(열고 대기)·창·펌프차·요구조자, 다른 조의 관창수(관창 교대)·놓인 관창을 클릭 (Esc·우클릭 = 취소)",
 }
 ## 창가 구조대상자 아래 이 거리(칸) 안의 땅을 우클릭하면 인명구조매트
 const MAT_PICK_CELLS := 6.0
 ## 비상용승강기 승강장에서 이 거리(칸) 안의 조만 승강기를 탄다
 const ELEVATOR_PICK_CELLS := 3.0
+## 놓인 관창 우클릭 판정 거리 (칸, 화면 설정)
+const HOSE_PICK_CELLS := 1.5
 ## 요구조자·쓰러진 대원을 클릭으로 고를 때 허용 반경 (px)
 const CASUALTY_PICK_PX := 20.0
 ## 입체 화면에서 닫힌 문 블록을 클릭했는지 볼 때 함께 확인하는 높이 (m)
@@ -771,6 +773,10 @@ func _ask_target(w: int) -> void:
 func _hover_obj_at(world_pos: Vector2) -> Dictionary:
 	var cell_f := projection.to_cell(world_pos)
 	if not selected.is_empty():
+		# 관창 교대·놓인 수관 (건물 안 조도 — 호스를 따라 간다)
+		var hose := _hose_target(world_pos)
+		if not hose.is_empty():
+			return {"kind": "spot", "pos": hose.pos, "text": hose.text}
 		# 문·창·펌프차 우클릭은 고른 분대가 모두 건물 밖일 때만 (건물 안 조는 임무·무전으로 — _issue_crew_right_click)
 		if _outside_crews().size() != selected.size():
 			return {}
@@ -1132,6 +1138,9 @@ func _issue_crew_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) 
 	if selected.all(func(id: int) -> bool: return sim.units.get_crew(id) != null and sim.units.get_crew(id).leader.aboard):
 		notice.emit("아직 차에 타고 있습니다 — 내린 뒤 지시하세요")
 		return true
+	# 다른 조의 관창수(쏘는 관창) = 관창 교대, 놓인 관창 = 이어받기(불이 꺼졌으면 회수) — 2026-12-11 사용자 결정
+	if _issue_hose_click(world_pos):
+		return true
 	var all_out := _outside_crews().size() == selected.size()
 	if all_out and _issue_target_click(world_pos):
 		return true
@@ -1162,6 +1171,63 @@ func _issue_crew_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) 
 		_mark(Vector2(goal) + Vector2(0.5, 0.5))
 		return true
 	return false
+
+
+## 누른 곳이 관창 교대·놓인 수관 대상이면 {kind: "relieve"·"take"·"recover", crew(넘겨줄 조)·hose_id, pos(칸), text}. 아니면 {}.
+## 시킬 조 = 고른 조 중 깔린 수관을 들고 있지 않은 첫 조
+func _hose_target(world_pos: Vector2) -> Dictionary:
+	if sim == null or sim.water == null or _hose_free() < 0:
+		return {}
+	# 마우스 올림마다 부르므로 고르기 돌림(_crew_at)은 쓰지 않는다
+	for other in crews_under(world_pos):
+		if other in selected:
+			continue
+		var h := sim.water.held_hose(other)
+		if h != null and sim.water.laid(h):
+			var oc := sim.units.get_crew(other)
+			return {"kind": "relieve", "crew": other, "pos": oc.leader.pos,
+				"text": "우클릭: 관창 교대 — %s 곁으로 가서 쏘는 채로 넘겨받는다 (넘겨준 조는 밖으로)" % sim.units.crew_name(oc)}
+	var cell_f := projection.to_cell(world_pos)
+	var best: HoseLine = null
+	var best_d := HOSE_PICK_CELLS
+	for h in sim.water.dropped_hoses():
+		var e := h.points[-1]
+		var d := cell_f.distance_to(Vector2(e.x, e.y) + Vector2(0.5, 0.5))
+		if e.z == level and d <= best_d:
+			best_d = d
+			best = h
+	if best == null:
+		return {}
+	var end := Vector2(best.points[-1].x, best.points[-1].y) + Vector2(0.5, 0.5)
+	if sim.water.fire_burning():
+		return {"kind": "take", "hose_id": best.id, "pos": end, "text": "우클릭: 놓인 관창 이어받기 — 호스를 따라 가서 잡고 이 층 화점 진압"}
+	return {"kind": "recover", "hose_id": best.id, "pos": end, "text": "우클릭: 수관 회수 — 호스를 따라 가서 관창부터 거두며 펌프차로"}
+
+
+## 고른 조 중 깔린 수관을 들고 있지 않은 첫 조 (-1 = 없음)
+func _hose_free() -> int:
+	for id in selected:
+		var h := sim.water.held_hose(id)
+		if h == null or not sim.water.laid(h):
+			return id
+	return -1
+
+
+## 관창 교대·놓인 수관 우클릭을 처리했으면 true
+func _issue_hose_click(world_pos: Vector2) -> bool:
+	var t := _hose_target(world_pos)
+	if t.is_empty():
+		return false
+	var ids: Array[int] = [_hose_free()]
+	match str(t.kind):
+		"relieve":
+			sim.issue(TacticalCommand.make("relieve", ids, Vector3i.ZERO, Vector3i(-1, -1, -1), {"from": int(t.crew)}))
+		"take":
+			sim.issue(TacticalCommand.make("take_hose", ids, Vector3i.ZERO, Vector3i(-1, -1, -1), {"hose_id": int(t.hose_id)}))
+		"recover":
+			sim.issue(TacticalCommand.make("take_hose", ids, Vector3i.ZERO, Vector3i(-1, -1, -1), {"hose_id": int(t.hose_id), "recover": true}))
+	_mark(t.pos)
+	return true
 
 
 ## 건물 안 조를 바깥 우클릭으로 철수시키려 한다: 방수 중이거나 요구조자·대원을 옮기는 조가 있으면 첫 우클릭은 알리기만 하고,
@@ -1533,6 +1599,9 @@ func _complete_mode(world_pos: Vector2) -> void:
 			# 대상 지시 (2026-11-27 사용자: 우클릭만이 아니라 명령을 고르고 대상을 좌클릭해도 지시 — 스타크래프트의 명령 → 대상).
 			# 우클릭 대상 지시(_issue_target_click)와 같은 일을 한다
 			if selected.is_empty():
+				return
+			# 관창 교대·놓인 수관은 건물 안 조도 (호스를 따라 간다)
+			if _issue_hose_click(world_pos):
 				return
 			if _outside_crews().size() != selected.size():
 				notice.emit("건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무(Q·W)나 철수로 지시하세요")

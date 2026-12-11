@@ -144,6 +144,11 @@ func _verb(cmd: RefCounted) -> String:
 	elif cmd is TacticalCommand:
 		key = cmd.action
 		t = cmd.target
+		# 철수 ▸ 관창 두고·수관 거두며, 놓인 수관 회수 (2026-12-11)
+		if key == "withdraw" and str(cmd.opts.get("hose", "")) in ["leave", "recover"]:
+			key = "withdraw_" + str(cmd.opts.hose)
+		elif key == "take_hose" and bool(cmd.opts.get("recover", false)):
+			key = "recover_hose"
 	elif cmd is EquipmentCommand:
 		key = "eq_search" if cmd.action == "search" else ("hose" if cmd.action == "hose_outlet" else cmd.action)
 		t = cmd.target

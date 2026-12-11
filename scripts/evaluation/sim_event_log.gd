@@ -218,7 +218,20 @@ static func describe_text(e: Dictionary) -> String:
 		"crew_entered":
 			text = "%s 진입 — %s" % [e.floor, e.crew]
 		"withdraw":
-			text = "철수 — %s" % e.crew
+			var how := {"leave": " (관창 두고)", "recover": " (수관 거두며)"}
+			text = "철수%s — %s" % [how.get(str(e.get("hose", "")), ""), e.crew]
+		"relieved":
+			text = "관창을 넘기고 철수 — %s" % e.crew
+		"relief_start":
+			text = "관창 교대하러 호스를 따라 이동 (%s, %s 관창) — %s" % [e.level, e.from, e.crew]
+		"nozzle_relieved":
+			text = "관창 교대 — %s → %s (%s)%s" % [e.from, e.crew, e.level, ", 방수 끊김 없음" if bool(e.get("flowing", false)) else ""]
+		"relief_failed":
+			text = "관창 교대·수관 이어받기 못 함: %s — %s" % [e.reason, e.crew]
+		"hose_gap":
+			text = "방수 공백 %d초 — 놓인 관창을 다시 잡기까지 (%s) — %s" % [int(e.gap_s), e.level, e.crew]
+		"hose_recover_burning":
+			text = "화재 진행 중 수관 회수 (%s) — 그 수관으로는 다시 방수할 수 없다 — %s" % [e.level, e.crew]
 		"auto_slow":
 			text = "자동 감속 (1배속): %s" % e.reason
 		"squad_dispatched":

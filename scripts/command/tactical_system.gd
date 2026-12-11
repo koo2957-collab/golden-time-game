@@ -14,7 +14,8 @@ extends RefCounted
 
 enum Phase { DOORS, ACT, WORKING, DONE }
 const ACTIONS := {"attack": "진압", "exterior": "외부 방수", "search": "수색", "withdraw": "철수",
-	"search_floor": "층 검색", "attack_floor": "층 진압", "hold": "대기", "check_below": "직하층 확인"}
+	"search_floor": "층 검색", "attack_floor": "층 진압", "hold": "대기", "check_below": "직하층 확인",
+	"relieve": "관창 교대", "take_hose": "수관 이어받기"}
 const MISSION_PATH := "res://data/command/mission_params.json"
 ## 난이도별 자동화 수준
 const LEVELS := {
@@ -50,6 +51,8 @@ class Task:
 	## 화재진압은 호스부터 (2026-11-24): 수관 연장을 한 번 시켰는가 / 펌프차 후면에서 꺼내 오기를 기다리는 중인가
 	var hose_asked := false
 	var hose_wait := false
+	## 놓인 관창이 있으면 이어받는가 (false = 자기 차에서 새 수관 전개 — 지시 창에서 고름, 2026-12-11)
+	var take_hose := true
 
 
 var fire: FireSim
@@ -130,6 +133,12 @@ var _exterior_close_ratio := 0.03
 ## 위협(가열·불꽃)이 마지막으로 있던 틱 {조 id: tick} / 개방·잠금을 이미 한 번 보고했는가 {조 id: {"open": true, "hold": true}}
 var _ext_calm: Dictionary = {}
 var _ext_told: Dictionary = {}
+## 관창 교대 중 (2026-12-11 사용자 결정): {교대조 id: {from: 넘겨줄 조 id, tick}} — 교대조가 관창 곁에 닿으면 쏘는 채로 넘겨받는다
+var reliefs: Dictionary = {}
+var _relief_reach := 1.5
+var _relief_limit_ticks := 6000
+## 다음 진압 임무에서 놓인 관창을 이어받을지 {조 id: false = 새 수관} (지시 창의 수관 고르기)
+var _new_hose: Dictionary = {}
 
 
 func _init(p_fire: FireSim, p_units: UnitSystem, p_water: WaterSystem, p_doors: DoorSystem, p_rescue: RescueSystem, p_events: SimEventLog) -> void:
@@ -156,6 +165,8 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_water: WaterSystem, p_doors: 
 	_heat_skip_ticks = roundi(float(mission_data.get("search_heat_skip_s", {}).get("value", 180.0)) / SimClock.TICK_DT)
 	_victim_hear_cells = float(mission_data.get("search_victim_divert_m", {}).get("value", 6.0)) / units.cell_size_m
 	_door_close_wait_ticks = roundi(float(mission_data.get("search_door_close_wait_s", {}).get("value", 20.0)) / SimClock.TICK_DT)
+	_relief_reach = float(mission_data.get("relief_reach_m", {}).get("value", 1.5)) / units.cell_size_m
+	_relief_limit_ticks = roundi(float(mission_data.get("relief_limit_s", {}).get("value", 600.0)) / SimClock.TICK_DT)
 
 
 func set_level(name: String) -> void:
@@ -181,11 +192,12 @@ func cancel(crew_id: int) -> void:
 	tasks = tasks.filter(func(t: Task) -> bool: return t.crew_id != crew_id)
 	_exterior.erase(crew_id)
 	holding.erase(crew_id)
+	reliefs.erase(crew_id)
 
 
 ## 고수준 명령 시작
-func order(action: String, crew_id: int, target: Vector3i, tick: int, via := Vector3i(-1, -1, -1)) -> bool:
-	var ok := _order(action, crew_id, target, tick)
+func order(action: String, crew_id: int, target: Vector3i, tick: int, via := Vector3i(-1, -1, -1), opts: Dictionary = {}) -> bool:
+	var ok := _order(action, crew_id, target, tick, opts)
 	# 진입구를 골라 지시했으면 그 문으로 들어간다 (밖에 있는 조만, P4-2)
 	var c := units.get_crew(crew_id)
 	if ok and via.x >= 0 and c and not _indoor(c.leader.level, c.leader.pos):
@@ -200,10 +212,15 @@ func order(action: String, crew_id: int, target: Vector3i, tick: int, via := Vec
 	return ok
 
 
-func _order(action: String, crew_id: int, target: Vector3i, tick: int) -> bool:
+func _order(action: String, crew_id: int, target: Vector3i, tick: int, opts: Dictionary = {}) -> bool:
 	var c := units.get_crew(crew_id)
 	if c == null or not ACTIONS.has(action):
 		return false
+	# 진압 지시 창에서 '새 수관 전개'를 골랐으면 놓인 관창을 이어받지 않는다
+	if bool(opts.get("new_hose", false)):
+		_new_hose[crew_id] = true
+	else:
+		_new_hose.erase(crew_id)
 	doors_sys.cancel(crew_id)
 	rescue.cancel(crew_id)
 	# 공기호흡기 교체 철수면 교체 뒤 이어 할 임무 (2026-11-24): 지금 하던 진압·층 진압·외부 방수
@@ -230,11 +247,15 @@ func _order(action: String, crew_id: int, target: Vector3i, tick: int) -> bool:
 	if action == "withdraw":
 		water.stop_spray(crew_id, tick)
 		safety.rally.erase(crew_id)
-		safety.withdraw_crew(c, tick, "withdraw", resume)
+		safety.withdraw_crew(c, tick, "withdraw", resume, str(opts.get("hose", "auto")))
 		# 바깥 땅 우클릭 철수 (2026-12-09): target = 나온 뒤 모일 칸 (F 철수는 ZERO — 출구 앞에서 멈춘다)
 		if target != Vector3i.ZERO and safety.withdrawing.has(crew_id):
 			safety.rally[crew_id] = target
 		return true
+	if action == "relieve":
+		return _order_relieve(c, int(opts.get("from", -1)), tick)
+	if action == "take_hose":
+		return _order_take_hose(c, int(opts.get("hose_id", -1)), bool(opts.get("recover", false)), tick)
 	if action == "hold":
 		water.stop_spray(crew_id, tick)
 		holding[crew_id] = true
@@ -274,6 +295,7 @@ func _order(action: String, crew_id: int, target: Vector3i, tick: int) -> bool:
 	t.target = target
 	t.room = room.index
 	t.doors = _closed_doors_to(c, room)
+	t.take_hose = not _new_hose.has(crew_id)
 	tasks.append(t)
 	events.add(tick, "tactical_start", {"crew": _crew_name(c), "action": ACTIONS[action], "room": room.display_name()})
 	return true
@@ -291,7 +313,7 @@ func step(tick: int) -> void:
 		if t.action == "attack" and t.phase == Phase.DOORS and not water.uses_outlet(t.target.z):
 			if not t.hose_asked and water.held_hose(t.crew_id) == null:
 				t.hose_asked = true
-				water.ensure_hose(t.crew_id, t.target.z, tick)
+				water.ensure_hose(t.crew_id, t.target.z, tick, t.take_hose)
 			if water.fetching(t.crew_id):
 				t.hose_wait = true
 				continue
@@ -335,8 +357,105 @@ func step(tick: int) -> void:
 		_next_unit_room(units.get_crew(t.crew_id), t.unit_rooms, t.unit_check, tick)
 	_step_exterior(tick)
 	_step_heat_waits(tick)
+	_step_reliefs(tick)
 	if tick % 10 == 0:
 		_check_fire_lost(tick)
+
+
+## 관창 교대 (2026-12-11 사용자 결정): 이 조가 from 조의 호스를 따라 관창으로 가서, 곁에 닿으면 쏘는 채로 넘겨받는다
+## (관창을 잠그지 않아 물이 끊기지 않는다). 넘겨준 조는 그때 호스를 따라 밖으로 나온다. 진입 허가는 다른 진입과 같이 입구에서 묻는다.
+## from 조가 깔린 수관을 들고 있지 않으면 false
+func _order_relieve(c: Crew, from_id: int, tick: int) -> bool:
+	var old := units.get_crew(from_id)
+	var h: HoseLine = water.held_hose(from_id) if old != null else null
+	if old == null or from_id == c.id or h == null or not water.laid(h):
+		events.add(tick, "relief_failed", {"crew": _crew_name(c), "reason": "넘겨받을 관창이 없음"})
+		return false
+	# 이 조가 들고 있던 수관: 아직 깔기 전이면 거두고, 놓고 간 것이면 주인을 푼다. 깔린 수관을 들고 있으면 교대할 수 없다
+	water.cancel_fetch(c.id, tick)
+	water.release_dropped(c.id)
+	if water.hose_of_crew(c.id) != null:
+		events.add(tick, "relief_failed", {"crew": _crew_name(c), "reason": "자기 수관을 들고 있음 — 먼저 수관을 두고 오라"})
+		return false
+	reliefs[c.id] = {"from": from_id, "tick": tick}
+	units.order_move([c.id] as Array[int], h.points[-1], safety.pathfinder)
+	events.add(tick, "relief_start", {"crew": _crew_name(c), "crew_id": c.id, "from": _crew_name(old), "level": fire.building.floor_name(h.points[-1].z)})
+	return true
+
+
+## 놓인 수관 이어받기·회수 (2026-12-11 사용자 결정 — 놓인 관창·호스를 우클릭): 그 호스를 따라 관창으로 가서 잡는다.
+## recover = 잡은 자리부터 거두며 펌프차로 (수관 회수). 아니면 잡은 층의 화점 진압을 잇는다
+func _order_take_hose(c: Crew, hose_id: int, recover: bool, tick: int) -> bool:
+	var h: HoseLine = null
+	for x in water.dropped_hoses():
+		if x.id == hose_id:
+			h = x
+	water.cancel_fetch(c.id, tick)
+	water.release_dropped(c.id)
+	if h == null or not water.take_over(c.id, h.points[-1].z, tick, h, recover):
+		events.add(tick, "relief_failed", {"crew": _crew_name(c), "reason": "이어받을 수관이 없음" if h == null else "자기 수관을 들고 있음"})
+		return false
+	# 이어받아 쏜다: 그 층 화점 진압 (관창을 잡을 때까지는 호스를 따라 가는 중이라 기다린다 — step 의 호스 대기)
+	if not recover:
+		_attack_since[c.id] = tick
+		_order_floor("attack_floor", c, h.points[-1].z, tick, true)
+	return true
+
+
+## 관창 교대 진행: 교대조가 관창 곁에 닿으면 넘겨받고 넘겨준 조는 밖으로. 넘겨줄 조가 그 사이 관창을 놓았으면 놓인 수관을 이어받는다
+func _step_reliefs(tick: int) -> void:
+	for id: int in reliefs.keys():
+		var c := units.get_crew(id)
+		var r: Dictionary = reliefs[id]
+		var old := units.get_crew(int(r.from))
+		if c == null or c.leader.incapacitated:
+			reliefs.erase(id)
+			continue
+		var h: HoseLine = water.held_hose(int(r.from)) if old != null else null
+		if h == null:
+			reliefs.erase(id)
+			# 넘겨줄 조가 먼저 관창을 놓고 나갔다 (철수·교체): 놓인 그 수관을 이어받는다
+			var left: HoseLine = null
+			for x in water.dropped_hoses():
+				if x.crew_id == int(r.from) or x.crew_id < 0:
+					var e := x.points[-1]
+					if left == null or c.leader.pos.distance_to(Vector2(e.x, e.y)) < c.leader.pos.distance_to(Vector2(left.points[-1].x, left.points[-1].y)):
+						left = x
+			if left == null or not _order_take_hose(c, left.id, false, tick):
+				events.add(tick, "relief_failed", {"crew": _crew_name(c), "reason": "넘겨받을 관창이 없어짐"})
+			continue
+		var end := h.points[-1]
+		var leader := c.leader
+		if leader.level == end.z and leader.pos.distance_to(Vector2(end.x, end.y) + Vector2(0.5, 0.5)) <= _relief_reach + 0.5:
+			reliefs.erase(id)
+			_hand_over(old, c, h, tick)
+			continue
+		if tick - int(r.tick) > _relief_limit_ticks:
+			reliefs.erase(id)
+			events.add(tick, "relief_failed", {"crew": _crew_name(c), "reason": "관창에 닿지 못함"})
+			continue
+		# 멈춰 섰으면(입구 대기 뒤 등) 1초마다 다시 관창 쪽으로 (관창수가 앞으로 나가면 따라간다)
+		if not leader.is_moving() and tick % roundi(1.0 / SimClock.TICK_DT) == 0:
+			units.order_move([id] as Array[int], end, safety.pathfinder)
+
+
+## 관창을 넘긴다: 수관·임무(진압 방·층, 외부 방수)를 교대조에게 옮기고, 넘겨준 조는 호스를 따라 밖으로
+func _hand_over(old: Crew, c: Crew, h: HoseLine, tick: int) -> void:
+	var was := h.flowing
+	water.hand_over(h, c.id, tick)
+	for t in tasks:
+		if t.crew_id == old.id:
+			t.crew_id = c.id
+	for d: Dictionary in [_exterior, _ext_calm, _ext_told, _attack_since]:
+		if d.has(old.id):
+			d[c.id] = d[old.id]
+			d.erase(old.id)
+	holding.erase(old.id)
+	events.add(tick, "nozzle_relieved", {"crew": _crew_name(c), "crew_id": c.id, "from": _crew_name(old), "from_id": old.id,
+		"level": fire.building.floor_name(h.points[-1].z), "flowing": was})
+	if safety:
+		safety.forget_return(old.id)
+		safety.withdraw_crew(old, tick, "relieved")
 
 
 ## 외부 방수: 물줄기가 닿는 곳에 있던 불꽃이 사라진 채 잠시 지나면 방수를 멈추고 완료 보고 → 카드가 다음 지시를 묻는다.
@@ -810,6 +929,7 @@ func _order_floor(action: String, c: Crew, lv: int, tick: int, first: bool) -> b
 	t.room = room.index
 	t.target = _room_cell(room)
 	t.doors = _closed_doors_to(c, room)
+	t.take_hose = not _new_hose.has(c.id)
 	tasks.append(t)
 	if first:
 		# 카드 트리거(첫 검색·상층 진압)가 방 하나 명령과 같게 보도록 행동 이름은 수색·진압

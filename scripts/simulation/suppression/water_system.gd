@@ -708,6 +708,55 @@ func release_dropped(crew_id: int) -> bool:
 	return true
 
 
+## 불이 아직 타고 있는가 (철수 기본값·디브리핑 기록에 쓴다 — 대원이 직접 보는 현장 판단)
+func fire_burning() -> bool:
+	return not fire.grid.burning.is_empty()
+
+
+## 깔린 수관인가 (밖에서 부르는 이름)
+func laid(h: HoseLine) -> bool:
+	return _laid(h)
+
+
+## 놓인 채 아무도 잡으러 가지 않는 수관들 (우클릭 이어받기·회수 대상)
+func dropped_hoses() -> Array[HoseLine]:
+	var out: Array[HoseLine] = []
+	for h in hoses:
+		if h.dropped and not h.to_nozzle and not h.recovering and h.points.size() >= 2:
+			out.append(h)
+	return out
+
+
+## 관창 교대 (2026-12-11 사용자 결정): 쏘고 있는 관창을 곁에 온 교대조에게 그대로 넘긴다 — 관창을 잠그지 않아 물이 끊기지 않는다.
+## 넘겨준 조는 호스에서 풀려 제 빠르기로 움직인다 (밖으로 나가는 것은 TacticalSystem 이 시킨다)
+func hand_over(h: HoseLine, new_crew: int, tick: int) -> void:
+	var old := units.get_crew(h.crew_id)
+	var c := units.get_crew(new_crew)
+	if old != null:
+		for ff in old.members():
+			ff.speed_factor = 1.0
+	h.crew_id = new_crew
+	h.dropped = false
+	h.to_nozzle = false
+	h.recovering = false
+	h.detach_tick = -1
+	for ff in c.members():
+		ff.speed_factor = _drag_factor
+	_end_gap(h, c, tick)
+	# 방수 중이었으면 새 관창수 자리에서 계속 쏜다 (닿지 않으면 한 걸음 다가간다)
+	if (h.flowing or h.standby) and not _approach(h, c, tick):
+		stop_spray(c.id, tick)
+
+
+## 놓였던 관창을 누가 다시 잡았다: 쏘던 관창을 놓은 때부터 지금까지를 방수 공백으로 적는다
+func _end_gap(h: HoseLine, c: Crew, tick: int) -> void:
+	if h.idle_from < 0:
+		return
+	events.add(tick, "hose_gap", {"crew": _crew_name(c), "crew_id": c.id, "gap_s": roundi((tick - h.idle_from) * SimClock.TICK_DT),
+		"level": building.floor_name(h.points[-1].z)})
+	h.idle_from = -1
+
+
 ## 깔린 수관인가 (꺼내러 가는 중·꺼내는 중이 아니다)
 func _laid(h: HoseLine) -> bool:
 	return h != null and not h.to_outlet and h.fetch_until < 0
@@ -719,6 +768,10 @@ func drop_nozzle(crew_id: int, tick: int) -> bool:
 	var h := hose_of_crew(crew_id)
 	if not _laid(h) or not h.held():
 		return false
+	# 쏘던(쏘라고 지시받은) 관창을 놓았다 — 다시 잡아 쏠 때까지 '방수 공백'으로 센다 (디브리핑)
+	# (철수 명령은 관창을 먼저 잠그므로 같은 틱에 잠근 것도 쏘던 것으로 본다)
+	if (h.flowing or h.spraying or h.stopped_tick == tick) and fire_burning():
+		h.idle_from = tick
 	stop_spray(crew_id, tick)
 	h.approaching = false
 	h.dropped = true
@@ -746,6 +799,9 @@ func recover_hose(crew_id: int, tick: int) -> bool:
 		ff.speed_factor = _recover_factor
 	units.order_move([crew_id] as Array[int], h.points[0], pathfinder)
 	events.add(tick, "hose_recover", {"crew": _crew_name(c), "crew_id": crew_id})
+	# 불이 아직 타는데 수관을 거둔다 — 그 수관으로는 다시 쏠 수 없다 (디브리핑 기록, 2026-12-11)
+	if fire_burning():
+		events.add(tick, "hose_recover_burning", {"crew": _crew_name(c), "crew_id": crew_id, "level": building.floor_name(h.points[-1].z)})
 	return true
 
 
@@ -762,14 +818,15 @@ func return_to_nozzle(crew_id: int, tick: int) -> bool:
 
 ## 놓인(아무도 다시 잡으러 가지 않는) 수관을 다른 조가 이어받는다 (교대조 인수, 2026-11-24 사용자 결정).
 ## 목표 층에 관창이 놓인 수관을 먼저, 없으면 가장 가까운 것. 이어받으면 그 조가 호스를 따라 관창으로 간다
-func take_over(crew_id: int, target_level: int, tick: int) -> bool:
+## only = 이 수관만 (놓인 관창·호스를 우클릭해 고른 것, 2026-12-11). recover_after = 관창을 잡으면 그 자리부터 거두며 나온다 (수관 회수)
+func take_over(crew_id: int, target_level: int, tick: int, only: HoseLine = null, recover_after := false) -> bool:
 	var c := units.get_crew(crew_id)
 	if c == null or hose_of_crew(crew_id) != null:
 		return false
 	var best: HoseLine = null
 	var best_d := INF
 	for h in hoses:
-		if not h.dropped or h.to_nozzle or h.recovering:
+		if not h.dropped or h.to_nozzle or h.recovering or (only != null and h != only):
 			continue
 		var end := h.points[-1]
 		var d := c.leader.pos.distance_to(Vector2(end.x, end.y)) + (0.0 if end.z == target_level else 1000.0)
@@ -781,6 +838,7 @@ func take_over(crew_id: int, target_level: int, tick: int) -> bool:
 	var from := units.get_crew(best.crew_id)
 	best.crew_id = crew_id
 	best.to_nozzle = true
+	best.recover_after = recover_after
 	units.order_move([crew_id] as Array[int], best.points[-1], pathfinder)
 	events.add(tick, "hose_takeover", {"crew": _crew_name(c), "crew_id": crew_id, "from": _crew_name(from) if from != null else "",
 		"level": building.floor_name(best.points[-1].z)})
@@ -816,6 +874,12 @@ func _update_detached(h: HoseLine, c: Crew, tick: int) -> bool:
 			for ff in c.members():
 				ff.speed_factor = _drag_factor
 			events.add(tick, "nozzle_picked_up", {"crew": _crew_name(c), "crew_id": c.id})
+			_end_gap(h, c, tick)
+			if h.recover_after:
+				# 수관 회수 지시로 잡으러 왔다: 그 자리부터 거두며 펌프차로 돌아간다
+				h.recover_after = false
+				recover_hose(c.id, tick)
+				return false
 			# 방수 지시를 받고 잡으러 왔다: 방수 위치로 간다 (닿는 자리가 없으면 방수를 접는다)
 			if (h.flowing or h.standby) and not _approach(h, c, tick):
 				stop_spray(c.id, tick)
@@ -1067,6 +1131,7 @@ func stop_spray(crew_id: int, tick: int) -> void:
 		h.spraying = false
 	if h and h.flowing:
 		h.flowing = false
+		h.stopped_tick = tick
 		h.approaching = false
 		h.flow_fraction = 0.0
 		events.add(tick, "spray_stop", {"crew": _crew_name(units.get_crew(crew_id))})

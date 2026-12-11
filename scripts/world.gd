@@ -113,6 +113,7 @@ func _ready() -> void:
 	hud.card.enabled_fn = _card_item_enabled
 	hud.card.reason_fn = _card_item_reason
 	hud.card.state_fn = _card_item_state
+	hud.card.expand_fn = _card_item_expand
 	hud.board_pressed.connect(_press_board)
 	hud.span_selected.connect(set_interior_span)
 	interior_span = clampi(iso_view.params.split_default_span, 1, _max_span())
@@ -969,6 +970,17 @@ func _press_card(key: String) -> void:
 		hud.card.settle(selection.mode != SelectionController.Mode.NONE)
 
 
+## 하위 칸을 펼칠지: 철수는 고른 조 중 깔린 수관을 든 조가 있을 때만 (관창 두고·수관 거두며). 아니면 바로 철수
+func _card_item_expand(item: Dictionary) -> bool:
+	if str(item.get("id", "")) != "withdraw":
+		return true
+	for id in selection.selected:
+		var h := sim.water.held_hose(id)
+		if h != null and sim.water.laid(h):
+			return true
+	return false
+
+
 ## 칸을 쓸 수 있는지: 차량 칸은 차종(need), 방수 중지는 쏘는 조가 있을 때
 func _card_item_enabled(item: Dictionary) -> bool:
 	return _card_item_reason(item) == ""
@@ -1167,6 +1179,10 @@ func _on_command(id: String) -> void:
 			selection.begin_mode(SelectionController.Mode.EXTERIOR)
 		"withdraw":
 			sim.issue(TacticalCommand.make("withdraw", selection.selected))
+		# 철수 ▸ 관창 두고 / 수관 거두며 (2026-12-11 사용자 결정)
+		"withdraw_leave", "withdraw_recover":
+			var mode := "leave" if id == "withdraw_leave" else "recover"
+			sim.issue(TacticalCommand.make("withdraw", selection.selected, Vector3i.ZERO, Vector3i(-1, -1, -1), {"hose": mode}))
 		# 명령판 임무 (2026-11-26): 누른 뒤 층을 클릭
 		"search", "attack", "check_below", "watch":
 			selection.begin_floor_mission(id)

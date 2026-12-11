@@ -187,9 +187,12 @@ func withdraw_all(tick: int, reason := "withdraw") -> void:
 ## 한 조를 밖으로 내보낸다. 수관을 깔고 있던 조는 (2026-11-24 사용자 결정):
 ##   긴급 철수(reason 이 "withdraw" 가 아님 — 긴급탈출 등): 관창을 놓고 호스를 따라 바로 밖으로 (호스는 상황이 끝난 뒤 회수)
 ##   공기호흡기 교체(조원 공기가 air_swap_ratio 아래이거나 경보): 관창을 놓고 호스를 따라 펌프차로 나와 교체 → 다시 들어가 잇는다
-##   보통 철수: 관창을 놓은 자리부터 호스를 거두며 펌프차로 돌아온다 (시간이 걸린다)
+##   보통 철수 (2026-12-11 사용자 결정 — 철수 명령에서 고른다, hose):
+##     "leave"   = 관창 두고 철수: 관창을 그 자리에 놓고 호스를 따라 밖으로 (다른 조가 이어받거나 나중에 회수)
+##     "recover" = 수관 거두며 철수: 관창을 놓은 자리부터 호스를 거두며 펌프차로 돌아온다 (시간이 걸린다)
+##     "auto"    = 불이 아직 타면 관창 두고, 다 꺼졌으면 거두며 (공기가 모자라면 공기호흡기 교체)
 ## resume = 교체 뒤 이어 할 임무 {action, target} (TacticalSystem 이 넘긴다)
-func withdraw_crew(c: Crew, tick: int, reason := "withdraw", resume: Dictionary = {}) -> void:
+func withdraw_crew(c: Crew, tick: int, reason := "withdraw", resume: Dictionary = {}, hose := "auto") -> void:
 	var h: HoseLine = water.hose_of_crew(c.id) if water else null
 	var laid := h != null and h.held() and not h.to_outlet and h.fetch_until < 0 and h.points.size() >= 2
 	if not _indoor(c.leader.level, c.leader.pos) and not laid:
@@ -208,7 +211,7 @@ func withdraw_crew(c: Crew, tick: int, reason := "withdraw", resume: Dictionary 
 				_mark_withdraw(c, tick, reason, clear)
 				events.add(tick, reason, {"crew": _crew_name(c)})
 				return
-		elif _needs_air(c):
+		elif hose == "auto" and _needs_air(c):
 			water.drop_nozzle(c.id, tick)
 			air_swaps[c.id] = {"tick": tick, "resume": resume, "state": "out"}
 			events.add(tick, "air_swap_out", {"crew": _crew_name(c), "crew_id": c.id})
@@ -218,11 +221,22 @@ func withdraw_crew(c: Crew, tick: int, reason := "withdraw", resume: Dictionary 
 				_mark_withdraw(c, tick, "air_swap", spot)
 				return
 			# 교체할 펌프차 옆이 없다: 아래 보통 출구로 나간다
+		elif hose == "leave" or (hose == "auto" and water.fire_burning()):
+			# 관창 두고 철수: 놓고 호스를 따라 나온다 (호스는 깔린 채 남는다)
+			water.drop_nozzle(c.id, tick)
+			var out := _hose_exit(h)
+			if out.x >= 0:
+				var clear := _clear_of_building(out)
+				units.order_move([c.id], clear, pathfinder)
+				_mark_withdraw(c, tick, reason, clear)
+				events.add(tick, reason, {"crew": _crew_name(c), "hose": "leave"})
+				return
+			# 호스를 따라 나갈 길이 없다: 아래 보통 출구로 나간다
 		else:
 			var start := h.points[0]
 			water.recover_hose(c.id, tick)
 			_mark_withdraw(c, tick, reason, start)
-			events.add(tick, reason, {"crew": _crew_name(c)})
+			events.add(tick, reason, {"crew": _crew_name(c), "hose": "recover"})
 			return
 	if not _indoor(c.leader.level, c.leader.pos):
 		return

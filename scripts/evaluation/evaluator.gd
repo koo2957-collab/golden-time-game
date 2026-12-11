@@ -24,6 +24,8 @@ const TIMELINE_TYPES: Array[String] = [
 	"squad_committed", "support_requested", "division_set", "span_warning", "command_post", "ember_spotted",
 	"overhaul_done", "rekindle", "rekindle_found", "mayday", "emergency_cleared", "evacuation_ordered", "par_done", "role_assigned",
 	"rit_deployed", "entry_factors", "activity_ended",
+	# 수관 교대·방수 공백 (2026-12-11 사용자 결정 — 점수가 아니라 기록)
+	"nozzle_relieved", "hose_gap", "hose_recover_burning",
 ]
 
 var sim: SimWorld

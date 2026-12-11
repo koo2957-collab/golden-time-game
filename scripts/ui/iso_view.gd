@@ -151,6 +151,13 @@ func lift_px() -> float:
 	return stack.lift_px if stack != null else 0.0
 
 
+## 외부 화면 돌리기 뒤 모든 층 그림을 다시 만든다
+func rebuild_for_turn() -> void:
+	for node: FloorLayer in _all_layers():
+		if node:
+			node.rebuild_for_turn()
+
+
 func _all_layers() -> Array[FloorLayer]:
 	var out: Array[FloorLayer] = []
 	out.append_array(layers)

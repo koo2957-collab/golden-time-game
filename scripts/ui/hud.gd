@@ -43,6 +43,8 @@ const DEBUG_COLUMNS: Array[String] = ["구획", "단계", "상부℃", "하부�
 var sim: SimWorld
 var mode_text := ""
 var floor_bar: FloorBarView
+## 외부 화면 돌리기 나침반 (층 막대 아래, 외부 화면에서만 — 2026-12-11)
+var compass: TurnCompass
 var _floor_bar_fit_h := 0.0
 ## 층 막대 상자의 원래 x (옆 패널 창이 닫히면 돌아간다)
 var _floor_tabs_x0 := -1.0
@@ -97,6 +99,8 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	floor_bar.floor_pressed.connect(on_floor_selected)
 	floor_tabs.add_child(floor_bar)
 	_build_split_controls()
+	compass = TurnCompass.new()
+	floor_tabs.add_child(compass)
 	_build_top_bar()
 	_mode_label = Label.new()
 	_mode_label.position = Vector2(16, 12)

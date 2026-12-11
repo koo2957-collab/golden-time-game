@@ -37,12 +37,12 @@
     },
     {
      "path": "scripts/world.gd",
-     "lines": 1426,
+     "lines": 1506,
      "class": "",
      "doc": "게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판: Map(도면) / Effects(화염·연기) / Units(대원) 선택·이동·카메라는 현재 화면의 좌표 변환(ViewProjection)을 따른"
     }
    ],
-   "lines": 1494,
+   "lines": 1574,
    "data": [
     "data/scenarios/dev_house_fire.json"
    ],
@@ -51,7 +51,7 @@
    "uses": [
     {
      "id": "S1",
-     "refs": 10
+     "refs": 12
     },
     {
      "id": "S2",
@@ -116,7 +116,7 @@
     },
     {
      "path": "scripts/ui/building/floor_layer.gd",
-     "lines": 8032,
+     "lines": 8164,
      "class": "FloorLayer",
      "doc": "입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선(x + y) 순서로 벽·문·창·가구·화염·대원 (앞에 있는 것이 나중에 그려져 뒤를 가린다) 3) 연기층: 천장에서 계산된 깊이만큼 내려온 반"
     },
@@ -146,7 +146,7 @@
     },
     {
      "path": "scripts/ui/city_mass_view.gd",
-     "lines": 473,
+     "lines": 487,
      "class": "CityMassView",
      "doc": "전체 지도의 도시 배경 (기획안 4-4, 결정 ①): 화재 건물·도로·소화전·차량 등 활동에 영향을 주는 것만 색을 넣고, 나머지 건물은 흰색 매스 모형(아이소 박스, 윗면 밝게·옆면 조금 어둡게)으로만 그린다. 2026-11-14 (사용자 결정): 화면을 꽉 채우는 도시 — 배치는 CityPlan(격자 도로망·필지·안전센터·출동 경로)이 만들고 여기서는 "
     },
@@ -188,13 +188,13 @@
     },
     {
      "path": "scripts/ui/iso_view.gd",
-     "lines": 558,
+     "lines": 565,
      "class": "IsoView",
      "doc": "입체(아이소메트릭) 화면. 층 노드(FloorLayer)를 묶어 건물을 두 모습으로 보여 준다 (R17). 외부 보기: 지상층 노드 하나가 바깥(도로·차량)과 건물 외관을 그린다. 내부 화면(층 분리, 2026-11-14 사용자 결정): 고른 층은 제자리, 직상층은 위로, 직하층은 아래로 떼어 세 층 모두 온전하게(불투명) 그린다. 이웃 층 바탕은 흑백·조"
     },
     {
      "path": "scripts/ui/projection/iso_projection.gd",
-     "lines": 32,
+     "lines": 79,
      "class": "IsoProjection",
      "doc": "입체 화면 (45° 돌려 약 50° 내려다보는 정사영). 셀의 +x는 화면 오른쪽 아래, +y는 왼쪽 아래로 간다. 바닥 비율(HALF_H/HALF_W = sin 50°)과 높이 비율(PX_PER_M = 1m 바닥 길이 × cos 50°)을 같은 카메라로 맞춰 사람·차량·벽이 실제 비율로 보인다 (참고 화면: 약 50° 부감의 3/4 시점). 화면 아래쪽("
     },
@@ -230,7 +230,7 @@
     },
     {
      "path": "scripts/ui/sprite_art.gd",
-     "lines": 282,
+     "lines": 288,
      "class": "SpriteArt",
      "doc": "구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금처럼 도형으로 그린다. 방향: 칸 좌표 각도 45° 단위 (0 = +x 화면 오른쪽 아래, 2 = +y 왼쪽 아래 …). 가구는 4방향(앞이 0"
     },
@@ -247,13 +247,19 @@
      "doc": "대원을 원형 아이콘으로 그린다. 색 = 출동대, 숫자 = 조 번호. 다른 층의 대원은 흐리게 표시한다. 선택된 조는 고리와 남은 경로를 표시한다. 발견한 요구조자: 상태별 색 마름모 + 이름표 방별 표시: 검색 완료, 롤오버 징후(보이는 방만) 문 상태: 열림(바닥색 + 문틀 선) / 닫힘(문 색) / 잠김·파괴 표시 / 작업 진행 막대 수관 (입체 화면과"
     },
     {
+     "path": "scripts/ui/view_turn.gd",
+     "lines": 75,
+     "class": "ViewTurn",
+     "doc": "외부 화면 돌리기 규칙 (2026-12-11 사용자 결정, data/ui/view_turn.json). 화면을 그리지 않는 순수 계산: turn 0~3 = 셀 좌표를 +90°(x,y → -y,x)씩 돌린 화면 방향 (IsoProjection.turn). 0 = 남·동 면이 보임 지휘관이 건물 범위 밖으로 edge_margin_cells 넘게 나간 쪽(남·북"
+    },
+    {
      "path": "scripts/ui/zone_draw.gd",
      "lines": 93,
      "class": "ZoneDraw",
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 13553,
+   "lines": 13834,
    "data": [
     "data/art.json",
     "data/ui/city.json",
@@ -265,7 +271,8 @@
     "data/ui/smoke_look.json",
     "data/ui/tank_gauge.json",
     "data/ui/tile_skin.json",
-    "data/ui/view_params.json"
+    "data/ui/view_params.json",
+    "data/ui/view_turn.json"
    ],
    "tests": [
     "test_art.gd",
@@ -287,6 +294,7 @@
     "test_thermal_art.gd",
     "test_three_d.gd",
     "test_view_facing.gd",
+    "test_view_turn.gd",
     "test_window_wave.gd"
    ],
    "screen_checks": [
@@ -295,7 +303,7 @@
    "uses": [
     {
      "id": "M0",
-     "refs": 16
+     "refs": 17
     },
     {
      "id": "S2",
@@ -345,11 +353,11 @@
    "used_by": [
     {
      "id": "S2",
-     "refs": 16
+     "refs": 17
     },
     {
      "id": "S0",
-     "refs": 10
+     "refs": 12
     }
    ]
   },
@@ -451,7 +459,7 @@
     },
     {
      "path": "scripts/ui/hud.gd",
-     "lines": 1274,
+     "lines": 1278,
      "class": "Hud",
      "doc": "화면 정보: 게임 시계·배속·모드, 층 탭, 선택 정보, 명령 패널, 조작 안내, 열화상 범례, 개발용 화재 정보 패널. 지휘 화면(무전·상황보고·전략)은 command_ui.gd, 디브리핑은 debrief_ui.gd. 명령 카드 칸을 눌렀을 때 (Q W E R A S — 단축키와 같은 처리, P10-2) 배속 단추 (1·2·4배) / 정지 단추 — Wor"
     },
@@ -552,13 +560,19 @@
      "doc": "위 가운데 상단 바 (2026-11-30 사용자 결정 — 시계·상황 줄·단계 줄·배속 단추 세 줄이 따로 놀아 어색했다). 한 줄 캡슐: 시간 | ● 전략 | ② 지금 단계 | ↘ 바람 | ❚❚ 1× 2× 4×. 자세한 것(신고 후 경과, 8단계 전체, 풍향 이름)은 마우스를 올리면 툴팁으로. 전략을 누르면 지휘권 선언·전략 변경 창, 배속 칸을 누르면 정"
     },
     {
+     "path": "scripts/ui/turn_compass.gd",
+     "lines": 82,
+     "class": "TurnCompass",
+     "doc": "외부 화면 돌리기 나침반 (2026-12-11, 층 막대 아래): [↺] 나침반(빨간 바늘 = 북) [↻], 보이는 면(\"A·B면\"), 자동 돌리기. 키: , = 왼쪽으로 · . = 오른쪽으로. 외부 화면에서만 보인다"
+    },
+    {
      "path": "scripts/ui/tutorial_ui.gd",
      "lines": 165,
      "class": "TutorialUi",
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 13787,
+   "lines": 13873,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
@@ -601,7 +615,7 @@
     },
     {
      "id": "S1",
-     "refs": 16
+     "refs": 17
     },
     {
      "id": "M5",
@@ -2497,9 +2511,9 @@
    "files": [
     {
      "path": "scripts/autoload/event_bus.gd",
-     "lines": 18,
+     "lines": 20,
      "class": "EventBus",
-     "doc": "전역 시그널 허브. 시스템 간 직접 참조 대신 이 노드의 시그널을 통해 통신한다. (예: 시뮬레이션 → 평가, 지휘 계층 → UI) 선택된 조 목록이 바뀌었을 때 (조 id 배열) 선택된 차량 목록이 바뀌었을 때 (차량 id 배열) 화면에 보이는 층이 바뀌었을 때 대상 지정 명령(수관 연장·방수 등)이 시작·종료되었을 때. 끝나면 빈 문자열. 현장지휘관 선"
+     "doc": "전역 시그널 허브. 시스템 간 직접 참조 대신 이 노드의 시그널을 통해 통신한다. (예: 시뮬레이션 → 평가, 지휘 계층 → UI) 선택된 조 목록이 바뀌었을 때 (조 id 배열) 선택된 차량 목록이 바뀌었을 때 (차량 id 배열) 화면에 보이는 층이 바뀌었을 때 외부 화면 방향이 바뀜 (0~3, 2026-12-11 화면 돌리기) 대상 지정 명령(수관 연장"
     },
     {
      "path": "scripts/autoload/game_manager.gd",
@@ -2538,7 +2552,7 @@
      "doc": "시뮬레이션 전체 상태. 화면 노드에 의존하지 않는다. 명령은 issue()로 받아 다음 틱 시작 시 실행하고 기록한다. 한 틱의 순서: 명령(투입·지연 판정) → 문 작업 → 열기 접근 판정 → 진입 통제 → 이동 → 후착대 도착 → 대원 상태 → 구조(운반·검색) → 물 → 화재 → 특수현상 → 불씨·재발화 → 인접 건물·가스·붕괴 → 고수준 명령 → 요"
     }
    ],
-   "lines": 1714,
+   "lines": 1716,
    "data": [
     "data/cards/card_params.json",
     "data/cards/cards.json",
@@ -2617,11 +2631,11 @@
      "refs": 34
     },
     {
-     "id": "M4",
-     "refs": 16
+     "id": "S1",
+     "refs": 17
     },
     {
-     "id": "S1",
+     "id": "M4",
      "refs": 16
     },
     {

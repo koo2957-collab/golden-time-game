@@ -223,6 +223,7 @@ func _ready() -> void:
 	set_view_mode(view_mode)
 	set_view_level(sim.building.levels()[0], true)
 	hud.floor_bar.floor_step.connect(_step_level)
+	hud.compass.turn_requested.connect(turn_view)
 	hud.debrief.restart_requested.connect(GameManager.restart)
 	hud.debrief.menu_requested.connect(GameManager.back_to_menu)
 	hud.debrief.quit_requested.connect(func() -> void: get_tree().quit())
@@ -322,6 +323,7 @@ func _process_sim(delta: float) -> void:
 			_show_debrief()
 	elif sim:
 		sim.advance(delta)
+		_auto_turn()
 		if sim.ended() and not hud.debrief.visible:
 			_show_debrief()
 
@@ -394,6 +396,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_board") or event.is_action_pressed("toggle_view"):
 		# Tab·M = 전술상황판 (P10-1)
 		hud.board.toggle()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_COMMA, KEY_PERIOD]:
+		# 외부 화면 돌리기 (2026-12-11): , = 왼쪽으로 · . = 오른쪽으로 90°
+		turn_view(-1 if event.keycode == KEY_COMMA else 1)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME:
 		# 지휘소(현장지휘관 위치)로 돌아오기 (기획안 9-3)
 		var c := sim.command.commander
@@ -427,6 +433,74 @@ func set_view_mode(mode: ViewMode) -> void:
 	selection.projection = projection()
 	camera.retarget(_view_bounds(), projection().to_screen(center_cell))
 	_update_mode_text()
+	_update_compass()
+
+
+## 외부 화면 방향 (0~3, IsoProjection.turn). 내부 화면·상황판에서는 0으로 그린다
+var view_turn := 0
+
+
+## 외부 화면을 90°씩 돌린다 (2026-12-11 사용자 결정 — 건물 뒷면(C·D면)을 보려고). 내부 화면에서는 돌리지 않는다.
+## 보고 있던 땅 지점이 화면 가운데에 그대로 남는다
+func turn_view(step: int) -> void:
+	if view_mode != ViewMode.ISO or not exterior_view:
+		return
+	set_turn(posmod(view_turn + step, 4))
+
+
+func set_turn(t: int, keep_center := true) -> void:
+	var iso: IsoProjection = projections[ViewMode.ISO]
+	var center_cell := iso.to_cell_at(camera.position, 0.0)
+	view_turn = t
+	_apply_turn(t)
+	if keep_center:
+		camera.retarget(_view_bounds(), iso.to_screen(center_cell))
+		camera.force_update_scroll()
+	EventBus.view_turned.emit(t)
+
+
+## 그리기에 방향을 적용한다 (외부 화면에서만 돌린다)
+func _apply_turn(t: int) -> void:
+	var iso: IsoProjection = projections[ViewMode.ISO]
+	if iso.turn == t:
+		return
+	iso.pivot = Vector2(roundi(sim.building.width * 0.5), roundi(sim.building.height * 0.5))
+	iso.turn = t
+	SpriteArt.view_turn = t
+	iso_view.rebuild_for_turn()
+	if city:
+		city.build_mesh()
+		city.queue_redraw()
+	_update_compass()
+
+
+## 나침반: 외부 입체 화면에서만, 지금 방향과 보이는 면
+func _update_compass() -> void:
+	if hud == null or hud.compass == null:
+		return
+	hud.compass.visible = view_mode == ViewMode.ISO and exterior_view
+	hud.compass.set_state(view_turn, ViewTurn.visible_faces(sim.building.faces, view_turn))
+
+
+## 지휘관이 건물 모퉁이를 돌아 안 보이던 면 쪽으로 가면 그 면이 보이게 돌린다 (ViewTurn, 나침반 '자동 돌리기').
+## 지휘관이 있는 쪽이 바뀔 때만 본다 — 손으로 돌려 둔 방향을 지휘관이 서 있는 동안 되돌리지 않는다
+var _commander_side := ""
+
+
+func _auto_turn() -> void:
+	if not ViewTurn.auto_on or view_mode != ViewMode.ISO or not exterior_view:
+		return
+	var c := sim.command.commander
+	var first := sim.building.levels()[0]
+	if c.aboard or c.level != first:
+		return
+	var side := ViewTurn.side_of(Rect2(sim.building.footprint(first)), c.pos, ViewTurn.num("edge_margin_cells", 2.0))
+	if side == _commander_side:
+		return
+	_commander_side = side
+	var t := ViewTurn.snap(view_turn, side)
+	if t != view_turn:
+		set_turn(t)
 
 
 ## 화면은 둘이다 (2026-11-14 사용자 결정):
@@ -440,6 +514,11 @@ func set_view_level(level: int, exterior := false, keep_screen := false) -> void
 	var old_level := view_level
 	view_level = level
 	exterior_view = exterior and level == sim.building.levels()[0]
+	# 내부 화면은 늘 기본 방향 (무전·상황판의 방향과 맞게), 외부로 나오면 고른 방향으로
+	if exterior_view != was_exterior and view_turn != 0:
+		var keep := projection().to_cell_at(camera.position, 0.0)
+		_apply_turn(view_turn if exterior_view else 0)
+		camera.position = projection().to_screen(keep)
 	floor_view.set_level(level)
 	fire_view.level = level
 	units_view.level = level
@@ -455,6 +534,7 @@ func set_view_level(level: int, exterior := false, keep_screen := false) -> void
 		var dim := 1.0 if exterior_view else iso_view.params.split_city_dim
 		city.modulate = Color(dim, dim, dim)
 	hud.set_view_state(not exterior_view, iso_view.lift_px())
+	_update_compass()
 	camera.retarget(_view_bounds(), camera.position)
 	camera.force_update_scroll()
 	_update_mode_text()

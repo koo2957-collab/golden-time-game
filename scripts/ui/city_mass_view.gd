@@ -103,8 +103,13 @@ func build_mesh() -> void:
 			var off := ShadowDraw.cast_offset(proj, float(lot.floors) * floor_m, CityPlan.CELL_M, "city_max_m")
 			for q in ShadowDraw.sweep_quads(ShadowDraw.rect_points(Rect2(lot.rect as Rect2i)), off):
 				_quad(proj.to_screen(q[0]), proj.to_screen(q[1]), proj.to_screen(q[2]), proj.to_screen(q[3]), shade)
-	# 건물 (뒤에서 앞으로)
-	for lot: Dictionary in plan.lots:
+	# 건물 (뒤에서 앞으로 — 외부 화면을 돌렸으면 돌린 방향의 깊이로 다시 줄 세운다, 2026-12-11)
+	var lots: Array = plan.lots
+	if proj.turn != 0:
+		lots = plan.lots.duplicate()
+		lots.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
+			return proj.depth(Rect2(a.rect as Rect2i).get_center()) < proj.depth(Rect2(c.rect as Rect2i).get_center()))
+	for lot: Dictionary in lots:
 		var rect := Rect2(lot.rect as Rect2i)
 		var h := float(lot.floors) * floor_m
 		var shade := float(lot.shade)
@@ -186,20 +191,24 @@ func _windows(lot: Dictionary, rect: Rect2, floor_m: float, ratio: float) -> voi
 	var color := _color("window", Color("ffd873"))
 	var cols_s := clampi(floori(rect.size.x * CityPlan.CELL_M / bay), 1, max_cols)
 	var cols_e := clampi(floori(rect.size.y * CityPlan.CELL_M / bay), 1, max_cols)
+	# 보는 쪽 두 면 (외부 화면 돌리기 — 기본은 남·동). 가로로 놓인 면(남·북)의 y, 세로 면(동·서)의 x
+	var ns_y := rect.end.y if proj.front(Vector2(0, 1)) else rect.position.y
+	var ew_x := rect.end.x if proj.front(Vector2(1, 0)) else rect.position.x
+	var ns_dark := 0.0 if proj.view_vec(Vector2(0, 1 if ns_y == rect.end.y else -1)).y > 0.5 else 0.12
 	for f in int(lot.floors):
 		var h0 := f * floor_m + sill
 		var h1 := h0 + win_h
 		for k in cols_s:
 			if rng.randf() < ratio:
 				var x := rect.position.x + (k + 0.5) * rect.size.x / cols_s
-				_quad(proj.to_screen(Vector2(x - half_w, rect.end.y), h0), proj.to_screen(Vector2(x + half_w, rect.end.y), h0),
-					proj.to_screen(Vector2(x + half_w, rect.end.y), h1), proj.to_screen(Vector2(x - half_w, rect.end.y), h1), color)
+				_quad(proj.to_screen(Vector2(x - half_w, ns_y), h0), proj.to_screen(Vector2(x + half_w, ns_y), h0),
+					proj.to_screen(Vector2(x + half_w, ns_y), h1), proj.to_screen(Vector2(x - half_w, ns_y), h1), color.darkened(ns_dark))
 				window_count += 1
 		for k in cols_e:
 			if rng.randf() < ratio:
 				var y := rect.position.y + (k + 0.5) * rect.size.y / cols_e
-				_quad(proj.to_screen(Vector2(rect.end.x, y - half_w), h0), proj.to_screen(Vector2(rect.end.x, y + half_w), h0),
-					proj.to_screen(Vector2(rect.end.x, y + half_w), h1), proj.to_screen(Vector2(rect.end.x, y - half_w), h1), color.darkened(0.12))
+				_quad(proj.to_screen(Vector2(ew_x, y - half_w), h0), proj.to_screen(Vector2(ew_x, y + half_w), h0),
+					proj.to_screen(Vector2(ew_x, y + half_w), h1), proj.to_screen(Vector2(ew_x, y - half_w), h1), color.darkened(0.12 - ns_dark))
 				window_count += 1
 
 
@@ -214,8 +223,13 @@ func _box(r: Rect2, h0: float, h1: float, top: Color, south: Color, east: Color)
 	var b := Vector2(r.end.x, r.position.y)
 	var c := r.end
 	var d := Vector2(r.position.x, r.end.y)
-	_quad(proj.to_screen(d, h0), proj.to_screen(c, h0), proj.to_screen(c, h1), proj.to_screen(d, h1), south)
-	_quad(proj.to_screen(b, h0), proj.to_screen(c, h0), proj.to_screen(c, h1), proj.to_screen(b, h1), east)
+	var a := r.position
+	# 네 옆면 중 보는 쪽 두 면 (외부 화면 돌리기, 2026-12-11). 화면 왼쪽 아래를 보는 면은 south 색, 오른쪽 아래는 east 색
+	for f: Array in [[Vector2(0, 1), d, c], [Vector2(1, 0), b, c], [Vector2(0, -1), a, b], [Vector2(-1, 0), a, d]]:
+		if not proj.front(f[0]):
+			continue
+		var col := south if proj.view_vec(f[0]).y > 0.5 else east
+		_quad(proj.to_screen(f[1], h0), proj.to_screen(f[2], h0), proj.to_screen(f[2], h1), proj.to_screen(f[1], h1), col)
 	_rect(r, h1, top)
 
 

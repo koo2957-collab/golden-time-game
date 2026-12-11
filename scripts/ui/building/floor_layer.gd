@@ -488,7 +488,8 @@ func _build_shell() -> void:
 		h += fh
 		prev = n
 	_shell_top = h + PARAPET_M
-	# 보는 쪽(남·동)으로 난 바깥 창 (창 칸 옆 바깥 칸의 방향으로 판단 — 건물 범위 값이 벽과 한 칸 어긋나도 된다)
+	# 바깥 창을 네 면 모두 모은다 (창 칸 옆 바깥 칸의 방향으로 판단 — 건물 범위 값이 벽과 한 칸 어긋나도 된다).
+	# 그릴 때 보는 쪽 두 면만 그린다 (외부 화면 돌리기, 2026-12-11)
 	for o in sim.fire.openings:
 		if o.kind != Opening.Kind.WINDOW or o.room_b != Opening.OUTSIDE:
 			continue
@@ -497,19 +498,19 @@ func _build_shell() -> void:
 			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				if b.cell(o.level, c.x + d.x, c.y + d.y) in BuildingData.OUTDOOR:
 					out += d
-		var south := out.y > 0 and out.y >= absi(out.x)
-		var east := not south and out.x > 0
-		if not south and not east:
+		if out == Vector2i.ZERO:
 			continue
+		var face := ("S" if out.y > 0 else "N") if absi(out.y) >= absi(out.x) else ("E" if out.x > 0 else "W")
+		var ns := face in ["S", "N"]
 		var lo := 1 << 30
 		var hi := -(1 << 30)
 		for c in o.cells:
-			var k := c.x if south else c.y
+			var k := c.x if ns else c.y
 			lo = mini(lo, k)
 			hi = maxi(hi, k + 1)
 		if not _ext_windows.has(o.level):
 			_ext_windows[o.level] = []
-		_ext_windows[o.level].append({"o": o, "face": "S" if south else "E", "a": lo, "b": hi})
+		_ext_windows[o.level].append({"o": o, "face": face, "a": lo, "b": hi})
 
 
 ## 지금 외부 보기인가 (외관은 바깥이 있는 맨 아래 층에서만)
@@ -573,18 +574,48 @@ func _facade_glass(o: Opening) -> Color:
 	return GLASS_COLOR if seen else DARK_GLASS
 
 
-## 남쪽 면(y = fp.end.y)·동쪽 면(x = fp.end.x) 위의 사각형 (a~b는 그 면을 따라가는 칸 범위)
-func _face_quad(face: String, a: float, b: float, h0: float, h1: float, color: Color) -> void:
+## 외관 면의 바깥 방향 (S = 남 y = fp.end.y, E = 동 x = fp.end.x, N = 북 y = fp.position.y, W = 서 x = fp.position.x)
+const FACE_NORMAL := {"S": Vector2(0, 1), "E": Vector2(1, 0), "N": Vector2(0, -1), "W": Vector2(-1, 0)}
+
+
+## 지금 화면 방향에서 보는 쪽 두 면 (외부 화면 돌리기, 2026-12-11 — 기본 방향은 남·동)
+func _front_faces() -> Array[String]:
+	var out: Array[String] = []
+	for f: String in ["S", "E", "N", "W"]:
+		if proj.front(FACE_NORMAL[f]):
+			out.append(f)
+	return out
+
+
+## 면 음영: 화면 왼쪽 아래를 보는 면은 SOUTH_SHADE, 오른쪽 아래를 보는 면은 EAST_SHADE
+func _face_shade(face: String) -> float:
+	return SOUTH_SHADE if proj.view_vec(FACE_NORMAL[face]).y > 0.5 else EAST_SHADE
+
+
+## 면을 따라가는 칸 범위 [처음, 끝]
+func _face_span(face: String) -> Vector2:
 	var fp := _shell_fp
-	var p0: Vector2
-	var p1: Vector2
-	if face == "S":
-		p0 = Vector2(a, fp.end.y)
-		p1 = Vector2(b, fp.end.y)
-	else:
-		p0 = Vector2(fp.end.x, a)
-		p1 = Vector2(fp.end.x, b)
-	_quad(proj.to_screen(p0, h0), proj.to_screen(p1, h0), proj.to_screen(p1, h1), proj.to_screen(p0, h1), color)
+	return Vector2(fp.position.x, fp.end.x) if face in ["S", "N"] else Vector2(fp.position.y, fp.end.y)
+
+
+## 칸 좌표 p 의 면 따라가는 값
+static func _face_along(face: String, p: Vector2) -> float:
+	return p.x if face in ["S", "N"] else p.y
+
+
+## 외관 바닥 모서리 중 보는 사람에게 가장 가까운 것 (층 이름을 붙이는 모서리)
+func _near_corner() -> Vector2:
+	var fp := _shell_fp
+	var best := Vector2(fp.end)
+	for c: Vector2 in [Vector2(fp.position), Vector2(fp.end.x, fp.position.y), Vector2(fp.position.x, fp.end.y), Vector2(fp.end)]:
+		if proj.depth(c) > proj.depth(best) + 0.001:
+			best = c
+	return best
+
+
+## 외관 면 위의 사각형 (a~b는 그 면을 따라가는 칸 범위)
+func _face_quad(face: String, a: float, b: float, h0: float, h1: float, color: Color) -> void:
+	_quad(_face_point(face, a, h0), _face_point(face, b, h0), _face_point(face, b, h1), _face_point(face, a, h1), color)
 
 
 func _draw_shell() -> void:
@@ -592,8 +623,8 @@ func _draw_shell() -> void:
 	# 외벽 색 = 외장재 색 (2026-11-30 사용자 결정 — 붉은 벽돌·콘크리트·드라이비트·패널·커튼월)
 	var wall: Color = THERMAL_STRUCTURE if thermal else (_facade.get("wall", SHELL_WALL) as Color)
 	var band: Color = _facade.get("band", FLOOR_BAND)
-	var south := Color(wall.darkened(SOUTH_SHADE), SHELL_ALPHA)
-	var east := Color(wall.darkened(EAST_SHADE), SHELL_ALPHA)
+	var faces := _front_faces()
+	var corner := _near_corner()
 	var font := PlanStyle.font()
 	# 이웃 건물(구조물 2번째부터): 1층 높이 지붕만 덮는다 (층수 정보가 없으므로)
 	var structures := sim.building.structures
@@ -607,42 +638,45 @@ func _draw_shell() -> void:
 	var texts: Array = []
 	# 1층 위 바닥판 (1층 외벽 위로 위층이 없을 때는 지붕)
 	if _shell.is_empty():
-		_face_quad("S", fp.position.x, fp.end.x, CEILING_M, _shell_top, south)
-		_face_quad("E", fp.position.y, fp.end.y, CEILING_M, _shell_top, east)
+		for f in faces:
+			_face_wall(f, CEILING_M, _shell_top, wall)
 	for it in _shell:
 		var h0: float = it.h0
 		var h1: float = it.h1
-		_face_quad("S", fp.position.x, fp.end.x, h0, h1, south)
-		_face_quad("E", fp.position.y, fp.end.y, h0, h1, east)
+		for f in faces:
+			_face_wall(f, h0, h1, wall)
 		var fh := h1 - h0
 		if it.kind == "gap":
 			# 줄여 그린 층: 흐린 창 띠와 끊김 표시
 			for k in 2:
 				var wh0 := h0 + fh * (0.18 + k * 0.5)
-				_face_quad("S", fp.position.x + 1, fp.end.x - 1, wh0, wh0 + fh * 0.18, Color(DARK_GLASS, 0.5))
-				_face_quad("E", fp.position.y + 1, fp.end.y - 1, wh0, wh0 + fh * 0.18, Color(DARK_GLASS, 0.5))
-			var mid := proj.to_screen(Vector2(fp.end.x, fp.end.y), (h0 + h1) * 0.5)
+				for f in faces:
+					var sp := _face_span(f)
+					_face_quad(f, sp.x + 1, sp.y - 1, wh0, wh0 + fh * 0.18, Color(DARK_GLASS, 0.5))
+			var mid := proj.to_screen(corner, (h0 + h1) * 0.5)
 			texts.append([mid + Vector2(6, 5), it.text, 13, Color("cbd5e1")])
 		else:
 			var lv := int(it.level)
-			# 층 띠 (바닥판 높이의 밝은 띠)
-			_face_quad("S", fp.position.x, fp.end.x, h0, h0 + fh * 0.12, Color(band.darkened(SOUTH_SHADE), SHELL_ALPHA))
-			_face_quad("E", fp.position.y, fp.end.y, h0, h0 + fh * 0.12, Color(band.darkened(EAST_SHADE), SHELL_ALPHA))
-			# 외장 무늬 (층 띠 위 ~ 다음 층, 창 밑에 깔린다)
-			_facade_marks(func(u: float, hh: float) -> Vector2: return _face_point("S", u, hh), fp.position.x, fp.end.x, h0 + fh * 0.12, h1, SOUTH_SHADE)
-			_facade_marks(func(u: float, hh: float) -> Vector2: return _face_point("E", u, hh), fp.position.y, fp.end.y, h0 + fh * 0.12, h1, EAST_SHADE)
+			for f in faces:
+				var sp := _face_span(f)
+				# 층 띠 (바닥판 높이의 밝은 띠)
+				_face_quad(f, sp.x, sp.y, h0, h0 + fh * 0.12, Color(band.darkened(_face_shade(f)), SHELL_ALPHA))
+				# 외장 무늬 (층 띠 위 ~ 다음 층, 창 밑에 깔린다)
+				_facade_marks(func(u: float, hh: float) -> Vector2: return _face_point(f, u, hh), sp.x, sp.y, h0 + fh * 0.12, h1, _face_shade(f))
 			for w: Dictionary in _ext_windows.get(lv, []):
-				_draw_facade_window(w, h0, fh)
+				if w.face in faces:
+					_draw_facade_window(w, h0, fh)
 			if fh * IsoProjection.PX_PER_M >= 13.0:
-				var corner := proj.to_screen(Vector2(fp.end.x, fp.end.y), (h0 + h1) * 0.5)
-				texts.append([corner + Vector2(6, 5), it.text, 12, Color("e2e8f0")])
+				var at := proj.to_screen(corner, (h0 + h1) * 0.5)
+				texts.append([at + Vector2(6, 5), it.text, 12, Color("e2e8f0")])
 		# 층 경계선
-		_line(proj.to_screen(Vector2(fp.position.x, fp.end.y), h0), proj.to_screen(Vector2(fp.end.x, fp.end.y), h0), SHELL_LINE)
-		_line(proj.to_screen(Vector2(fp.end.x, fp.end.y), h0), proj.to_screen(Vector2(fp.end.x, fp.position.y), h0), SHELL_LINE)
+		for f in faces:
+			var sp := _face_span(f)
+			_line(_face_point(f, sp.x, h0), _face_point(f, sp.y, h0), SHELL_LINE)
 	if not _shell.is_empty():
 		var top0: float = _shell[-1].h1
-		_face_quad("S", fp.position.x, fp.end.x, top0, _shell_top, south)
-		_face_quad("E", fp.position.y, fp.end.y, top0, _shell_top, east)
+		for f in faces:
+			_face_wall(f, top0, _shell_top, wall)
 	_flush_batch()
 	for t: Array in texts:
 		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
@@ -651,17 +685,25 @@ func _draw_shell() -> void:
 	for it in _shell:
 		if it.kind == "floor":
 			for w: Dictionary in _ext_windows.get(int(it.level), []):
-				_draw_window_signs(w, it.h0, it.h1 - it.h0)
+				if w.face in faces:
+					_draw_window_signs(w, it.h0, it.h1 - it.h0)
 	# 1층 창: 창 자체는 바닥 층 그림이 그리고, 그 위에 상태 표시만
 	for w: Dictionary in _ext_windows.get(_first_level, []):
-		_draw_window_signs(w, 0.0, CEILING_M)
+		if w.face in faces:
+			_draw_window_signs(w, 0.0, CEILING_M)
 	_draw_roof(wall)
 	_draw_shell_plumes()
 	_draw_shell_markers()
 	_draw_floor_hover()
 
 
-## 간판 (2026-12-08): 건물 JSON signs 를 외관 남·동 면에 그린다 (북·서 면은 화면 뒤라 안 보인다).
+## 외관 면 한 장 (외장재 색에 면 음영)
+func _face_wall(face: String, h0: float, h1: float, wall: Color) -> void:
+	var sp := _face_span(face)
+	_face_quad(face, sp.x, sp.y, h0, h1, Color(wall.darkened(_face_shade(face)), SHELL_ALPHA))
+
+
+## 간판 (2026-12-08): 건물 JSON signs 를 외관 면에 그린다 (보는 쪽 두 면만 — 뒤쪽 면은 화면 뒤라 안 보인다).
 ## 낙하 경고(FallSystem.sign_due) 뒤에는 한쪽 끝이 처지고, 떨어지면 면에서 빠진다 (바닥 그림은 _draw_fallen_signs)
 func _draw_shop_signs() -> void:
 	var b := sim.building
@@ -676,15 +718,14 @@ func _draw_shop_signs() -> void:
 		var face := ""
 		var u0 := 0.0
 		var u1 := 0.0
-		if r.end.y >= fp.end.y:
-			face = "S"
+		face = _sign_face(r)
+		if face in ["S", "N"]:
 			u0 = maxf(r.position.x, fp.position.x)
 			u1 = minf(r.end.x, fp.end.x)
-		elif r.end.x >= fp.end.x:
-			face = "E"
+		elif face != "":
 			u0 = maxf(r.position.y, fp.position.y)
 			u1 = minf(r.end.y, fp.end.y)
-		if face == "" or u1 <= u0:
+		if face == "" or u1 <= u0 or not proj.front(FACE_NORMAL[face]):
 			continue
 		var span := _level_span(int(sg.level))
 		if span.is_empty():
@@ -719,6 +760,20 @@ func _draw_shop_signs() -> void:
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+## 간판이 붙은 외관 면 (간판 칸이 외관 범위 끝에 닿은 쪽 — 남·동을 먼저 본다)
+func _sign_face(r: Rect2i) -> String:
+	var fp := _shell_fp
+	if r.end.y >= fp.end.y:
+		return "S"
+	if r.end.x >= fp.end.x:
+		return "E"
+	if r.position.y <= fp.position.y:
+		return "N"
+	if r.position.x <= fp.position.x:
+		return "W"
+	return ""
+
+
 ## 외관에서 그 층의 [아래 높이, 위 높이] (1층 = 0 ~ 천장, 줄여 그린 층이면 빈 배열)
 func _level_span(lv: int) -> Array:
 	if lv == _first_level:
@@ -739,7 +794,7 @@ func _draw_fallen_signs() -> void:
 		if i >= b.signs.size():
 			continue
 		var r: Rect2i = b.signs[i].rect
-		var out := Vector2(0, 1) if r.end.y >= _shell_fp.end.y else Vector2(1, 0)
+		var out: Vector2 = FACE_NORMAL.get(_sign_face(r), Vector2(0, 1))
 		var c := Vector2(r.get_center()) + out * 2.0
 		var along := Vector2(1, 0) if out.y != 0.0 else Vector2(0, 1)
 		var half := along * maxf(r.size.x, r.size.y) * 0.5
@@ -786,14 +841,13 @@ func _floor_bands() -> Array:
 	return out
 
 
-## 층 띠의 남쪽·동쪽 외벽 면 (화면 다각형 2개)
+## 층 띠의 보는 쪽 두 외벽 면 (화면 다각형 2개)
 func _band_polys(h0: float, h1: float) -> Array[PackedVector2Array]:
-	var fp := _shell_fp
-	var s := PackedVector2Array([proj.to_screen(Vector2(fp.position.x, fp.end.y), h0), proj.to_screen(Vector2(fp.end.x, fp.end.y), h0),
-		proj.to_screen(Vector2(fp.end.x, fp.end.y), h1), proj.to_screen(Vector2(fp.position.x, fp.end.y), h1)])
-	var e := PackedVector2Array([proj.to_screen(Vector2(fp.end.x, fp.end.y), h0), proj.to_screen(Vector2(fp.end.x, fp.position.y), h0),
-		proj.to_screen(Vector2(fp.end.x, fp.position.y), h1), proj.to_screen(Vector2(fp.end.x, fp.end.y), h1)])
-	return [s, e]
+	var out: Array[PackedVector2Array] = []
+	for f in _front_faces():
+		var sp := _face_span(f)
+		out.append(PackedVector2Array([_face_point(f, sp.x, h0), _face_point(f, sp.y, h0), _face_point(f, sp.y, h1), _face_point(f, sp.x, h1)]))
+	return out
 
 
 ## 외부 보기에서 화면 점(이 층 그림 좌표) 아래의 층. 없으면 -99
@@ -824,13 +878,14 @@ func _draw_roof(wall: Color) -> void:
 			u += rib
 		if not segs.is_empty() and rib * 35.0 * _view_scale() >= float(_facade.min_mark_px):
 			draw_multiline(segs, _facade.line, 1.0)
-	# 뒤쪽(북·서) 난간의 안쪽 면이 보인다
-	var nw := proj.to_screen(Vector2(fp.position.x, fp.position.y), top0)
-	var ne := proj.to_screen(Vector2(fp.end.x, fp.position.y), top0)
-	var sw := proj.to_screen(Vector2(fp.position.x, fp.end.y), top0)
-	var up := Vector2(0, -PARAPET_M * IsoProjection.PX_PER_M)
-	_quad(nw, ne, ne + up, nw + up, Color(wall.darkened(SOUTH_SHADE), 1.0))
-	_quad(nw, sw, sw + up, nw + up, Color(wall.darkened(EAST_SHADE), 1.0))
+	# 뒤쪽 두 면 난간의 안쪽 면이 보인다 (안쪽은 반대 방향을 보므로 앞쪽 짝 면의 음영)
+	var front := _front_faces()
+	for f: String in ["S", "E", "N", "W"]:
+		if f in front:
+			continue
+		var sp := _face_span(f)
+		var shade := EAST_SHADE if _face_shade(f) == SOUTH_SHADE else SOUTH_SHADE
+		_face_quad(f, sp.x, sp.y, top0, _shell_top, Color(wall.darkened(shade), 1.0))
 	# 계단실 옥탑: 맨 위층 계단 칸 위
 	if not _shell.is_empty():
 		var cells := _stair_cells_in_shell(int(_shell[-1].level))
@@ -840,9 +895,10 @@ func _draw_roof(wall: Color) -> void:
 				r = r.merge(Rect2i(c, Vector2i.ONE))
 			var pc := PENTHOUSE if not thermal else wall
 			_box(Vector2(r.position), Vector2(r.end), top0, top0 + CEILING_M * 0.8, pc, pc, pc.lightened(0.1))
-	# 앞쪽(남·동) 난간 바깥 면은 옥상 바닥판 뒤에 다시 그린다
-	_face_quad("S", fp.position.x, fp.end.x, top0, _shell_top, Color(wall.darkened(SOUTH_SHADE), 1.0))
-	_face_quad("E", fp.position.y, fp.end.y, top0, _shell_top, Color(wall.darkened(EAST_SHADE), 1.0))
+	# 앞쪽 두 면 난간 바깥 면은 옥상 바닥판 뒤에 다시 그린다
+	for f in front:
+		var sp := _face_span(f)
+		_face_quad(f, sp.x, sp.y, top0, _shell_top, Color(wall.darkened(_face_shade(f)), 1.0))
 	var rim := _tile_rect(fp, _shell_top)
 	# 난간 위 두겁 (흰 띠)
 	if not thermal:
@@ -964,16 +1020,22 @@ func _mark_quad(a: Vector2, b: Vector2, col: Color) -> void:
 	_quad(a - o, b - o, b + o, a + o, col)
 
 
-## 외부 보기의 1층 바깥벽 칸: 바깥을 향한 남·동 면에 외장 무늬 (h0~h1)
+## 외부 보기의 1층 바깥벽 칸: 바깥을 향한 보는 쪽 면에 외장 무늬 (h0~h1)
 func _cell_facade(x: int, y: int, h0: float, h1: float) -> void:
 	if not _outside() or thermal:
 		return
 	var b := sim.building
 	var out := func(cx: int, cy: int) -> bool: return not b.in_bounds(cx, cy) or b.cell(level, cx, cy) in BuildingData.OUTDOOR
-	if out.call(x, y + 1):
-		_facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(u, y + 1), hh), x, x + 1, h0, h1, SOUTH_SHADE)
-	if out.call(x + 1, y):
-		_facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(x + 1, u), hh), y, y + 1, h0, h1, EAST_SHADE)
+	for f in _front_faces():
+		var n: Vector2 = FACE_NORMAL[f]
+		if not out.call(x + int(n.x), y + int(n.y)):
+			continue
+		var shade := _face_shade(f)
+		match f:
+			"S": _facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(u, y + 1), hh), x, x + 1, h0, h1, shade)
+			"N": _facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(u, y), hh), x, x + 1, h0, h1, shade)
+			"E": _facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(x + 1, u), hh), y, y + 1, h0, h1, shade)
+			"W": _facade_marks(func(u: float, hh: float) -> Vector2: return proj.to_screen(Vector2(x, u), hh), y, y + 1, h0, h1, shade)
 
 
 func _stair_cells_in_shell(lv: int) -> Array[Vector2i]:
@@ -1028,7 +1090,7 @@ func _draw_facade_window(w: Dictionary, h0: float, fh: float) -> void:
 		# 발코니 난간: 창 아래 허리 높이 띠
 		var r0 := h0 + fh * 0.12
 		var r1 := h0 + fh * 0.36
-		var shade := SOUTH_SHADE if w.face == "S" else EAST_SHADE
+		var shade := _face_shade(w.face)
 		_face_quad(w.face, a - 0.3, b + 0.3, r0, r1, Color(RAILING.darkened(shade), RAILING.a))
 		_line(_face_point(w.face, a - 0.3, r1), _face_point(w.face, b + 0.3, r1), Color.WHITE)
 
@@ -1087,7 +1149,7 @@ func _draw_window_signs(w: Dictionary, h0: float, fh: float) -> void:
 	if v != null and _draw_window_victim(v, w, a, b, h0, g0, fh):
 		return
 	if v != null:
-		var along := clampf(v.pos.x if w.face == "S" else v.pos.y, a + 0.3, b - 0.3)
+		var along := clampf(_face_along(w.face, v.pos), a + 0.3, b - 0.3)
 		var foot := _face_point(w.face, along, g0)
 		var body_h := (g1 - g0) * IsoProjection.PX_PER_M * 0.75
 		var head := foot + Vector2(0, -body_h)
@@ -1106,8 +1168,8 @@ func _draw_window_victim(v: Victim, w: Dictionary, a: float, b: float, h0: float
 	if art == null:
 		return false
 	var anim := "wave" if v.state == Victim.State.CONSCIOUS and art.frames("wave") > 0 else "idle"
-	var n := Vector2(0, 1) if w.face == "S" else Vector2(1, 0)
-	var along := clampf(v.pos.x if w.face == "S" else v.pos.y, a + 0.3, b - 0.3)
+	var n: Vector2 = FACE_NORMAL[w.face]
+	var along := clampf(_face_along(w.face, v.pos), a + 0.3, b - 0.3)
 	var size := fh / FLOOR_M
 	# 발 = 그 층 바닥 높이에서 벽 안쪽(창턱 안), 창턱 아래는 자름
 	var inward := proj.to_screen(-n * WAVE_SILL_IN_CELLS, 0.0) - proj.to_screen(Vector2.ZERO, 0.0)
@@ -1135,10 +1197,14 @@ func _victim_at_window(o: Opening) -> Victim:
 	return null
 
 
-## 남쪽 면(y = fp.end.y)·동쪽 면(x = fp.end.x) 위의 한 점 (along은 그 면을 따라가는 칸 좌표)
+## 외관 면 위의 한 점 (along은 그 면을 따라가는 칸 좌표)
 func _face_point(face: String, along: float, h: float) -> Vector2:
 	var fp := _shell_fp
-	return proj.to_screen(Vector2(along, fp.end.y) if face == "S" else Vector2(fp.end.x, along), h)
+	match face:
+		"S": return proj.to_screen(Vector2(along, fp.end.y), h)
+		"N": return proj.to_screen(Vector2(along, fp.position.y), h)
+		"W": return proj.to_screen(Vector2(fp.position.x, along), h)
+	return proj.to_screen(Vector2(fp.end.x, along), h)
 
 func _tile_rect(r: Rect2i, h: float) -> PackedVector2Array:
 	return PackedVector2Array([
@@ -1232,6 +1298,19 @@ func _marker_height(lv: int) -> float:
 		return CEILING_M * 0.5
 	var band := shell_band(lv)
 	return -1.0 if band.is_empty() else (float(band[0]) + float(band[1])) * 0.5
+
+
+## 외부 화면을 돌린 뒤 (2026-12-11): 화면 좌표로 미리 만들어 둔 바닥·그림자 묶음을 다시 만든다
+func rebuild_for_turn() -> void:
+	if sim == null:
+		return
+	for lv in sim.building.levels():
+		_build_ground_geometry(lv)
+	_shade_static.clear()
+	_ground_key = []
+	_objects_key = []
+	_fire_key = []
+	queue_redraw()
 
 
 func _build_ground_geometry(lv: int) -> void:
@@ -1486,17 +1565,34 @@ func _draw_layer() -> void:
 	# 그릴 물체가 있는 칸만 대각선마다 x 오름차순으로 (빈 바닥 칸은 그릴 것이 없다)
 	var objects := _object_cells()
 	var extra := _dynamic_object_cells()
-	for d in range(0, b.width + b.height - 1):
-		var xs: PackedInt32Array = objects.get(d, PackedInt32Array())
-		if extra.has(d):
-			var merged := {d: xs.duplicate()}
-			for x: int in extra[d]:
-				_add_object(merged, x, d - x)
-			xs = merged[d]
-		for x in xs:
-			if not _mask_now.is_empty() and _mask_now[(d - x) * b.width + x] == 0:
-				continue
-			_draw_cell_objects(x, d - x)
+	# 돌린 외부 화면: 칸을 돌린 대각선으로 다시 묶는다 (기본 방향은 예전 그대로 — 매 프레임 배열을 만들지 않는다)
+	var turned := {} if proj.turn == 0 else _turned_cells(objects, extra)
+	var diags: Array = range(0, b.width + b.height - 1)
+	if proj.turn != 0:
+		var ks := {}
+		for k in turned:
+			ks[k] = true
+		for k in buckets:
+			ks[k] = true
+		diags = ks.keys()
+		diags.sort()
+	for d: int in diags:
+		if proj.turn != 0:
+			for c: Vector2i in turned.get(d, []):
+				if not _mask_now.is_empty() and _mask_now[c.y * b.width + c.x] == 0:
+					continue
+				_draw_cell_objects(c.x, c.y)
+		else:
+			var xs: PackedInt32Array = objects.get(d, PackedInt32Array())
+			if extra.has(d):
+				var merged := {d: xs.duplicate()}
+				for x: int in extra[d]:
+					_add_object(merged, x, d - x)
+				xs = merged[d]
+			for x in xs:
+				if not _mask_now.is_empty() and _mask_now[(d - x) * b.width + x] == 0:
+					continue
+				_draw_cell_objects(x, d - x)
 		if buckets.has(d):
 			var group: Array = buckets[d]
 			group.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0])
@@ -1559,7 +1655,7 @@ func _draw_layer() -> void:
 func _draw_mask() -> PackedByteArray:
 	var key := ""
 	if _outside():
-		key = "ext:%d" % level
+		key = "ext:%d:%d" % [level, proj.turn]
 	elif upper_level >= 0 and depth > 0 and depth < ABOVE_DEPTH and not stack.staggered():
 		# (제자리 쌓기만 — 층 분리에서는 층끼리 가리지 않는다) 아래로 보이는 층만: 위층 바닥에 가려지는 칸을 뺀다. 지금 층(depth 0)은 위층이 턱·점선뿐이라 다 그린다
 		# (지금 층도 계단 디딤판 때문에 upper_level 을 가진다, 2026-11-12)
@@ -1578,8 +1674,11 @@ func _draw_mask() -> PackedByteArray:
 				var t := b.cell(level, x, y)
 				var keep := t in BuildingData.OUTDOOR
 				if not keep and t in FloorStack.WALL_CELLS:
-					# 보는 쪽(남·동)으로 바깥에 닿은 외벽만 — 북·서 외벽은 건물 뒤에 가려진다
-					keep = b.cell(level, x, y + 1) in BuildingData.OUTDOOR or b.cell(level, x + 1, y) in BuildingData.OUTDOOR
+					# 보는 쪽으로 바깥에 닿은 외벽만 — 뒤쪽 외벽은 건물 뒤에 가려진다 (화면 방향마다)
+					for f in _front_faces():
+						var n: Vector2 = FACE_NORMAL[f]
+						if b.cell(level, x + int(n.x), y + int(n.y)) in BuildingData.OUTDOOR:
+							keep = true
 				mask[y * w + x] = 1 if keep else 0
 	else:
 		var holes := {}
@@ -1614,9 +1713,9 @@ func _vehicle_side(p: Vector2, alpha: float) -> Array:
 		var vp := v.prev_pos.lerp(v.pos, alpha)
 		if p.distance_to(vp) > v.length_cells * 0.5 + 2.0:
 			continue
-		var n := p - v.closest_body_point(p, vp)
+		var n := proj.view_vec(p - v.closest_body_point(p, vp))
 		var side := n.x + n.y
-		var ahead := p.x + p.y - (vp.x + vp.y)
+		var ahead := proj.depth(p) - proj.depth(vp)
 		if side < -0.01 and ahead >= 0.0:
 			return [vp, -1.0]
 		if side > 0.01 and ahead <= 0.0:
@@ -1628,9 +1727,9 @@ func _vehicle_side(p: Vector2, alpha: float) -> Array:
 func _person_depth(p: Vector2, alpha: float) -> float:
 	var fix := _vehicle_side(p, alpha)
 	if fix.is_empty():
-		return p.x + p.y
+		return proj.depth(p)
 	var vp: Vector2 = fix[0]
-	return vp.x + vp.y + 0.01 * float(fix[1])
+	return proj.depth(vp) + 0.01 * float(fix[1])
 
 
 ## 사람을 깊이 묶음에 넣는다 — 차량 옆이면 그 차와 같은 묶음의 바로 앞·뒤 순서로
@@ -1643,20 +1742,43 @@ func _bucket_person(buckets: Dictionary, p: Vector2, obj: Object, alpha: float) 
 			and _mask_now[floori(p.y) * sim.building.width + floori(p.x)] == 0:
 		return
 	var vp: Vector2 = fix[0]
-	var d := floori(vp.x) + floori(vp.y)
+	var d := _diag(vp)
 	if not buckets.has(d):
 		buckets[d] = []
-	buckets[d].append([vp.x + vp.y + 0.01 * float(fix[1]), obj])
+	buckets[d].append([proj.depth(vp) + 0.01 * float(fix[1]), obj])
 
 
 func _bucket(buckets: Dictionary, p: Vector2, obj: Variant) -> void:
 	if not _mask_now.is_empty() and sim.building.in_bounds(floori(p.x), floori(p.y)) \
 			and _mask_now[floori(p.y) * sim.building.width + floori(p.x)] == 0:
 		return
-	var d := floori(p.x) + floori(p.y)
+	var d := _diag(p)
 	if not buckets.has(d):
 		buckets[d] = []
-	buckets[d].append([p.x + p.y, obj])
+	buckets[d].append([proj.depth(p), obj])
+
+
+## 그리기 대각선 번호 (화면 방향으로 돌린 칸 좌표의 x + y — 외부 화면 돌리기, 2026-12-11)
+func _diag(p: Vector2) -> int:
+	var q := proj.view_cell(p)
+	return floori(q.x) + floori(q.y)
+
+
+## 돌린 화면에서 물체 칸을 대각선별로 다시 묶는다: {대각선: [칸, …] (돌린 x 오름차순)}
+func _turned_cells(objects: Dictionary, extra: Dictionary) -> Dictionary:
+	var out := {}
+	for src: Dictionary in [objects, extra]:
+		for d: int in src:
+			for x: int in src[d]:
+				var c := Vector2i(x, d - x)
+				var k := _diag(Vector2(c) + Vector2(0.5, 0.5))
+				if not out.has(k):
+					out[k] = []
+				out[k].append(c)
+	for k: int in out:
+		(out[k] as Array).sort_custom(func(a: Vector2i, c: Vector2i) -> bool:
+			return proj.view_cell(Vector2(a)).x < proj.view_cell(Vector2(c)).x)
+	return out
 
 
 # --- 바닥 ---
@@ -5212,7 +5334,7 @@ func _prism(base: PackedVector2Array, h0: float, h1: float, color: Color) -> voi
 	for k in base.size():
 		var a := base[k]
 		var b := base[(k + 1) % base.size()]
-		var n := (a + b) * 0.5 - center
+		var n := proj.view_vec((a + b) * 0.5 - center)
 		if n.x + n.y <= 0.01:
 			continue
 		var face := PackedVector2Array([proj.to_screen(a, h0), proj.to_screen(b, h0), proj.to_screen(b, h1), proj.to_screen(a, h1)])
@@ -6428,9 +6550,26 @@ func _box(p0: Vector2, p1: Vector2, h0: float, h1: float, color: Color, side_col
 	var sw := proj.to_screen(Vector2(p0.x, p1.y))
 	var lo := Vector2(0, -h0 * IsoProjection.PX_PER_M)
 	var hi := Vector2(0, -h1 * IsoProjection.PX_PER_M)
-	_quad(sw + lo, se + lo, se + hi, sw + hi, Color(side_color.darkened(SOUTH_SHADE), side_color.a))
-	_quad(ne + lo, se + lo, se + hi, ne + hi, Color(side_color.darkened(EAST_SHADE), side_color.a))
+	_side_faces(nw, ne, se, sw, lo, hi, side_color, true, true, true, true)
 	_quad(nw + hi, ne + hi, se + hi, sw + hi, top_color if top_color.a > 0.0 else color)
+
+
+## 상자의 옆면 중 보는 쪽 두 면 (외부 화면 돌리기, 2026-12-11). 면마다 그려도 되는가(이웃과 이어지면 끝면을 빼는 등)를 받는다.
+## a0 >= 0 이면 아래 a0 → 위 a1 투명도로 (실내 벽)
+func _side_faces(nw: Vector2, ne: Vector2, se: Vector2, sw: Vector2, lo: Vector2, hi: Vector2, color: Color,
+		n_ok: bool, e_ok: bool, s_ok: bool, w_ok: bool, a0 := -1.0, a1 := -1.0) -> void:
+	var faces := [[Vector2(0, 1), sw, se, s_ok], [Vector2(1, 0), ne, se, e_ok], [Vector2(0, -1), nw, ne, n_ok], [Vector2(-1, 0), nw, sw, w_ok]]
+	for f: Array in faces:
+		if not f[3] or not proj.front(f[0]):
+			continue
+		var v := proj.view_vec(f[0])
+		var c := color.darkened(SOUTH_SHADE if v.y > 0.5 else EAST_SHADE)
+		var a: Vector2 = f[1]
+		var b: Vector2 = f[2]
+		if a0 >= 0.0:
+			_quad_grad(a + lo, b + lo, b + hi, a + hi, Color(c, a0), Color(c, a1))
+		else:
+			_quad(a + lo, b + lo, b + hi, a + hi, Color(c, color.a))
 
 
 ## 얇은 벽 한 칸: 가로 막대(서↔동)와 세로 막대(북↔남)를 이어 그린다. 두께 = 칸 × inner_wall_thick.
@@ -6565,18 +6704,11 @@ func _thin_box(p0: Vector2, p1: Vector2, h0: float, h1: float, color: Color, top
 	var sw := proj.to_screen(Vector2(p0.x, p1.y))
 	var lo := Vector2(0, -h0 * IsoProjection.PX_PER_M)
 	var hi := Vector2(0, -h1 * IsoProjection.PX_PER_M)
-	if a0 >= 0.0:
-		if south:
-			var cs := color.darkened(SOUTH_SHADE)
-			_quad_grad(sw + lo, se + lo, se + hi, sw + hi, Color(cs, a0), Color(cs, a1))
-		if east:
-			var ce := color.darkened(EAST_SHADE)
-			_quad_grad(ne + lo, se + lo, se + hi, ne + hi, Color(ce, a0), Color(ce, a1))
+	if proj.turn == 0:
+		_side_faces(nw, ne, se, sw, lo, hi, color, false, east, south, false, a0, a1)
 	else:
-		if south:
-			_quad(sw + lo, se + lo, se + hi, sw + hi, Color(color.darkened(SOUTH_SHADE), color.a))
-		if east:
-			_quad(ne + lo, se + lo, se + hi, ne + hi, Color(color.darkened(EAST_SHADE), color.a))
+		# 돌린 화면: 이어지는 끝면 정보는 남·동 기준이라 보이는 면을 다 그린다 (위에 이웃 토막이 덮는다)
+		_side_faces(nw, ne, se, sw, lo, hi, color, true, true, true, true, a0, a1)
 	_quad(nw + hi, ne + hi, se + hi, sw + hi, top if top.a > 0.0 else color)
 
 

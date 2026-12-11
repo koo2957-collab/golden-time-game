@@ -12,6 +12,8 @@ static var _sets: Dictionary = {}  # id -> SpriteSet (없으면 null)
 ## 열화상 모드 (2026-12-09): 0 이상이면 그림을 그 열(0~1)의 표식 색으로 그린다 — 층 그림의 thermal_people 셰이더가 열화상 색으로 바꾼다.
 ## 층 그림이 _draw 동안만 켠다. 헬멧 띠는 그리지 않는다 (열화상에는 색 구분이 없다)
 static var thermal_heat := -1.0
+## 외부 화면을 돌린 만큼 (IsoProjection.turn, 2026-12-11): 그림 방향을 90°마다 8방향은 2칸, 4방향(가구)은 1칸 민다
+static var view_turn := 0
 
 
 class SpriteSet:
@@ -23,13 +25,17 @@ class SpriteSet:
 	var anims: Dictionary = {}
 	var meta: Dictionary = {}
 
+	## 화면 방향을 돌린 만큼 그림 방향 번호를 민다
+	func turned(dir: int) -> int:
+		return posmod(dir + SpriteArt.view_turn * directions / 4, directions)
+
 	func has(anim: String) -> bool:
 		return anims.has(anim)
 
 	## 관창 끝 위치: 그림 기준점(발밑)에서의 화면 px (게임 확대 1 기준). 구울 때 기록한 값(meta nozzle) — 없으면 fallback
 	func nozzle_offset(anim: String, dir: int, frame: int, fallback: Vector2) -> Vector2:
 		var table: Dictionary = meta.get("nozzle", {}).get(anim, {})
-		var cell: Variant = table.get("%d_%d" % [posmod(dir, directions), posmod(frame, maxi(1, frames(anim)))])
+		var cell: Variant = table.get("%d_%d" % [turned(dir), posmod(frame, maxi(1, frames(anim)))])
 		if cell is Array and cell.size() >= 2:
 			return Vector2(float(cell[0]), float(cell[1])) / scale
 		return fallback
@@ -43,7 +49,7 @@ class SpriteSet:
 		var a: Dictionary = anims.get(anim, {})
 		if a.is_empty():
 			return Rect2()
-		var key := "%d_%d" % [posmod(dir, directions), posmod(frame, maxi(1, int(a.frames)))]
+		var key := "%d_%d" % [turned(dir), posmod(frame, maxi(1, int(a.frames)))]
 		var sc: Array = a.get("stripe", {}).get(key, [])
 		if sc.size() < 7:
 			return Rect2()
@@ -63,7 +69,7 @@ class SpriteSet:
 		if a.is_empty():
 			return false
 		var n := maxi(1, int(a.frames))
-		var key := "%d_%d" % [posmod(dir, directions), posmod(frame, n)]
+		var key := "%d_%d" % [turned(dir), posmod(frame, n)]
 		var cell: Array = a.cells.get(key, [])
 		if cell.is_empty():
 			return false
@@ -84,7 +90,7 @@ class SpriteSet:
 		var a: Dictionary = anims.get(anim, {})
 		if a.is_empty():
 			return false
-		var key := "%d_%d" % [posmod(dir, directions), posmod(frame, maxi(1, int(a.frames)))]
+		var key := "%d_%d" % [turned(dir), posmod(frame, maxi(1, int(a.frames)))]
 		var cell: Array = a.cells.get(key, [])
 		if cell.is_empty():
 			return false

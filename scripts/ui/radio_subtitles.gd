@@ -3,11 +3,13 @@ extends VBoxContainer
 ## 무전 자막 줄 (2026-11-27 사용자 결정 — 위쪽 알림 칩에서 무전을 빼고 무전은 여기 한 곳에):
 ##   화면 아래 가운데(팀 초상화 줄 위, 2026-12-08), 최근 무전 2~3줄 + 지금 송신 중인 무전. 줄마다 말한 쪽 배지(분대 색 원 + 짧은 이름)·이름·본문
 ##   (레인보우 식스 자막처럼 누가 말하는지 색으로). 대원 안전 무전은 빨간 테두리. 5초 뒤 사라진다 (실제 시간이 아니라 현장 시간)
-## 말한 쪽이 대원이면 그 분대 머리 위에 짧은 말풍선(bark), 대원 안전 무전이면 위 가운데 긴급 띠(urgent) — HUD 가 받아 그린다
+## 말한 쪽이 대원이면 그 조장 머리 위에 무전 칩(chip), 대원 안전 무전이면 위 가운데 긴급 띠(urgent) — HUD 가 받아 그린다
 
-## 대원이 무전으로 말하는 문장: 그 자리 머리 위 짧은 말풍선 (pos 칸 좌표, lv 층). 문장이 바뀔 때마다 그 문장으로 (2026-12-08 — 말하듯).
-## rings = 처음 문장만 자리 고리를 퍼뜨린다
+## 대원이 무전을 시작한 자리: 고리만 퍼뜨린다 (pos 칸 좌표, lv 층, text 는 늘 빈 글 — 글은 무전 칩이 맡는다)
 signal bark(pos: Vector2, lv: int, color: Color, text: String, seconds: float, rings: bool)
+## 머리 위 무전 칩 (2026-12-10 사용자 결정 — 어두운 네모 글상자에 문장 통째 → 둥근 알약 한 줄에 분대 색 무전기 + 핵심어 2~8자).
+## 대원이 송신하는 동안만: 시작하면 crew_id ≥ 0, 송신이 끝나면 crew_id = -1. 전문은 아래 자막
+signal chip(crew_id: int, text: String, color: Color, safety: bool)
 ## 대원 안전 무전이 시작됐다: 위 가운데 긴급 띠
 signal urgent(speaker: String, body: String, color: Color, label: String, pos: Vector2, lv: int)
 
@@ -15,10 +17,10 @@ const SHOW_S := 5.0
 const MAX_LINES := 3
 const FONT_PX := 17
 const BADGE_PX := 26.0
-const BARK_S := 3.0
-const BARK_MAX := 24
+const RING_S := 2.0
 const SAFETY_COLOR := Color("f87171")
-const BARK_COLOR := Color("7dd3fc")
+const CHIPS_PATH := "res://data/ui/radio_chips.json"
+static var _chips: Dictionary = {}
 
 var sim: SimWorld
 var _shown_key := ""
@@ -26,9 +28,8 @@ var _last_current := -1
 ## 송신 중인 무전의 본문 글자 칸 — 송신 시간에 맞춰 한 글자씩 보인다 (2026-12-08 사용자: 말처럼)
 var _live_body: Label
 var _live_msg: Radio.Message
-## 지금 말풍선에 띄운 문장 번호 (송신 중인 무전)
-var _bark_line := -1
-var _bark_at := {}
+## 지금 무전 칩을 띄운 무전 번호 (없으면 -1)
+var _chip_seq := -1
 
 
 func setup(p_sim: SimWorld) -> void:
@@ -37,7 +38,7 @@ func setup(p_sim: SimWorld) -> void:
 	add_theme_constant_override("separation", 5)
 
 
-## 매 프레임: 보일 무전이 바뀌었으면 줄을 다시 만든다. 새로 송신을 시작한 무전이면 말풍선·긴급 띠
+## 매 프레임: 보일 무전이 바뀌었으면 줄을 다시 만든다. 새로 송신을 시작한 무전이면 무전 칩·긴급 띠
 func refresh() -> void:
 	var radio := sim.command.radio
 	var now := sim.clock.tick
@@ -53,6 +54,10 @@ func refresh() -> void:
 			_last_current = radio.current.seq
 			_on_start(radio.current)
 		_speak(radio.current, now)
+	# 송신이 끝났거나 다른 쪽이 말하기 시작했다: 칩을 내린다
+	if _chip_seq >= 0 and (radio.current == null or radio.current.seq != _chip_seq):
+		_chip_seq = -1
+		chip.emit(-1, "", Color.WHITE, false)
 	var key := ""
 	for it: Array in list:
 		key += "%d%s," % [(it[0] as Radio.Message).seq, "*" if it[1] else ""]
@@ -101,12 +106,16 @@ func _on_start(m: Radio.Message) -> void:
 	var crew: Crew = sp.crew
 	var pos := Vector2(-1, -1)
 	var lv := 0
-	_bark_line = -1
-	_bark_at = {}
+	if _chip_seq >= 0:
+		_chip_seq = -1
+		chip.emit(-1, "", Color.WHITE, false)
 	if crew != null and not crew.leader.aboard:
 		pos = crew.leader.pos
 		lv = crew.leader.level
-		_bark_at = {"pos": pos, "lv": lv}
+		var safety := m.priority == Radio.Priority.SAFETY
+		bark.emit(pos, lv, SAFETY_COLOR if safety else (sp.color as Color), "", RING_S, true)
+		_chip_seq = m.seq
+		chip.emit(crew.id, keyword(m), sp.color, safety)
 	if m.priority == Radio.Priority.SAFETY:
 		urgent.emit(str(sp.name), m.body, sp.color, str(sp.label), pos, lv)
 
@@ -118,7 +127,7 @@ static func progress(m: Radio.Message, now: int) -> float:
 	return clampf((now - m.start_tick) * SimClock.TICK_DT / m.duration_s, 0.0, 1.0)
 
 
-## 송신 중인 무전: 본문을 송신 시간에 맞춰 보이고, 대원이면 지금 말하는 문장을 머리 위 말풍선으로
+## 송신 중인 무전: 본문을 송신 시간에 맞춰 보인다 (머리 위에는 무전 칩 — 핵심어만)
 func _speak(m: Radio.Message, now: int) -> void:
 	var k := progress(m, now)
 	var lines := TextLines.split(m.body).split("\n")
@@ -137,24 +146,31 @@ func _speak(m: Radio.Message, now: int) -> void:
 			shown += lines[i].length() + 1
 			left -= lines[i].length()
 		_live_body.visible_characters = -1 if k >= 1.0 else shown
-	if _bark_at.is_empty():
-		return
-	var line := 0
-	var acc := 0
-	for i in lines.size():
-		acc += lines[i].length()
-		line = i
-		if said < acc:
-			break
-	if line == _bark_line:
-		return
-	_bark_line = line
-	var t: String = lines[line]
-	if t.length() > BARK_MAX:
-		t = t.substr(0, BARK_MAX - 1) + "…"
-	# 이 문장을 말하는 시간 + 조금 (마지막 문장은 BARK_S 동안 남는다)
-	var secs := BARK_S if line == lines.size() - 1 else maxf(1.2, m.duration_s * float(lines[line].length()) / maxf(1.0, total) + 0.4)
-	bark.emit(_bark_at.pos, int(_bark_at.lv), SAFETY_COLOR if m.priority == Radio.Priority.SAFETY else BARK_COLOR, t, secs, line == 0)
+
+
+## 무전 칩 핵심어 (data/ui/radio_chips.json): 보고 종류 → 본문에 든 말 → 본문 첫 구절을 max_chars 로 자름
+static func keyword(m: Radio.Message) -> String:
+	if _chips.is_empty():
+		var f := FileAccess.open(CHIPS_PATH, FileAccess.READ)
+		if f != null:
+			var d: Variant = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_chips = d
+	var by_type: Dictionary = _chips.get("by_type", {})
+	var t := str(m.data.get("type", ""))
+	if by_type.has(t):
+		return str(by_type[t])
+	for pair: Array in _chips.get("by_text", []):
+		if m.body.contains(str(pair[0])):
+			return str(pair[1])
+	var n := int((_chips.get("max_chars", {}) as Dictionary).get("value", 8))
+	var first := m.body
+	for sep in [" —", ",", ".", " (", "!", "?"]:
+		var k := first.find(sep)
+		if k > 0:
+			first = first.substr(0, k)
+	first = first.strip_edges()
+	return first if first.length() <= n else first.substr(0, n - 1) + "…"
 
 
 func _row(m: Radio.Message, live: bool) -> Control:

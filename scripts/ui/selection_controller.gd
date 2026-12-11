@@ -166,6 +166,10 @@ var _radio_crew := -1
 var _radio_until_ms := 0
 ## 장면을 닫은 뒤에도 표시가 남는 실제 시간 (ms) — 화면 설정값
 const RADIO_LINGER_MS := 4000
+## 머리 위 무전 칩 (2026-12-10 사용자 결정): 송신하는 동안 조장 머리 위 둥근 알약 {crew, text, color, safety, t0}. 비면 없음
+var _chip: Dictionary = {}
+const CHIP_H_PX := 24.0
+const CHIP_FONT_PX := 14
 var _noticed := false
 var _in_click := false
 ## 마우스 아래의 우클릭 대상 (문·창·소화전·송수구·펌프차): {kind: door·window·spot·vehicle, cells/pos/vid, text, off, lv} — 옅은 노란 면 + 테두리
@@ -290,7 +294,7 @@ func _process(_delta: float) -> void:
 		_radio_crew = rc
 		_radio_until_ms = now_ms + RADIO_LINGER_MS
 	var radio_on := _radio_crew >= 0 and now_ms < _radio_until_ms
-	if not _pings.is_empty() or not _g_obj.is_empty() or mode == Mode.TARGET or radio_on or _ask_walk >= 0:
+	if not _pings.is_empty() or not _g_obj.is_empty() or mode == Mode.TARGET or radio_on or _ask_walk >= 0 or not _chip.is_empty():
 		queue_redraw()
 	_update_cursor()
 	# 합쳐져 없어진 조는 선택에서 뺀다 (분대 합치기)
@@ -1886,6 +1890,7 @@ func _draw() -> void:
 	_draw_pings()
 	_draw_ask_target(get_canvas_transform().get_scale().x, PlanStyle.font(), SidePanelStyle.get_default().accent)
 	_draw_radio_marker()
+	_draw_radio_chip()
 
 
 ## 송풍기 놓을 곳 미리보기 (2026-12-08 사용자 결정): 마우스 아래 문 앞에 반투명 송풍기와 바람 방향.
@@ -1927,6 +1932,76 @@ func _draw_ppv_ghost() -> void:
 	var tip := str(pl.get("text", "")) if ok else str(pl.get("reason", ""))
 	if tip != "":
 		draw_string(font, mouse + Vector2(18, -12) / z, tip, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, roundi(15.0 / z)), Color(col.lightened(0.3), 0.97))
+
+
+## 무전 칩을 띄우거나(crew_id ≥ 0) 내린다(-1) — RadioSubtitles.chip 이 부른다 (대원이 송신하는 동안만)
+func radio_chip(crew_id: int, text: String, color: Color, safety: bool) -> void:
+	_chip = {} if crew_id < 0 else {"crew": crew_id, "text": text, "color": color, "safety": safety, "t0": Time.get_ticks_msec()}
+	queue_redraw()
+
+
+## 지금 떠 있는 무전 칩 글 (없으면 빈 글 — 화면 점검용)
+func radio_chip_text() -> String:
+	return str(_chip.get("text", ""))
+
+
+## 머리 위 무전 칩: 둥근 알약 한 줄 — 왼쪽 분대 색 원 안에 무전기, 말하는 동안 오른쪽으로 전파 두 줄이 번지고, 핵심어.
+## 안전 무전은 빨간 알약. 화면 크기 고정(줌과 무관), 조장을 따라 움직인다. 보이지 않는 층·화면 밖이면 그리지 않는다 (아래 자막이 맡는다)
+func _draw_radio_chip() -> void:
+	if _chip.is_empty() or sim == null or projection == null:
+		return
+	var c := sim.units.get_crew(int(_chip.crew))
+	if c == null or not sim.units.crew_active(c.id):
+		return
+	var ff: Firefighter = c.speaker()
+	if ff.aboard:
+		return
+	var off := _floor_off(ff.level)
+	if off == NOT_SHOWN:
+		return
+	var z := get_canvas_transform().get_scale().x
+	var vp := _view_params()
+	var head := projection.to_screen(ff.pos, projection.pick_height_m) + off - Vector2(0, vp.pick_h_px * 0.95 / z)
+	# 무전 장면 표시(노란 무전기 원·이름)가 같은 조 머리 위에 있으면 그 위로
+	if _radio_crew == c.id and Time.get_ticks_msec() < _radio_until_ms:
+		head.y -= 46.0 / z
+	var age := float(Time.get_ticks_msec() - int(_chip.t0))
+	var grow := clampf(age / 140.0, 0.0, 1.0)
+	var safety := bool(_chip.safety)
+	var col: Color = _chip.color
+	var font := PlanStyle.font()
+	var text := str(_chip.text)
+	var fs := maxi(8, roundi(CHIP_FONT_PX / z))
+	var h := CHIP_H_PX / z * lerpf(0.7, 1.0, grow)
+	var r := h * 0.5
+	var icon_w := h + 8.0 / z
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := icon_w + tw + 12.0 / z
+	var box := Rect2(head + Vector2(-w * 0.5, -h - 16.0 / z), Vector2(w, h))
+	var bg := Color(0.55, 0.08, 0.08, 0.94) if safety else Color(0.04, 0.06, 0.09, 0.9)
+	var edge := SidePanelStyle.DANGER.lightened(0.2) if safety else col.lightened(0.15)
+	# 알약: 가운데 네모 + 양 끝 반원
+	var mid := Rect2(box.position + Vector2(r, 0), Vector2(maxf(0.0, w - h), h))
+	draw_rect(mid, bg)
+	draw_circle(box.position + Vector2(r, r), r, bg)
+	draw_circle(box.position + Vector2(w - r, r), r, bg)
+	draw_line(mid.position, mid.position + Vector2(mid.size.x, 0), edge, 1.5 / z, true)
+	draw_line(mid.end, mid.end - Vector2(mid.size.x, 0), edge, 1.5 / z, true)
+	draw_arc(box.position + Vector2(r, r), r, PI * 0.5, PI * 1.5, 16, edge, 1.5 / z, true)
+	draw_arc(box.position + Vector2(w - r, r), r, -PI * 0.5, PI * 0.5, 16, edge, 1.5 / z, true)
+	# 꼬리 (조장을 가리킨다)
+	draw_colored_polygon(PackedVector2Array([Vector2(head.x - 5.0 / z, box.end.y), Vector2(head.x + 5.0 / z, box.end.y), Vector2(head.x, box.end.y + 7.0 / z)]), bg)
+	# 분대 색 원 + 무전기
+	var ic := box.position + Vector2(r, r)
+	draw_circle(ic, r - 3.0 / z, col)
+	TeamStrip.draw_radio_icon(self, ic + Vector2(0, 1.5 / z), h * 0.3, Color(0.04, 0.06, 0.09, 0.95))
+	# 전파: 무전기 오른쪽 위로 호 두 줄이 번갈아 번진다
+	var wave := fmod(age / 700.0, 1.0)
+	for k in 2:
+		var t := fmod(wave + k * 0.5, 1.0)
+		draw_arc(ic + Vector2(h * 0.12, -h * 0.1), lerpf(h * 0.3, h * 0.62, t), -PI * 0.42, PI * 0.12, 10, Color(edge, 1.0 - t), 1.6 / z, true)
+	var tp := Vector2(box.position.x + icon_w, box.position.y + (h + font.get_ascent(fs) - font.get_descent(fs)) * 0.5)
+	draw_string(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, grow))
 
 
 ## 무전한 조 표시: 조장 머리 위에 노란 무전기 말풍선이 맥박치듯 + 발밑 분대 색 고리, 화면 밖이면 가장자리 화살표 + 이름.

@@ -315,6 +315,14 @@ func apply_scenario(data: Dictionary) -> void:
 		commander.prev_pos = commander.pos
 		commander.level = int(cmd.get("level", 1))
 		commander.prev_level = commander.level
+	# 선착대장은 도착하면 A면 앞에 선다 (2026-12-11 사용자 결정, SiteSurvey.front_post). "stand": "spawn" 이면 시나리오 spawn 그대로
+	if str(cmd.get("stand", "front")) == "front" and survey != null:
+		var post := survey.front_post()
+		if post.x >= 0.0:
+			commander.pos = post
+			commander.prev_pos = post
+			commander.level = survey.building.levels()[0]
+			commander.prev_level = commander.level
 	entry_order_required = bool(data.get("entry_order_required", true))
 	resources.apply_scenario(data)
 	survey.apply_scenario(data)

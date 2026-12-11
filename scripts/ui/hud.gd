@@ -8,8 +8,7 @@ signal card_key_pressed(key: String)
 ## 배속 단추 (1·2·4배) / 정지 단추 — World가 받아 현장 시계를 바꾼다 (2026-11-15)
 signal speed_pressed(step: float)
 signal pause_pressed
-## 내부 보기 단추: 켜면 내부 화면(층 분리), 끄면 외부 화면. 층 간격 넓히기(+1)·좁히기(-1)
-signal interior_toggled(on: bool)
+## 층 간격 넓히기(+1)·좁히기(-1) — 내부 화면 ↔ 외부 화면은 층 막대 모형으로 (층 = 내부, 땅판 = 외부 — 2026-12-11 '내부 보기' 단추 없앰)
 ## 내부 화면 층 수 단추: 한 화면에 맞춰 넣을 층 수 (1·2·3)
 signal span_selected(span: int)
 signal split_gap_step(dir: int)
@@ -43,8 +42,6 @@ const DEBUG_COLUMNS: Array[String] = ["구획", "단계", "상부℃", "하부�
 var sim: SimWorld
 var mode_text := ""
 var floor_bar: FloorBarView
-## 외부 화면 돌리기 나침반 (층 막대 아래, 외부 화면에서만 — 2026-12-11)
-var compass: TurnCompass
 var _floor_bar_fit_h := 0.0
 ## 층 막대 상자의 원래 x (옆 패널 창이 닫히면 돌아간다)
 var _floor_tabs_x0 := -1.0
@@ -99,8 +96,6 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	floor_bar.floor_pressed.connect(on_floor_selected)
 	floor_tabs.add_child(floor_bar)
 	_build_split_controls()
-	compass = TurnCompass.new()
-	floor_tabs.add_child(compass)
 	_build_top_bar()
 	_mode_label = Label.new()
 	_mode_label.position = Vector2(16, 12)
@@ -938,7 +933,6 @@ func top_reserved_px() -> float:
 
 # --- 화면 전환 단추 (2026-11-14: 외부 화면 ↔ 내부 화면) ---
 
-var interior_button: Button
 ## 층 수 단추 세 개 (1개 층 / 2개 층 / 3개 층) — 하나만 눌린 채로 있다
 var span_buttons: Array[Button] = []
 var _span_row: HBoxContainer
@@ -946,16 +940,8 @@ var _split_row: HBoxContainer
 var _split_label: Label
 
 
-## 층 막대 아래: '내부 보기' 켜고 끄는 단추와 (내부 화면일 때) 층 수 단추, 층 간격 − +
+## 층 막대 아래: (내부 화면일 때) 층 수 단추, 층 간격 − +
 func _build_split_controls() -> void:
-	interior_button = Button.new()
-	interior_button.text = "내부 보기"
-	interior_button.toggle_mode = true
-	interior_button.focus_mode = Control.FOCUS_NONE
-	interior_button.add_theme_font_size_override("font_size", 14)
-	interior_button.tooltip_text = "켜면 내부 화면: 고른 층을 가운데에 크게, 바로 위·아래층은 떼어 놓고 건물 안을 봅니다 (층 막대의 층을 눌러도 같습니다).\n끄면 외부 화면: 건물 외관과 바깥 — 차량·급수·구역·둘러보기.\n보이는 위치만 바뀌고 대원·불의 실제 위치는 그대로입니다"
-	interior_button.toggled.connect(func(on: bool) -> void: interior_toggled.emit(on))
-	floor_tabs.add_child(interior_button)
 	_span_row = HBoxContainer.new()
 	_span_row.visible = false
 	_span_row.add_theme_constant_override("separation", 2)
@@ -1006,9 +992,8 @@ func _build_split_controls() -> void:
 ## 지금 화면을 단추에 반영한다 (World가 부른다): 내부 화면인가, 층 간격
 func set_view_state(interior: bool, lift_px: float) -> void:
 	_interior_view = interior
-	if interior_button == null:
+	if _span_row == null:
 		return
-	interior_button.set_pressed_no_signal(interior)
 	_span_row.visible = interior
 	_split_row.visible = interior
 	_split_label.text = "간격 %dpx" % roundi(lift_px)

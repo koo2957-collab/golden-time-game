@@ -34,7 +34,7 @@ func _run() -> void:
 	var ground: int = b.levels()[0]
 
 	# 1) 시작: 외부 화면 — 외관 노드 하나만
-	_check("시작은 외부 화면", [world.exterior_view, world.hud.interior_button.button_pressed], [true, false])
+	_check("시작은 외부 화면", [world.exterior_view, not world.exterior_view], [true, false])
 	_check("외부 화면: 맨 위 노드가 외관", [iso.layers[0].visible, iso.layers[0].exterior], [true, true])
 	_check("외부 화면: 다른 층 노드는 숨김", [iso.layers[1].visible, iso.upper_layers[0].visible], [false, false])
 	_out("== 시작 직후 (불이 작을 때) ==")
@@ -44,7 +44,7 @@ func _run() -> void:
 	world.set_view_level(12)
 	await process_frame
 	var lift: float = iso.lift_px()
-	_check("12층 → 내부 화면", [world.exterior_view, world.hud.interior_button.button_pressed], [false, true])
+	_check("12층 → 내부 화면", [world.exterior_view, not world.exterior_view], [false, true])
 	_check("고른 층 12 + 직하층 11 + 직상층 13", [iso.shown_levels(), iso.upper_layers[0].visible, iso.upper_layers[0].level], [[12, 11] as Array[int], true, 13])
 	_check("직상층은 간격만큼 위, 직하층은 간격만큼 아래 (옆으로 비키지 않음)", [iso.upper_layers[0].position, iso.layers[1].position, iso.layers[0].position], [Vector2(0, -lift), Vector2(0, lift), Vector2.ZERO])
 	_check("세 층 모두 온전하게 (실루엣·잘린 벽·투명 없음)", [iso.layers[0].ghost, iso.layers[1].ghost, iso.upper_layers[0].ghost, iso.upper_layers[0].stub_above, iso.layers[1].stub_below, iso.upper_layers[0].modulate.a, iso.layers[1].modulate.a], [false, false, false, false, false, 1.0, 1.0])
@@ -173,7 +173,7 @@ func _run() -> void:
 		world.camera._zoom_at(center, 1.15)
 	_check("건물 위로 확대해도 외부 화면 그대로 (줌 전환 없음)", world.exterior_view, true)
 	var zoom_before: Vector2 = world.camera.zoom
-	world.hud.interior_button.button_pressed = true
+	world._set_interior(true)
 	await process_frame
 	_check("내부 보기 단추 → 내부 화면", world.exterior_view, false)
 	_check("선택한 조가 있는 층(7층)으로 들어감", world.view_level, 7)
@@ -181,7 +181,7 @@ func _run() -> void:
 		world.camera._zoom_at(center, 1.0 / 1.15)
 	_check("크게 축소해도 내부 화면 그대로", [world.exterior_view, world.camera.zoom.x >= iso.params.split_zoom_min - 0.001], [false, true])
 	var zoom_inside: Vector2 = world.camera.zoom
-	world.hud.interior_button.button_pressed = false
+	world._set_interior(false)
 	await process_frame
 	# 나올 때도 배율 그대로 (2026-11-25 사용자 결정 — 오갈 때마다 배율이 바뀌지 않게). 외부 최소 배율보다 작으면 그 배율로
 	var expect_zoom := maxf(zoom_inside.x, RtsCamera.ZOOM_MIN)

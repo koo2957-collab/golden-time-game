@@ -48,7 +48,7 @@ func _run() -> void:
 	var before := _positions(sim)
 
 	# 1) 외부 화면에서 시작
-	_check("시작은 외부 화면 · 단추는 꺼짐", [world.exterior_view, hud.interior_button.button_pressed, hud._split_row.visible], [true, false, false])
+	_check("시작은 외부 화면 · 단추는 꺼짐", [world.exterior_view, not world.exterior_view, hud._split_row.visible], [true, false, false])
 	_check("외부 화면: 주변 건물 그대로", world.city.modulate.r, 1.0)
 	for i in 10:
 		await process_frame
@@ -56,7 +56,7 @@ func _run() -> void:
 	var ext_zoom: Vector2 = world.camera.zoom
 
 	# 2) 내부 보기 단추 → 내부 화면 (층 분리)
-	hud.interior_button.button_pressed = true
+	world._set_interior(true)
 	for i in 30:
 		await process_frame
 	_check("내부 보기 → 내부 화면 1층", [world.exterior_view, world.view_level, hud._split_row.visible], [false, low, true])
@@ -97,7 +97,7 @@ func _run() -> void:
 	var peek_screen: Vector2 = root.get_canvas_transform() * (world.projection().to_screen(peek_cell) + iso.stack.upper_vec(1))
 	_check("위층의 보이는 부분이 화면 안에 있다", Rect2(Vector2.ZERO, vp).has_point(peek_screen), true)
 	_click(peek_screen)
-	await create_timer(0.6).timeout
+	await create_timer(iso.params.split_glide_s + 0.3).timeout
 	_check("잘려 보이는 위층을 누름 → 2층이 고른 층", world.view_level, top)
 	_check("누른 층이 가운데로 온다 (화면 영역 안에 다 들어옴) · 배율 그대로", [area.grow(4.0).encloses(_on_screen(iso, iso.frame_rect())), is_equal_approx(world.camera.zoom.x, focus_zoom)], [true, true])
 	world.set_view_level(low, false)
@@ -205,7 +205,7 @@ func _run() -> void:
 
 	# 6) 단추를 끄면 외부 화면, 배율은 그대로 (2026-11-25 사용자 결정)
 	var zoom_inside: float = world.camera.zoom.x
-	hud.interior_button.button_pressed = false
+	world._set_interior(false)
 	for i in 30:
 		await process_frame
 	_check("끄면 외부 화면 · 배율 그대로 · 층 수 단추 숨김", [world.exterior_view, is_equal_approx(world.camera.zoom.x, maxf(zoom_inside, RtsCamera.ZOOM_MIN)), world.camera.zoom_min, world.city.modulate.r, hud._span_row.visible], [true, true, RtsCamera.ZOOM_MIN, 1.0, false])

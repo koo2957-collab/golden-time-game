@@ -9,5 +9,8 @@
   "post_stationary_s": {"value": 30, "source": "추정", "note": "지휘관이 이 시간 이상 머문 곳을 현장지휘소로 보고 판정한다"},
   "floor_height_m": {"value": 3.0, "source": "추정", "note": "층 높이 (건물 높이·발화층 높이 계산)"},
   "danger_ratio": {"value": 0.5, "source": "교재", "note": "건물 외부 위험반경 = 발화층 높이 × 0.5 (SOP 205-1.3)"},
-  "caution_ratio": {"value": 1.0, "source": "교재", "note": "상황에 따라 건물 높이만큼 안전구역 (SOP 205-1.3). 이 안이면 '주의'"}
+  "caution_ratio": {"value": 1.0, "source": "교재", "note": "상황에 따라 건물 높이만큼 안전구역 (SOP 205-1.3). 이 안이면 '주의'"},
+  "post_front_min_m": {"value": 6, "source": "게임 설정값", "note": "선착대장이 도착해 서는 A면 앞 자리의 건물과 최소 거리 (m). 실제 거리 = 건물 높이 × caution_ratio 를 이 범위로 자름 (2026-12-11 사용자 결정)"},
+  "post_front_max_m": {"value": 9, "source": "게임 설정값", "note": "같은 자리의 최대 거리 (m) — face_view_m(10m) 안이라야 도착하자마자 A면을 확인한다. 고층은 건물 높이만큼 물러설 수 없어 주의 구역에 선다(지휘관이 옮길 판단거리)"},
+  "post_front_bias": {"value": 0.5, "source": "게임 설정값", "note": "A면 가운데에서 B면 모퉁이 쪽으로 비키는 비율 (면 폭의 절반 기준 — 1이면 모퉁이, 면 폭 안이라 A면 하나만 확인)"}
 }

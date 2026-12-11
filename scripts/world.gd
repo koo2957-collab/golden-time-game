@@ -114,7 +114,6 @@ func _ready() -> void:
 	hud.card.reason_fn = _card_item_reason
 	hud.card.state_fn = _card_item_state
 	hud.board_pressed.connect(_press_board)
-	hud.interior_toggled.connect(_set_interior)
 	hud.span_selected.connect(set_interior_span)
 	interior_span = clampi(iso_view.params.split_default_span, 1, _max_span())
 	hud.set_span_state(interior_span, _max_span())
@@ -223,7 +222,7 @@ func _ready() -> void:
 	set_view_mode(view_mode)
 	set_view_level(sim.building.levels()[0], true)
 	hud.floor_bar.floor_step.connect(_step_level)
-	hud.compass.turn_requested.connect(turn_view)
+	hud.floor_bar.turn_requested.connect(turn_view)
 	hud.debrief.restart_requested.connect(GameManager.restart)
 	hud.debrief.menu_requested.connect(GameManager.back_to_menu)
 	hud.debrief.quit_requested.connect(func() -> void: get_tree().quit())
@@ -474,12 +473,13 @@ func _apply_turn(t: int) -> void:
 	_update_compass()
 
 
-## 나침반: 외부 입체 화면에서만, 지금 방향과 보이는 면
+## 층 막대 모형의 방향·돌리기 단추: 외부 입체 화면에서만 돌릴 수 있고, 모형은 지금 화면과 같은 방향 (내부 화면은 기본 방향)
 func _update_compass() -> void:
-	if hud == null or hud.compass == null:
+	if hud == null or hud.floor_bar == null:
 		return
-	hud.compass.visible = view_mode == ViewMode.ISO and exterior_view
-	hud.compass.set_state(view_turn, ViewTurn.visible_faces(sim.building.faces, view_turn))
+	var rot := view_mode == ViewMode.ISO and exterior_view
+	var t := view_turn if exterior_view else 0
+	hud.floor_bar.set_turn(t, rot, ViewTurn.visible_faces(sim.building.faces, t))
 
 
 ## 지휘관이 건물 모퉁이를 돌아 안 보이던 면 쪽으로 가면 그 면이 보이게 돌린다 (ViewTurn, 나침반 '자동 돌리기').
@@ -633,7 +633,7 @@ func _shell_shift(level: int) -> Vector2:
 	return p.to_screen(Vector2.ZERO, 0.0) - p.to_screen(Vector2.ZERO, float(band[0]))
 
 
-## '내부 보기' 단추: 켜면 내부 화면(고른 조가 건물 안에 있으면 그 층, 아니면 지상층), 끄면 외부 화면
+## 내부·외부 화면 바꾸기 (예전 '내부 보기' 단추 — 2026-12-11 단추는 없앴고 테스트·점검 사진이 쓴다): 켜면 내부 화면(고른 조가 건물 안에 있으면 그 층, 아니면 지상층), 끄면 외부 화면
 func _set_interior(on: bool) -> void:
 	var ground: int = sim.building.levels()[0]
 	if on:

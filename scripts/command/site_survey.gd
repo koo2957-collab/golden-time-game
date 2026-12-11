@@ -38,6 +38,10 @@ var fixed_s := 0.0
 var moving_s := 0.0
 
 var _face_view: float
+## 선착대장이 도착해 서는 A면 앞 자리 (front_post): 건물과 거리 [최소, 최대] m, 면 가운데에서 B면 모퉁이 쪽으로 비키는 비율
+var _post_min_m := 6.0
+var _post_max_m := 15.0
+var _post_bias := 0.5
 var _min_tan: float
 var _ask_range: float
 var _ask_s: float
@@ -77,6 +81,10 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_res
 	_danger_ratio = params.value("danger_ratio")
 	_caution_ratio = params.value("caution_ratio")
 	_rect = Rect2(building.footprint(building.levels()[0]))
+	if params.params.has("post_front_min_m"):
+		_post_min_m = params.value("post_front_min_m")
+		_post_max_m = params.value("post_front_max_m")
+		_post_bias = params.value("post_front_bias")
 
 
 ## 시나리오 site: faces(면 정보), lights(실내등), shoes(현관 신발), witnesses(관계인)
@@ -400,6 +408,53 @@ func evaluate_post(p: Vector2, level: int) -> Dictionary:
 		"caution_m": height_m * _caution_ratio,
 		"route": route,
 	}
+
+
+## 선착대장이 도착해 서는 자리 (2026-12-11 사용자 결정 — 가장 눈에 띄는 건물 정면).
+## SOP 104-1.1 ① 선착대 소방차량 인근 · 1.3 ① 관찰이 쉬운 곳 ② 낙하물에서 안전한 곳 ③ 차량 이동을 막지 않는 곳:
+## A면 바깥으로 건물 높이 × caution_ratio(SOP 205-1.3) 만큼 — [post_front_min_m, post_front_max_m]로 자름(게임 설정값) —
+## 면 가운데에서 B면 모퉁이 쪽으로 post_front_bias 만큼 비킨 곳 (면 폭 안 — A면 하나만 확인한 것이 된다, 둘러보기는 그대로 남는다).
+## 그 칸이 못 서는 곳(벽·빈 칸)이거나 차도이면 가까운 바깥 칸을 찾는다. 못 찾으면 (-1, -1)
+func front_post() -> Vector2:
+	var dirs := {"south": Vector2(0, 1), "north": Vector2(0, -1), "east": Vector2(1, 0), "west": Vector2(-1, 0)}
+	var fa := str(building.faces.get("A", "south"))
+	var fb := str(building.faces.get("B", ""))
+	if not dirs.has(fa):
+		return Vector2(-1, -1)
+	var n: Vector2 = dirs[fa]
+	var along := Vector2(absf(n.y), absf(n.x))
+	var r := _rect
+	var c := r.get_center()
+	var half := (r.size.x if along.x > 0.0 else r.size.y) * 0.5
+	var side := along
+	if dirs.has(fb) and (dirs[fb] as Vector2).dot(along) < 0.0:
+		side = -along
+	var height_m := building.levels().size() * _floor_h
+	var dist := clampf(height_m * _caution_ratio, _post_min_m, _post_max_m) / building.cell_size_m
+	var edge := c + n * ((r.size.y if n.y != 0.0 else r.size.x) * 0.5)
+	var want := edge + n * dist + side * half * _post_bias
+	var level := building.levels()[0]
+	var best := Vector2(-1, -1)
+	var best_d := INF
+	var reach := 12
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var x := floori(want.x) + dx
+			var y := floori(want.y) + dy
+			if not building.in_bounds(x, y) or not building.is_walkable(level, x, y):
+				continue
+			var t := building.cell(level, x, y)
+			if not t in BuildingData.OUTDOOR or t == BuildingData.Cell.ROAD:
+				continue
+			# 건물 쪽으로 너무 다가가지 않게 (면에서 최소 거리 안쪽 칸은 뺀다)
+			var p := Vector2(x + 0.5, y + 0.5)
+			if (p - edge).dot(n) < _post_min_m / building.cell_size_m * 0.5:
+				continue
+			var d := p.distance_squared_to(want)
+			if d < best_d:
+				best_d = d
+				best = p
+	return best
 
 
 ## 발화층: 불이 난 구획 중 가장 높은 층 (불이 없으면 1층)

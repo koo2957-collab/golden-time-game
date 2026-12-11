@@ -19,7 +19,7 @@
     "reported_victims": true,
     "note": "reported_victims: 신고로 구조대상자 가능성이 알려져 있으면 최초 상황보고의 '구조대상자 있음'이 정답"
   },
-  "commander": {"rank": "소방경", "title": "선착대장", "spawn": [6, 38], "note": "가상 인물"},
+  "commander": {"rank": "소방경", "title": "선착대장", "spawn": [6, 38], "stand": "spawn", "note": "가상 인물 (개발·시험 지도 — 예전 자리 그대로)"},
   "report_truth": {
     "use": "단독주택",
     "vehicle_access": "진입 가능, 회차 불가",

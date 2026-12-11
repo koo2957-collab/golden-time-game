@@ -65,8 +65,8 @@ func _run() -> void:
 	var iso = world.projections[0]
 	world.set_view_level(b.levels()[0], false)
 	await _frames(3)
-	print("내부: 그리기 방향 ", iso.turn, " / 고른 방향 ", world.view_turn, " / 나침반 ", world.hud.compass.visible)
+	print("내부: 그리기 방향 ", iso.turn, " / 고른 방향 ", world.view_turn, " / 나침반 ", world.hud.floor_bar.rotatable)
 	world.set_view_level(b.levels()[0], true)
 	await _frames(3)
-	print("외부: 그리기 방향 ", iso.turn, " / 나침반 ", world.hud.compass.visible)
+	print("외부: 그리기 방향 ", iso.turn, " / 나침반 ", world.hud.floor_bar.rotatable)
 	quit()

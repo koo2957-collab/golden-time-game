@@ -411,12 +411,14 @@ func begin_arrival(tick: int, gap_s: float) -> void:
 	for i in order.size():
 		var v := order[i]
 		var target := v.pos
-		# 차가 향한 쪽 뒤로 지도 밖까지 물린 자리에서 출발한다
-		var start := _edge_start(target, v.heading, v.length_cells)
+		# 차가 향한 쪽 뒤로 지도 밖까지 물린 자리에서 출발한다. start = 진행 방향 오른쪽 차로의 출발 자리(도시 화면의 뒤차가
+		# 이어받는 자리와 같다 — CityMassView.entry_of), edge = 차로를 옮기기 전 자리 (오른쪽 차로가 막혔을 때 곧장 들어오는 길)
+		var edge := _edge_start(target, v.heading, v.length_cells)
+		var start := entry_start(v, target, v.heading)
 		# 늦게 오는 선착대(1착 구조대)는 arrive_s 뒤에 따로 들어온다 (2026-11-30)
 		var late: float = units.squads[v.squad_id].arrive_s
 		var start_tick := tick + roundi(late / SimClock.TICK_DT) if late > 0.0 else tick + i * _arrive_gap_ticks
-		arriving.append({"vehicle": v.id, "target": target, "start": start, "start_tick": start_tick,
+		arriving.append({"vehicle": v.id, "target": target, "start": start, "edge": edge, "start_tick": start_tick,
 			"started": false, "arrived": false, "late": late > 0.0})
 		v.away = true
 		v.pos = start
@@ -524,12 +526,16 @@ func _step_arrivals(tick: int) -> void:
 			v.away = false
 			var target: Vector2 = a.target
 			# 진행 방향 오른쪽 차로로 와서 설 자리 앞에서 건넌다 (2026-12-10) — 그 길이 트였으면 먼저
-			var lane := _lane_route(v, v.pos, target)
+			var edge: Vector2 = a.get("edge", v.pos)
+			var lane := _lane_route(v, edge, target)
 			if not lane.is_empty():
 				v.pos = lane.start
 				v.prev_pos = lane.start
 				v.drive_route(lane.points, v.heading)
 				continue
+			# 오른쪽 차로가 막혔다: 차로를 옮기기 전 자리에서 곧장
+			v.pos = edge
+			v.prev_pos = edge
 			var reach := _reach(v, v.pos, target)
 			# 이 끝에서 오면 먼저 선 차를 넘어야 한다 → 길의 반대쪽 끝에서 마주 보고 들어온다 (뛰어넘지 않는다)
 			if reach < (target - v.pos).dot(v.heading) - 0.5:

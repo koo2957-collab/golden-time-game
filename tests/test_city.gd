@@ -226,8 +226,12 @@ func test_convoy_joins_arriving_vehicles() -> void:
 	view.placement = func() -> int: return pick[0]
 	var before := view.truck_cell(1.0, 0, list[0])
 	pick[0] = far
-	var row := int(opts[far].vehicles[0].spawn[1]) + 0.5
-	assert_eq(view.truck_cell(1.0, 0, list[0]).y, row, "고른 배치의 차로로 (%s → %.1f)" % [before, row])
+	var spec: Dictionary = opts[far].vehicles[0]
+	var spot := Vector2(int(spec.spawn[0]) + 0.5, int(spec.spawn[1]) + 0.5)
+	var hd := Vector2(float(spec.get("heading", [list[0].heading.x, list[0].heading.y])[0]), float(spec.get("heading", [list[0].heading.x, list[0].heading.y])[1])).normalized()
+	# 고른 자리를 지나는 차도의 진행 방향 오른쪽 차로 (2026-12-10 차선 — 역주행하지 않는다)
+	var row := res.entry_start(list[0], spot, hd).y
+	assert_eq(view.truck_cell(1.0, 0, list[0]).y, row, "고른 배치의 오른쪽 차로로 (%s → %.2f)" % [before, row])
 	var mid := view.truck_distance(0.3, 0, list[0]) / view.plan.route_length()
 	assert_true(view.truck_cell(0.3, 0, list[0]).is_equal_approx(view.plan.route_point(mid)), "차로는 길 끝에서만 바꾼다 (가는 길은 그대로)")
 	# 배치를 시뮬레이션에 넣고 도착: 뒤차는 들어올 자리로 달려오다가 그 자리에서 시뮬레이션 차량이 이어받는다
@@ -242,7 +246,7 @@ func test_convoy_joins_arriving_vehicles() -> void:
 	sim.step_ticks(1)
 	# 늦게 오는 차(1착 구조대)는 행렬 비교에서 뺀다
 	var together: Array = res.arriving.filter(func(a: Dictionary) -> bool: return not bool(a.get("late", false)))
-	assert_eq(float(together[0].start.y), row, "현장 차량도 그 차로에서 출발한다")
+	assert_true(is_equal_approx(float(together[0].start.y), row), "현장 차량도 그 차로에서 출발한다 (%.2f)" % float(together[0].start.y))
 	assert_true((together[0].start as Vector2).is_equal_approx(last[list[0].id]), "맨 앞차: 도시의 차가 멈춘 자리 = 현장 차량이 출발하는 자리")
 	var fol := view.followers()
 	assert_eq(fol.size(), list.size() - 1, "아직 들어오지 않은 뒤차")

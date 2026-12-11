@@ -86,7 +86,7 @@
   },
   {
    "name": "civilian_m",
-   "skin": "humanMaleA",
+   "skin": "npc_man",
    "outfit": "plain",
    "scale": 0.75,
    "frame": [
@@ -104,11 +104,12 @@
     "down_up"
    ],
    "head_scale": 0.62,
-   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로"
+   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로",
+   "_skin_note": "2026-12-11 NPC 4종: 남색 누빔 패딩 남자 (tools/blender/make_npc_skins.py, 관계인 초상 citizen_man 에 맞춤)"
   },
   {
    "name": "civilian_f",
-   "skin": "humanFemaleA",
+   "skin": "npc_woman",
    "outfit": "plain",
    "scale": 0.75,
    "frame": [
@@ -126,7 +127,56 @@
     "down_up"
    ],
    "head_scale": 0.62,
-   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로"
+   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로",
+   "_skin_note": "2026-12-11 NPC 4종: 검은 패딩 여자 (citizen_woman)"
+  },
+  {
+   "name": "civilian_grandma",
+   "skin": "npc_grandma",
+   "outfit": "plain",
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "anims": [
+    "idle",
+    "walk",
+    "crouch_walk",
+    "down_up"
+   ],
+   "head_scale": 0.62,
+   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로",
+   "_skin_note": "2026-12-11 NPC 4종: 회색 머리·회갈색 누빔 패딩 할머니 (citizen_grandma)",
+   "body_scale": 0.94
+  },
+  {
+   "name": "civilian_child",
+   "skin": "npc_child",
+   "outfit": "plain",
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "anims": [
+    "idle",
+    "walk",
+    "crouch_walk",
+    "down_up"
+   ],
+   "head_scale": 0.8,
+   "_head_note": "2026-11-15 사용자 요청: 민간인 머리가 너무 크다 — Kenney 그림의 머리를 62%로",
+   "_skin_note": "2026-12-11 NPC 4종: 분홍 패딩 아이 (citizen_girl). 키 68%(body_scale — 카메라 배율은 어른과 같게 두어 장면 동작은 여자 그림을 빌린다), 머리는 몸에 비해 크게(0.8). 업기·들것 등 장면 동작은 굽지 않는다 (2026-12-11 사용자: 가안)",
+   "body_scale": 0.68
   },
   {
    "name": "paramedic",
@@ -727,7 +777,10 @@
     "lift_b": "FF_B",
     "lift_v": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -758,7 +811,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/carry_lift.blend",
+   "target": "firefighter_v2",
+   "pivot_object": "FF_A",
+   "frames": 16,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "name": "carry_lift_g",
+   "note": "A2 2인 운반 — 들려 가는 구조대상자(할머니 그림) (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "lift_v": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }
@@ -789,7 +874,10 @@
     "drag": "FF_A",
     "drag_v": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -820,7 +908,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/carry_drag.blend",
+   "target": "firefighter_v2",
+   "pivot_object": "FF_A",
+   "frames": 16,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "name": "carry_drag_g",
+   "note": "A3 끌기 — 끌려가는 구조대상자(할머니 그림) (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "drag_v": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }
@@ -1133,7 +1253,10 @@
     "aid_b": "EMS_B",
     "aid_v": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -1164,7 +1287,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/first_aid.blend",
+   "target": "paramedic",
+   "pivot_object": "aid_seam",
+   "frames": 12,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "name": "first_aid_g",
+   "note": "A9 응급처치 — 누운 환자(할머니 그림) (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "aid_v": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }
@@ -1182,12 +1337,12 @@
    ],
    "scale": 0.75,
    "frame": [
-    128,
-    144
+    256,
+    224
    ],
    "anchor": [
-    64,
-    96
+    128,
+    128
    ],
    "name": "stretcher_cot",
    "note": "A10 들것 이송(주 들것): 사용자 참고 그림 '주들것 이미지'(주황 매트 네 칸, 은색 알루미늄 틀·옆 난간, 검은 옆 손잡이, 노란 버팀대, 바퀴 4개·빨간 브레이크, 검은 고정끈이 환자 위를 지나 틀 난간에 묶임). 환자는 반듯이 누워 발 쪽이 가는 방향. 구급대원 1(cot_a, 조장)은 머리 쪽 뒤에서 두 손으로 손잡이를 밀고, 구급대원 2(cot_b)는 발 쪽 옆에서 나란히 걸으며 왼손으로 들것 가장자리를 잡는다 — 2026-11-15 사용자가 블렌더에서 확인. 접이식 들것은 쓸 곳이 없어 뺐다(사용자)",
@@ -1196,7 +1351,10 @@
     "cot_b": "EMS_B",
     "cot_v": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -1213,12 +1371,12 @@
    ],
    "scale": 0.75,
    "frame": [
-    128,
-    144
+    256,
+    224
    ],
    "anchor": [
-    64,
-    96
+    128,
+    128
    ],
    "name": "stretcher_cot_f",
    "note": "A10 주 들것 — 누운 환자(여성 그림)",
@@ -1227,7 +1385,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/stretcher_cot.blend",
+   "target": "paramedic",
+   "pivot_object": "EMS_A",
+   "frames": 16,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    256,
+    224
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "name": "stretcher_cot_g",
+   "note": "A10 주 들것 — 누운 환자(할머니 그림) (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "cot_v": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }
@@ -1245,12 +1435,12 @@
    ],
    "scale": 0.75,
    "frame": [
-    128,
-    144
+    256,
+    224
    ],
    "anchor": [
-    64,
-    96
+    128,
+    128
    ],
    "name": "stretcher_scoop",
    "note": "A10 들것 이송(분리형 들것): 사용자 참고 그림 '분리형 들것 이미지'(노란 판 두 쪽 + 둘레 노란 관 틀, 홈·손잡이 구멍, 은색 이음쇠, 검은 고정끈 세 줄, 길이 162~234cm·폭 44.5cm). 환자는 반듯이 누워 발 쪽이 가는 방향. 구급대원 1(scoop_a, 조장)은 머리 쪽 뒤, 구급대원 2(scoop_b)는 발 쪽 앞에서 둘 다 앞을 보고 걸으며 팔을 내려 끝 모서리를 쥔다 — 2026-11-15 사용자가 블렌더에서 확인",
@@ -1259,7 +1449,10 @@
     "scoop_b": "EMS_B",
     "scoop_v": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -1276,12 +1469,12 @@
    ],
    "scale": 0.75,
    "frame": [
-    128,
-    144
+    256,
+    224
    ],
    "anchor": [
-    64,
-    96
+    128,
+    128
    ],
    "name": "stretcher_scoop_f",
    "note": "A10 분리형 들것 — 누운 환자(여성 그림)",
@@ -1290,7 +1483,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/stretcher_scoop.blend",
+   "target": "paramedic",
+   "pivot_object": "EMS_A",
+   "frames": 16,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    256,
+    224
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "name": "stretcher_scoop_g",
+   "note": "A10 분리형 들것 — 누운 환자(할머니 그림) (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "scoop_v": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }
@@ -1711,7 +1936,10 @@
    "actors": {
     "wave": {
      "rig": "VIC_rig",
-     "target": "civilian_m"
+     "target": "civilian_m",
+     "images": {
+      "humanMaleA.png": "npc_man.png"
+     }
     }
    }
   },
@@ -1742,7 +1970,39 @@
      "rig": "VIC_rig",
      "target": "civilian_f",
      "images": {
-      "humanMaleA.png": "humanFemaleA.png"
+      "humanMaleA.png": "npc_woman.png"
+     }
+    }
+   }
+  },
+  {
+   "blend": "tools/blender/scenes/victim_wave.blend",
+   "target": "civilian_m",
+   "pivot_object": "VIC_rig",
+   "frames": 8,
+   "frame_start": 1,
+   "hide": [
+    "wall_",
+    "door_",
+    "floor"
+   ],
+   "scale": 0.75,
+   "frame": [
+    128,
+    144
+   ],
+   "anchor": [
+    64,
+    96
+   ],
+   "name": "victim_wave_g",
+   "note": "B8 구조 요청 — 할머니 그림 (2026-12-11 NPC 4종 — 할머니)",
+   "actors": {
+    "wave": {
+     "rig": "VIC_rig",
+     "target": "civilian_grandma",
+     "images": {
+      "humanMaleA.png": "npc_grandma.png"
      }
     }
    }

@@ -7850,9 +7850,9 @@ func _draw_witness_hover() -> void:
 		_mark_select.draw_arc(feet + Vector2(0, -18), 9.0, 0.0, TAU, 16, tint, 2.0)
 
 
-## 관계인 그림 묶음
-func _witness_art(_w: Witness) -> SpriteArt.SpriteSet:
-	return SpriteArt.get_set(str(SpriteArt.config().get("witness", "")))
+## 관계인 그림: 진술 장면 초상(portrait)과 같은 종류의 시민 그림 (2026-12-11 NPC 4종)
+func _witness_art(w: Witness) -> SpriteArt.SpriteSet:
+	return SpriteArt.witness_set(w.portrait, w.name)
 
 
 ## 차량에 가려진 대원: 차 그림이 덮는 화면 영역(차 바닥 ~ 지붕 상자) 안에 몸이 들고, 차가 그 사람보다 앞(화면 아래쪽 깊이)에 있으면

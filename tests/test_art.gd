@@ -11,7 +11,9 @@ const TEXTURE_BUDGET_MB := 160.0
 
 func _sets_in_config() -> Array[String]:
 	var c := SpriteArt.config()
-	var out: Array[String] = [str(c.crew), str(c.commander), str(c.witness), str(c.victims.male), str(c.victims.female)]
+	var out: Array[String] = [str(c.crew), str(c.commander)]
+	for k: String in c.victims.sets:
+		out.append(str(c.victims.sets[k]))
 	for t: String in c.vehicles:
 		out.append(str(c.vehicles[t]))
 	for n: String in c.furniture.names:
@@ -193,8 +195,8 @@ func test_new_actions_baked() -> void:
 		for i in s.frames("spray"):
 			assert_true(s.nozzle_offset("spray", k, i, Vector2(-999, -999)) != Vector2(-999, -999), "방수 %d방향 %d장: 관창 끝 자리" % [k, i])
 	# 누운 구조대상자 그림 (운반·끌기 때 쓴다)
-	for key in ["male", "female"]:
-		assert_true(SpriteArt.get_set(str(SpriteArt.config().victims[key])).frames("down_up") >= 1, "구조대상자(%s) 누운 그림" % key)
+	for key in ["man", "woman", "grandma"]:
+		assert_true(SpriteArt.get_set(str(SpriteArt.config().victims.sets[key])).frames("down_up") >= 1, "구조대상자(%s) 누운 그림" % key)
 
 
 func test_carry_layout_spots() -> void:
@@ -285,8 +287,8 @@ func test_two_person_carry_baked_together() -> void:
 	assert_true(crew.frames("lift_f") >= 16 and crew.frames("lift_f") == crew.frames("lift_b"), "앞·뒷사람 같은 장 수 (부드럽게 16장)")
 	var b := crew.stand("lift_b")
 	assert_true(not b.is_empty() and float(b.fwd_m) < -0.5 and absf(float(b.right_m)) < 0.05, "뒷사람은 앞사람 바로 뒤 (%.2fm)" % float(b.get("fwd_m", 0.0)))
-	for key in ["male", "female"]:
-		var v := SpriteArt.get_set(str(SpriteArt.config().victims[key]))
+	for key in ["man", "woman", "grandma"]:
+		var v := SpriteArt.get_set(str(SpriteArt.config().victims.sets[key]))
 		assert_eq(v.frames("lift_v"), crew.frames("lift_f"), "구조대상자(%s) 들린 그림 — 같은 장 수" % key)
 		var s := v.stand("lift_v")
 		assert_true(float(s.fwd_m) < 0.0 and float(s.fwd_m) > float(b.fwd_m), "구조대상자(%s)는 두 사람 사이" % key)
@@ -299,8 +301,8 @@ func test_two_person_carry_baked_together() -> void:
 func test_drag_baked_together() -> void:
 	var crew := SpriteArt.get_set(str(SpriteArt.config().crew))
 	assert_true(crew.frames("drag") >= 16, "끌기 16장 (%d)" % crew.frames("drag"))
-	for key in ["male", "female"]:
-		var v := SpriteArt.get_set(str(SpriteArt.config().victims[key]))
+	for key in ["man", "woman", "grandma"]:
+		var v := SpriteArt.get_set(str(SpriteArt.config().victims.sets[key]))
 		assert_eq(v.frames("drag_v"), crew.frames("drag"), "구조대상자(%s) 끌려가는 그림 — 같은 장 수" % key)
 		var s := v.stand("drag_v")
 		assert_true(float(s.fwd_m) > 0.4 and absf(float(s.right_m)) < 0.05, "구조대상자(%s)는 대원이 보는 쪽 바닥에 (%.2fm)" % [key, float(s.get("fwd_m", 0.0))])
@@ -372,8 +374,8 @@ func test_paramedic_and_first_aid_baked() -> void:
 	var a := ems.stand("aid_a")
 	var b := ems.stand("aid_b")
 	assert_true(float(a.right_m) > 0.2 and float(b.right_m) < -0.2, "두 대원은 환자 양옆 (%.2f / %.2f)" % [float(a.right_m), float(b.right_m)])
-	for key in ["male", "female"]:
-		var v := SpriteArt.get_set(str(SpriteArt.config().victims[key]))
+	for key in ["man", "woman", "grandma"]:
+		var v := SpriteArt.get_set(str(SpriteArt.config().victims.sets[key]))
 		assert_eq(v.frames("aid_v"), 12, "누운 환자(%s) 12장" % key)
 
 
@@ -384,8 +386,8 @@ func test_stretchers_baked() -> void:
 		assert_eq(ems.frames(kind + "_a"), 16, "%s 조장 16장" % kind)
 		assert_eq(ems.frames(kind + "_b"), 16, "%s 짝 16장" % kind)
 		assert_true(float(ems.stand(kind + "_b").fwd_m) > 1.5, "%s 짝은 조장 앞 (%.2f)" % [kind, float(ems.stand(kind + "_b").get("fwd_m", 0.0))])
-		for key in ["male", "female"]:
-			var v := SpriteArt.get_set(str(SpriteArt.config().victims[key]))
+		for key in ["man", "woman", "grandma"]:
+			var v := SpriteArt.get_set(str(SpriteArt.config().victims.sets[key]))
 			assert_eq(v.frames(kind + "_v"), 16, "%s 환자(%s) 16장" % [kind, key])
 			assert_true(float(v.stand(kind + "_v").fwd_m) > 0.5, "%s 환자는 조장 앞 들것 위" % kind)
 
@@ -445,6 +447,19 @@ func test_gas_off_baked() -> void:
 
 ## B8 구조 요청 (2026-11-16 사용자가 블렌더에서 확인): 창가 요구조자가 창밖으로 몸을 내밀어 두 팔을 흔든다
 func test_victim_wave_baked() -> void:
-	for key in ["male", "female"]:
-		var v := SpriteArt.get_set(str(SpriteArt.config().victims[key]))
+	for key in ["man", "woman", "grandma"]:
+		var v := SpriteArt.get_set(str(SpriteArt.config().victims.sets[key]))
 		assert_eq(v.frames("wave"), 8, "구조 요청(%s) 8장" % key)
+
+
+## NPC 4종 — 이름으로 그림 종류를 고르고, 아이에게 없는 장면(들기·들것)은 여자 그림을 빌린다 (2026-12-11 가안)
+func test_citizen_kinds_and_borrow() -> void:
+	assert_eq(SpriteArt.victim_kind("할머니"), "grandma", "할머니")
+	assert_eq(SpriteArt.victim_kind("손자(7세)"), "child", "손자 → 아이")
+	assert_eq(SpriteArt.victim_kind("30대 여성"), "woman", "여성")
+	assert_eq(SpriteArt.victim_kind("거주자"), "man", "기본은 남자")
+	var child := SpriteArt.citizen_set("child")
+	var woman := SpriteArt.citizen_set("woman")
+	assert_true(child.frames("walk") >= 1, "아이 걷기 그림은 아이 것")
+	assert_eq(child.frames("lift_v"), woman.frames("lift_v"), "아이 들린 그림은 여자 것을 빌림")
+	assert_eq(child.frames("cot_v"), woman.frames("cot_v"), "아이 들것 그림도 빌림")

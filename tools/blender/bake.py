@@ -214,6 +214,13 @@ def write_meta(folder, meta):
 # --- 사람 ---
 
 CHAR_DIR = os.path.join(PACKS, "animated-characters-retro")
+# 우리가 다시 칠한 옷 그림 (NPC 4종 — make_npc_skins.py, 2026-12-11). 같은 이름이 있으면 Kenney Skins 보다 먼저
+OWN_SKINS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skins")
+
+
+def skin_path(file_name):
+    own = os.path.join(OWN_SKINS, file_name)
+    return own if os.path.exists(own) else os.path.join(CHAR_DIR, "Skins", file_name)
 HEAD_BONES = {"Head", "Neck"}
 HAND_PREFIX = ("LeftHand", "RightHand")
 FOOT_BONES = {"LeftFoot", "RightFoot", "LeftToes", "RightToes"}
@@ -603,7 +610,11 @@ def bake_character(spec):
         return bake_built_character(spec)
     sc = reset()
     arm, mesh, actions = import_character()
-    dress(mesh, os.path.join(CHAR_DIR, "Skins", spec["skin"] + ".png"), spec["outfit"], spec.get("colors", {}))
+    # 몸 크기 배율 (아이 — 2026-12-11): 카메라 배율(scale)은 어른과 같게 두고 몸만 줄인다. 그래야 게임에서 어른 그림 묶음의
+    # 장면 동작(업기·들것 등)을 빌려 한 묶음처럼 쓸 수 있다 (SpriteArt.victim_set fallback)
+    bs = float(spec.get("body_scale", 1.0))
+    arm.scale = arm.scale * bs
+    dress(mesh, skin_path(spec["skin"] + ".png"), spec["outfit"], spec.get("colors", {}))
     helmet_mat = None
     if spec["outfit"] == "turnout":
         helmet_mat = add_gear(arm, spec["colors"], spec.get("stripe", False))
@@ -645,7 +656,7 @@ def bake_character(spec):
                 rz = mathutils.Matrix.Rotation(dir_angle(k), 4, "Z")
                 if lie:
                     rx = mathutils.Matrix.Rotation(math.radians(90 if pose_name == "down" else -90), 4, "X")
-                    shift = mathutils.Matrix.Translation((0, 0.85 if pose_name == "down" else -0.85, 0.18))
+                    shift = mathutils.Matrix.Translation((0, (0.85 if pose_name == "down" else -0.85) * bs, 0.18 * bs))
                     arm.matrix_world = rz @ shift @ rx @ mathutils.Matrix.Scale(base_s, 4)
                 else:
                     arm.matrix_world = rz @ mathutils.Matrix.Scale(base_s, 4)
@@ -1076,6 +1087,9 @@ def bake_scene(spec):
     for anim, actor in spec["actors"].items():
         if ONLY_ANIMS and anim not in ONLY_ANIMS:
             continue
+        # anims=… : 그 사람 몫만 다시 굽는다 (시민 옷만 바꿀 때 같은 장면의 대원·구급대원 그림은 그대로 — 2026-12-11)
+        if REDO_ANIMS and anim not in REDO_ANIMS:
+            continue
         if isinstance(actor, str):
             actor = {"rig": actor}
         rig = bpy.data.objects[actor["rig"]]
@@ -1088,7 +1102,7 @@ def bake_scene(spec):
         for old, new in actor.get("images", {}).items():
             for img in bpy.data.images:
                 if os.path.basename(img.filepath) == old or img.name == old:
-                    img.filepath = os.path.join(CHAR_DIR, "Skins", new)
+                    img.filepath = skin_path(new)
                     img.reload()
         # 기준점에서 이 사람까지 (모델 앞 = -Y 기준): 앞으로 몇 m, 오른쪽(-X)으로 몇 m — 기준점을 처음 자리로 되돌려 잰다
         pivot.matrix_world = mathutils.Matrix.Translation(P)

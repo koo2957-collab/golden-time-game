@@ -18,8 +18,7 @@
   "crew_by_type": {"구급대": "characters_paramedic", "_source": "화면 설정 — 출동대 종류별 대원 그림 (2026-11-15 사용자 참고 그림 '구급대원 이미지': 주황 상의·검정 조끼·남색 하의·흰 안전모, 공기호흡기 없음, 둘 중 한 명은 주황 구급가방). 없는 종류는 crew"},
   "_crew_note": "대원 그림: firefighter_v2 = 사용자 참고 그림으로 Blender에서 만든 사람 비율 모델. 예전 Kenney 대원으로 되돌리려면 crew·commander를 characters_firefighter로",
   "commander": "characters_firefighter_v2",
-  "witness": "characters_civilian_m",
-  "victims": {"male": "characters_civilian_m", "female": "characters_civilian_f", "female_words": ["할머니", "여", "엄마", "딸", "아주머니", "부인", "모", "누나", "언니", "아내", "임산부"]},
+  "victims": {"_source": "화면 설정 — 지도 위 시민 그림 4종 (2026-12-11 사용자 결정: 할머니·여자·남자·아이, 옷은 관계인 초상 citizen_portraits 에 맞춤, tools/blender/make_npc_skins.py). 이름에 rules 의 낱말이 들어 있는 첫 종류, 없으면 default. 관계인은 portrait 키(grandma·man·woman·girl)가 먼저. 묶음에 없는 동작(아이의 업기·들것 등 장면 동작 — 가안)은 borrow 의 묶음에서 빌린다", "sets": {"man": "characters_civilian_m", "woman": "characters_civilian_f", "grandma": "characters_civilian_grandma", "child": "characters_civilian_child"}, "portrait_kind": {"grandma": "grandma", "man": "man", "woman": "woman", "girl": "child"}, "rules": [["할머니", "grandma"], ["노인", "grandma"], ["아이", "child"], ["어린이", "child"], ["손자", "child"], ["손녀", "child"], ["아기", "child"], ["유아", "child"], ["학생", "child"], ["여", "woman"], ["엄마", "woman"], ["딸", "woman"], ["아주머니", "woman"], ["부인", "woman"], ["모", "woman"], ["누나", "woman"], ["언니", "woman"], ["아내", "woman"], ["임산부", "woman"]], "default": "man", "borrow": {"child": "woman"}},
   "helmet_color": {
     "_source": "화면 설정 — 헬멧 색으로만 대원 종류 구분 (2026-11-11 사용자 결정: 진압 검정·구조 주황·구급 흰색). 이 표에 없는 출동대 종류는 default. RIT·현장안전담당은 임무라 헬멧은 그대로, 이름표로 표시",
     "진압대": "#3A3A3E", "구조대": "#FF7A1A", "구급대": "#FFFFFF", "지휘": "#1F6FE5", "default": "#3A3A3E",

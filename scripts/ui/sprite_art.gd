@@ -205,12 +205,74 @@ static func crew_set(squad_type: String) -> SpriteSet:
 	return get_set(str(by.get(squad_type, config().get("crew", ""))))
 
 
-static func victim_set(label: String) -> SpriteSet:
+## 시민 그림 종류 (man·woman·grandma·child — data/art.json victims): 이름에 rules 의 낱말이 든 첫 종류, 없으면 default
+static func victim_kind(label: String) -> String:
 	var v: Dictionary = config().get("victims", {})
-	for w: String in v.get("female_words", []):
-		if label.contains(w):
-			return get_set(str(v.get("female", "")))
-	return get_set(str(v.get("male", "")))
+	for r: Array in v.get("rules", []):
+		if label.contains(str(r[0])):
+			return str(r[1])
+	return str(v.get("default", "man"))
+
+
+## 요구조자·주민 그림 묶음 (이름으로 종류를 고른다)
+static func victim_set(label: String) -> SpriteSet:
+	return citizen_set(victim_kind(label))
+
+
+## 관계인 그림 묶음: 진술 장면 초상 키(grandma·man·woman·girl)가 있으면 그 종류, 없으면 이름으로
+static func witness_set(portrait: String, name: String) -> SpriteSet:
+	var by: Dictionary = config().get("victims", {}).get("portrait_kind", {})
+	return citizen_set(str(by[portrait]) if by.has(portrait) else victim_kind(name))
+
+
+## 그 종류의 시민 그림 묶음. 묶음에 없는 동작(아이의 업기·들것 등 — 2026-12-11 가안)은 borrow 종류의 묶음에서 빌려 한 묶음으로 합친다
+static func citizen_set(kind: String) -> SpriteSet:
+	var key := "citizen:" + kind
+	if _sets.has(key):
+		return _sets[key]
+	var v: Dictionary = config().get("victims", {})
+	var sets: Dictionary = v.get("sets", {})
+	var base := get_set(str(sets.get(kind, "")))
+	var lend := str(v.get("borrow", {}).get(kind, ""))
+	var other := get_set(str(sets.get(lend, ""))) if lend != "" else null
+	var out := base
+	if base == null:
+		out = other if other != null else get_set(str(sets.get(str(v.get("default", "man")), "")))
+	elif other != null:
+		out = _borrow(base, other)
+	_sets[key] = out
+	return out
+
+
+## base 에 없는 동작을 other 에서 가져온 새 묶음 (쪽 그림은 이어 붙이고 칸의 쪽 번호를 민다). 그림 배율이 다르면 합치지 않는다
+static func _borrow(base: SpriteSet, other: SpriteSet) -> SpriteSet:
+	if not is_equal_approx(base.scale, other.scale) or base.directions != other.directions:
+		return base
+	var s := SpriteSet.new()
+	s.id = base.id
+	s.scale = base.scale
+	s.directions = base.directions
+	s.pages = base.pages.duplicate()
+	s.pages.append_array(other.pages)
+	s.anims = base.anims.duplicate()
+	s.meta = base.meta.duplicate()
+	var stand: Dictionary = (base.meta.get("stand", {}) as Dictionary).duplicate()
+	var their_stand: Dictionary = other.meta.get("stand", {})
+	var shift := base.pages.size()
+	for anim: String in other.anims:
+		if s.anims.has(anim):
+			continue
+		var a: Dictionary = (other.anims[anim] as Dictionary).duplicate(true)
+		for table: String in ["cells", "stripe"]:
+			var t: Dictionary = a.get(table, {})
+			for k: String in t:
+				var c: Array = t[k]
+				c[0] = int(c[0]) + shift
+		s.anims[anim] = a
+		if their_stand.has(anim):
+			stand[anim] = their_stand[anim]
+	s.meta["stand"] = stand
+	return s
 
 
 ## 헬멧 색: 출동대 종류(진압대·구조대·구급대 …)로만 정한다 (data/art.json helmet_color, 없으면 default)

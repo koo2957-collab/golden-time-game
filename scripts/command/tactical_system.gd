@@ -968,7 +968,7 @@ func _check_fire_lost(tick: int) -> void:
 		_attack_since.erase(crew_id)
 		var air := PackedStringArray()
 		for ff in c.members():
-			air.append("%d%%" % roundi(ff.air_ratio() * 100.0))
+			air.append(Firefighter.bar_text(ff.air_ratio()))
 		events.add(tick, "fire_not_found", {"crew": _crew_name(c), "crew_id": crew_id, "room": room.display_name(),
 			"minutes": roundi(float(tick - since) * SimClock.TICK_DT / 60.0), "air": " · ".join(air)})
 

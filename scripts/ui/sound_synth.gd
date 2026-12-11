@@ -12,7 +12,7 @@ extends RefCounted
 ##   fire        불타는 소리 (반복 재생용, 2026-12-07): 낮게 우르릉거리는 바람 소리(거른 잡음이 천천히 출렁임) +
 ##               타닥타닥 튀는 소리(짧게 줄어드는 딸깍, 초당 crackle_rate 번). 끝과 처음을 겹쳐 이음매가 없다
 
-const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm", "fire", "radio_static"]
+const KINDS: Array[String] = ["siren", "radio_chirp", "radio_tail", "beeps", "pass_alarm", "fire", "radio_static", "whistle"]
 
 
 static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
@@ -38,6 +38,8 @@ static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
 		"fire":
 			s = _fire(p, rate)
 			loop = true
+		"whistle":
+			s = _whistle(p, rate)
 		"radio_static":
 			s = _radio_static(p, rate)
 			loop = true
@@ -45,6 +47,34 @@ static func make(kind: String, p: Dictionary, rate: int) -> AudioStreamWAV:
 			push_error("SoundSynth: 모르는 소리 종류 %s" % kind)
 			return null
 	return to_wav(s, rate, loop)
+
+
+## 공기호흡기 경보 호루라기 (2026-12-11): 들숨 한 번 동안 높은 휘파람 — 숨이 세지며 커졌다 잦아들고,
+## 떨림(warble)과 바람 소리(잡음)를 조금 섞는다
+static func _whistle(p: Dictionary, rate: int) -> PackedFloat32Array:
+	var dur := float(p.get("dur_s", 0.6))
+	var hz := float(p.get("hz", 3300))
+	var wob_hz := float(p.get("warble_hz", 22))
+	var wob := float(p.get("warble_depth_hz", 90))
+	var breath := float(p.get("breath_noise", 0.12))
+	var n := int(dur * rate)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var seed_noise := RandomNumberGenerator.new()
+	seed_noise.seed = 7
+	var prev := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var env := sin(PI * clampf(t / dur, 0.0, 1.0))
+		env = env * env * (0.85 + 0.15 * sin(TAU * 3.0 * t))
+		var f := hz + wob * sin(TAU * wob_hz * t) + 120.0 * (t / dur)
+		phase = fmod(phase + TAU * f / rate, TAU)
+		var tone := 0.55 * sin(phase) + 0.12 * sin(2.0 * phase)
+		var noise := seed_noise.randf_range(-1.0, 1.0)
+		prev = prev * 0.6 + noise * 0.4
+		out[i] = (tone + breath * prev) * env * 0.8
+	return out
 
 
 ## 실수 표본(-1..1) → 16비트 모노 AudioStreamWAV

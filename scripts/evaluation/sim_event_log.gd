@@ -87,7 +87,7 @@ static func describe_text(e: Dictionary) -> String:
 		"heat_stress_high":
 			text = "열 스트레스 높음 — 교대·후퇴 필요 — %s" % e.crew
 		"air_alarm":
-			text = "공기호흡기 경보 (잔량 부족) — %s" % e.crew
+			text = "공기호흡기 경보 (%s — 탈출 압력) — %s" % [Firefighter.bar_text(Firefighter.alarm_ratio), e.crew]
 		"scba_swapped":
 			text = "공기호흡기 교체 — %s" % e.crew
 		"ff_down":
@@ -395,7 +395,7 @@ static func describe_text(e: Dictionary) -> String:
 		"rit_deployed":
 			text = "RIT 투입 — %s (남은 RIT %d조, 추가 지정 필요 SSG 9 3.1.4)" % [e.crew, e.remaining]
 		"officer_warning":
-			text = "현장안전담당 경고 — %s %s 공기 %d%%" % [e.crew, e.who, e.air]
+			text = "현장안전담당 경고 — %s %s 공기 %dbar" % [e.crew, e.who, e.air]
 		"entry_factors":
 			text = "진입 금지 판단 요소 (SOP 102-4.1) — %s: %s" % [e.squad, e.factors]
 		"tactical_start":

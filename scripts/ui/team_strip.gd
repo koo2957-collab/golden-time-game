@@ -121,7 +121,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 	var c := sim.units.get_crew(crews()[i])
 	var wait := staged_seconds(c.id)
 	var state := " · 질문 대기" if asking(c.id) else (" · 대기1단계 %s (명령하면 투입)" % clock_text(wait) if wait >= 0.0 		else (" · 임무 없음 (대기)" if idle(c.id) else ""))
-	return "%s · 공기 %d%%%s (%d번 키)" % [sim.units.crew_name(c), roundi(air(c.id) * 100.0), state, i + 1]
+	return "%s · 공기 %s%s (%d번 키)" % [sim.units.crew_name(c), Firefighter.bar_text(air(c.id)), state, i + 1]
 
 
 ## 조원 중 낮은 쪽 공기 비율

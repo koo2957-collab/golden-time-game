@@ -102,6 +102,9 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, stats
 	_recovery_s = stats.value("heat_recovery_seconds")
 	_radiant = stats.value("flame_radiant_fraction")
 	_air_alarm = stats.value("scba_alarm_ratio")
+	Firefighter.alarm_ratio = _air_alarm
+	if stats.params.has("scba_bar"):
+		Firefighter.full_bar = stats.value("scba_bar")
 	_air_rest = stats.value("air_use_rest_lpm")
 	_air_scale = stats.value("air_time_scale")
 	_air_search = stats.value("air_use_search_lpm")
@@ -350,6 +353,7 @@ func _update_heat_stress(ff: Firefighter, dt: float) -> void:
 
 
 func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
+	ff.on_air = inside and ff.air_l > 0.0
 	if inside:
 		var lpm := air_rate(ff)
 		ff.air_l = maxf(0.0, ff.air_l - lpm * _air_scale * ff.air_factor / 60.0 * dt)
@@ -357,7 +361,7 @@ func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 		ff.swap_timer = 0.0
 		if ff.air_ratio() < _air_alarm and not ff.air_alarm_logged:
 			ff.air_alarm_logged = true
-			events.add(tick, "air_alarm", {"crew": _ff_name(ff), "crew_id": ff.crew_id})
+			events.add(tick, "air_alarm", {"crew": _ff_name(ff), "crew_id": ff.crew_id, "bar": ff.air_bar()})
 		return
 	# 바깥: 출구 공기 계산을 끄고, 차량 근처에 멈춰 있으면 용기 교체
 	ff.exit_air_l = 0.0

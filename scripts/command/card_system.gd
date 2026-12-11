@@ -265,7 +265,7 @@ func _next_ctx(crew_id: int) -> Dictionary:
 	for ff in c.members():
 		air = minf(air, ff.air_ratio())
 	var next: Dictionary = sim.next_task(crew_id)
-	return {"air": "%d%%" % roundi(air * 100.0), "air_low": inside and air < _air_low_ratio, "inside": inside,
+	return {"air": Firefighter.bar_text(air), "air_low": inside and air < _air_low_ratio, "inside": inside,
 		"has_next": not next.is_empty(), "next": str(next.get("text", "")), "next_kind": str(next.get("kind", "")),
 		"next_level": int(next.get("level", -1))}
 

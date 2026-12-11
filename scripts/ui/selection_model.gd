@@ -187,7 +187,7 @@ func _member(ff: Firefighter, c: Crew) -> Dictionary:
 	var lab := member_label(ff, c)
 	var full := style.bar_full_bar
 	var need := ff.exit_air_l / maxf(1.0, ff.air_capacity)
-	var air_tip := "잔압 %dbar (%d%%)" % [roundi(ff.air_ratio() * full), roundi(ff.air_ratio() * 100.0)]
+	var air_tip := "잔압 %dbar%s" % [roundi(ff.air_ratio() * full), " — 탈출 경보(55bar 아래)" if ff.air_alarmed() else ""]
 	if need > 0.0:
 		air_tip += "\n출구까지 필요 %dbar (흰 눈금) · 호흡 %dℓ/분" % [maxi(1, roundi(need * full)), roundi(sim.conditions.air_rate(ff))]
 	var heat_tip := "열 스트레스 %d%%" % roundi(ff.heat_stress * 100.0)
@@ -230,7 +230,7 @@ func _compact(c: Crew) -> Dictionary:
 	for ff in c.members():
 		air = minf(air, ff.air_ratio())
 	return {"name": "%s · %d조" % [sim.units.squads[c.squad_id].name, c.number], "air": air if air <= style.air_warn else -1.0, "state": _doing_text(c),
-		"tip": "가장 낮은 공기 %d%%" % roundi(air * 100.0)}
+		"tip": "가장 낮은 공기 %s" % Firefighter.bar_text(air)}
 
 
 ## 조가 하는 일 짧게 (여러 조를 골랐을 때 조 머리글)

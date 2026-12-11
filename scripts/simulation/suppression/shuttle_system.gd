@@ -87,7 +87,8 @@ func _depart(v: Vehicle, t: Dictionary, tick: int) -> void:
 	v.supply_to = -1
 	v.away = true
 	v.moving = false
-	var fill_s := (v.tank_capacity - v.tank_l) / fill_lpm * 60.0
+	# 채우는 시간도 물탱크 시간 압축(water.water_scale)을 따른다 — 오가는 시간은 그대로
+	var fill_s := (v.tank_capacity - v.tank_l) / fill_lpm * 60.0 / maxf(0.01, water.water_scale)
 	t.away_until = tick + roundi((round_trip_s + fill_s) / SimClock.TICK_DT)
 	events.add(tick, "shuttle_depart", {"vehicle": _name(v), "driver": v.driver_label(), "source": source_name,
 		"eta_s": roundi(round_trip_s + fill_s)})

@@ -642,7 +642,7 @@ func _entry_text() -> String:
 				var air := 1.0
 				for m in c.list:
 					air = minf(air, m.air_ratio())
-				inside.append("%s %s 공기 %d%%" % [sim.units.crew_short(c), sim.building.floor_name(c.leader.level), roundi(air * 100.0)])
+				inside.append("%s %s 공기 %s" % [sim.units.crew_short(c), sim.building.floor_name(c.leader.level), Firefighter.bar_text(air)])
 		# 조별 위치·공기는 아래 팀 카드에 (R7c)
 		lines.append("%s: %s%s" % [squad.name, state, "  · 내부 %d조" % inside.size() if not inside.is_empty() else ""])
 	for u in res.upcoming(sim.clock.tick):
@@ -990,7 +990,7 @@ func receo_items() -> Array:
 	var items := [
 		[cmd.safety.emergency() or signs > 0 or (inside > 0 and min_air < 0.3), "안전",
 			"%s내부 %d명%s%s" % ["⚠ 긴급탈출 · " if cmd.safety.emergency() else "", inside,
-			" · 최저 공기 %d%%" % roundi(min_air * 100.0) if inside > 0 else "", " · 특수현상 징후 %d" % signs if signs > 0 else ""]],
+			" · 최저 공기 %s" % Firefighter.bar_text(min_air) if inside > 0 else "", " · 특수현상 징후 %d" % signs if signs > 0 else ""]],
 		[(possible and (found > saved or unsearched > 0)) or sim.ems.waiting_count() > 0, "R 구조",
 			"구조대상자 %s · 발견 %d · 구조 %d · 미검색 구획 %d%s" % ["가능성 있음" if possible else "없음", found, saved, unsearched,
 			" · 처치 대기 %d" % sim.ems.waiting_count() if sim.ems.waiting_count() > 0 else ""]],
@@ -1710,7 +1710,7 @@ func _refresh_team_cards() -> void:
 					b.add_theme_color_override(key, col)
 
 
-## "진압1 1조 · 1층 거실 · 층 진압 (1층 거실) · 공기 72% · 보고 12초 전" (판단 요청 대기 중이면 앞에 ?)
+## "진압1 1조 · 1층 거실 · 층 진압 (1층 거실) · 공기 215bar · 보고 12초 전" (판단 요청 대기 중이면 앞에 ?)
 func team_text(crew_id: int) -> String:
 	var c := sim.units.get_crew(crew_id)
 	var squad := sim.units.squads[c.squad_id]

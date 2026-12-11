@@ -15,6 +15,9 @@ func _sim() -> SimWorld:
 	# 이 파일은 물·차량 계산만 본다: 공기 소모를 끈다 (공기 8배 압축 뒤 3.5분쯤 공기 경보로 방수가 끊겨 탱크 계산이 어긋났다 — 2026-12-11)
 	for ff in sim.units.firefighters:
 		ff.air_factor = 0.0
+	# 실제 물 수치(1분 275L·약 10분에 바닥)를 보므로 물탱크 시간 압축(water_time_scale)을 끈다 — 3배는 test_water_scale
+	sim.water.water_scale = 1.0
+	sim.monitors._water_scale = 1.0
 	return sim
 
 
@@ -322,3 +325,29 @@ func test_burning_door_can_be_put_out() -> void:
 	assert_true(out_s > 0.0, "타는 문에 물을 쏘면 60초 안에 꺼진다 (%.0f초)" % out_s)
 	var living := _living(sim)
 	assert_true(living.water_applied_l > 0.0, "문에 맞은 물은 그 문이 붙은 방에 닿은 것으로 센다 (%.0fL)" % living.water_applied_l)
+
+
+## 물탱크 시간 압축 (2026-12-11 사용자 결정, fire_params water_time_scale): 탱크에서는 배율만큼 빨리 빠지고
+## 급수도 배율만큼 빨리 찬다 — 불에 닿는 물(flow_fraction)은 그대로
+func test_water_time_scale() -> void:
+	var scale := float((JsonData.load_file("res://data/fire/fire_params.json") as Dictionary).water_time_scale.value)
+	assert_eq(scale, 3.0, "물탱크 압축 3배 (게임 설정값)")
+	var sim := _sim()
+	sim.water.water_scale = scale
+	_attack(sim, 0, Vector2(17.5, 13.5))
+	var pump := sim.units.vehicles[PUMP]
+	_wait_water(sim, [0])
+	var p0 := pump.tank_l
+	sim.step_ticks(600)
+	assert_true(absf((p0 - pump.tank_l) - 275.0 * scale) < 8.0, "40mm 1선은 1분에 275×3L가 탱크에서 빠짐 (%.0fL)" % (p0 - pump.tank_l))
+	assert_true(sim.water.hose_of_crew(0).flow_fraction > 0.99, "관창에는 물이 그대로 나감")
+	# 급수: 물탱크차는 180×3L/분을 보낸다 → 펌프차는 분당 (275 − 180)×3 줄어든다
+	var tanker := sim.units.vehicles[TANKER]
+	tanker.supply_to = PUMP
+	var p1 := pump.tank_l
+	var k1 := tanker.tank_l
+	sim.step_ticks(600)
+	assert_true(absf((k1 - tanker.tank_l) - 180.0 * scale) < 8.0, "물탱크차 송수도 3배 (%.0fL)" % (k1 - tanker.tank_l))
+	assert_true(absf((p1 - pump.tank_l) - 95.0 * scale) < 10.0, "급수 중 펌프차는 분당 95×3L 감소 (%.0fL)" % (p1 - pump.tank_l))
+	# 기본 값 확인: 시나리오를 그냥 열면 3배가 켜져 있다
+	assert_eq(SimWorld.from_scenario(DEV_SCENARIO_PATH, false).water.water_scale, scale, "게임에서는 3배")

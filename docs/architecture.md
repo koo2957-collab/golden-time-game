@@ -50,11 +50,11 @@ flowchart TB
   S0 -->|2| M12
   S0 -->|2| S4
   S0 -->|2| M10
-  S1 -->|15| M0
-  S1 -->|14| S2
+  S1 -->|16| M0
+  S1 -->|15| S2
   S1 -->|12| M1
   S1 -->|11| M2
-  S1 -->|8| M5
+  S1 -->|9| M5
   S1 -->|4| M3
   S1 -->|4| M6
   S1 -->|3| M10
@@ -65,7 +65,7 @@ flowchart TB
   S2 -->|34| M0
   S2 -->|21| M7
   S2 -->|16| S1
-  S2 -->|14| M5
+  S2 -->|16| M5
   S2 -->|11| M10
   S2 -->|7| M1
   S2 -->|5| M9
@@ -81,19 +81,19 @@ flowchart TB
   S4 -->|3| M0
   M7 -->|14| M0
   M7 -->|12| M1
+  M7 -->|10| M5
   M7 -->|9| M9
-  M7 -->|9| M5
   M7 -->|9| M2
   M7 -->|7| M10
   M7 -->|5| M11
   M7 -->|5| M3
   M7 -->|4| M6
   M7 -->|3| M4
+  M8 -->|4| M5
   M8 -->|3| M6
   M8 -->|3| M2
   M8 -->|3| M0
   M8 -->|3| M3
-  M8 -->|3| M5
   M8 -->|2| M1
   M9 -->|10| M2
   M9 -->|7| M0
@@ -118,6 +118,7 @@ flowchart TB
   M11 -->|2| M12
   M11 -->|2| M6
   M11 -->|2| M2
+  M11 -->|2| M5
   M12 -->|7| M0
   M12 -->|2| M1
   M1 -->|5| M0
@@ -167,11 +168,11 @@ flowchart TB
 
 | 번호 | 모듈 | 하는 일 | 파일 | 줄 | 테스트 |
 | --- | --- | --- | --- | --- | --- |
-| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1497 | 0 |
-| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 24 | 13399 | 19 |
+| S0 | 게임 씬 연결 | 시작 화면 → 게임 씬(main), 시뮬레이션을 만들고 화면 노드들을 잇는 월드 루트(world — 화면 전환·입력 연결) | 2 | 1499 | 0 |
+| S1 | 건물·불·대원 그림 | 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라 | 25 | 13553 | 20 |
 | S2 | 조작·HUD·창 | 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트 | 33 | 13793 | 10 |
 | S3 | 시작 화면·메뉴 | 시나리오 고르기, 캠페인, 시나리오 편집기, 내 기록, 교관 설정, 화면 설정, 디브리핑 화면 | 10 | 2116 | 3 |
-| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 1021 | 1 |
+| S4 | 소리 | 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json) | 4 | 1099 | 1 |
 | M7 | 지휘 명령·임무 | 지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직 | 11 | 4537 | 17 |
 | M8 | 질문 카드 | 대원이 판단을 무전으로 묻고 지휘관이 고르는 카드 — 정답·피드백·SOP 근거 (틀린 답도 그대로 수행) | 1 | 1018 | 7 |
 | M9 | 정보·무전·상황판 기록 | 대원 눈에 보이는 것(정보 안개), 무전 채널·우선순위, 보고된 정보만 쌓는 KnowledgeBoard, 도면 정보, 360° 둘러보기, 관계인 진술 | 8 | 1499 | 4 |
@@ -180,9 +181,9 @@ flowchart TB
 | M12 | 스테이지·캠페인·설정 | 시나리오 목록·검증·변형(발화층 무작위), 캠페인 장, 교관 설정, 프로필, 시나리오 편집 데이터 | 6 | 612 | 9 |
 | M1 | 건물·문·길찾기 | 건물 도면 격자·방, 층·세대 변형과 집기, 계단실, 길찾기, 문 열기·파괴, 비상용승강기 | 6 | 1543 | 9 |
 | M2 | 화재·연기 | 칸 단위 가연물 착화·연소, 방(구획) 2층 연기 모델, 개구부 흐름, 플래시오버·백드래프트 | 6 | 1540 | 7 |
-| M3 | 방수·물·호스·배연 | 차량 물·소화전·중계 송수, 수관 연장, 관창 주수(직사·분무·3D 펄싱·페인팅), 방수포, 굴절차, 물탱크차 순환, 양압배연 | 8 | 3498 | 16 |
+| M3 | 방수·물·호스·배연 | 차량 물·소화전·중계 송수, 수관 연장, 관창 주수(직사·분무·3D 펄싱·페인팅), 방수포, 굴절차, 물탱크차 순환, 양압배연 | 8 | 3509 | 16 |
 | M4 | 위험·특수현상 | 롤오버 징후, 붕괴, 인접 건물 연소, 추락·안전매트, 가스, 재발화·잔불, 샤프트 수직 확대, 자력 대피, 라이트라인 | 10 | 2130 | 5 |
-| M5 | 대원·분대·차량 | 출동대·조·대원·차량 상태와 이동, 자세·복사열·공기호흡기·행동 불능 | 6 | 1641 | 15 |
+| M5 | 대원·분대·차량 | 출동대·조·대원·차량 상태와 이동, 자세·복사열·공기호흡기·행동 불능 | 6 | 1670 | 15 |
 | M6 | 요구조자·구조·구급 | 요구조자 배치·노출, 인명검색·발견, 업어 나오기, 구급 분류·처치·이송 | 3 | 1793 | 7 |
 | M0 | 뼈대·게임 흐름 | EventBus·GameManager 오토로드, 고정 틱 시계, SimWorld(한 틱의 순서 — 모든 시뮬레이션 시스템을 묶는다), 다시 하기, JSON·수치 표 읽기 | 7 | 1729 | 3 |
 
@@ -198,23 +199,23 @@ flowchart TB
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
 | [main.gd](../scripts/main.gd) | 68 | 진입점. 시작 화면(시나리오 선택)을 띄우고, 고른 시나리오로 게임 씬을 붙인다. 다시 시작·다시 하기는 GameManager에 값을 남기고 씬을 다시 불러와 시작 화면을 건너뛴다. F5: 같은 시나리오를 처음부터  |
-| [world.gd](../scripts/world.gd) | 1429 | 게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판:  |
+| [world.gd](../scripts/world.gd) | 1431 | 게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판:  |
 
 ## S1 건물·불·대원 그림
 
 입체(아이소메트릭) 건물 단면, 외장재, 불꽃·연기·호스·그림자, 도시 배경, 카메라
 
-- 쓰는 모듈: M0(15), S2(14), M1(12), M2(11), M5(8), M3(4), M6(4), M10(3), S3(3), M7(2), M4(2), M9(2)
+- 쓰는 모듈: M0(16), S2(15), M1(12), M2(11), M5(9), M3(4), M6(4), M10(3), S3(3), M7(2), M4(2), M9(2)
 - 쓰이는 곳: S2(16), S0(10)
-- 데이터: `data/art.json`, `data/ui/city.json`, `data/ui/facades.json`, `data/ui/fire_style.json`, `data/ui/hose_ends.json`, `data/ui/hose_style.json`, `data/ui/shadow_style.json`, `data/ui/smoke_look.json`, `data/ui/tile_skin.json`, `data/ui/view_params.json`
-- 테스트: `test_art.gd`, `test_city.gd`, `test_cutaway.gd`, `test_door_look.gd`, `test_facade_skin.gd`, `test_fire_draw.gd`, `test_hose_draw.gd`, `test_hydrant_art.gd`, `test_hydrant_visible.gd`, `test_lantern.gd`, `test_motion_smooth.gd`, `test_posture.gd`, `test_shadow_draw.gd`, `test_smoke_look.gd`, `test_split_view.gd`, `test_thermal_art.gd`, `test_three_d.gd`, `test_view_facing.gd`, `test_window_wave.gd`
+- 데이터: `data/art.json`, `data/ui/city.json`, `data/ui/facades.json`, `data/ui/fire_style.json`, `data/ui/hose_ends.json`, `data/ui/hose_style.json`, `data/ui/shadow_style.json`, `data/ui/smoke_look.json`, `data/ui/tank_gauge.json`, `data/ui/tile_skin.json`, `data/ui/view_params.json`
+- 테스트: `test_art.gd`, `test_city.gd`, `test_cutaway.gd`, `test_door_look.gd`, `test_facade_skin.gd`, `test_fire_draw.gd`, `test_hose_draw.gd`, `test_hydrant_art.gd`, `test_hydrant_visible.gd`, `test_lantern.gd`, `test_motion_smooth.gd`, `test_posture.gd`, `test_shadow_draw.gd`, `test_smoke_look.gd`, `test_split_view.gd`, `test_tank_gauge.gd`, `test_thermal_art.gd`, `test_three_d.gd`, `test_view_facing.gd`, `test_window_wave.gd`
 - 화면 점검(창 띄움): `ui_cutaway.gd`
 
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
 | [ui/building/facade_skin.gd](../scripts/ui/building/facade_skin.gd) | 65 | 건물 외장재 그림 (2026-11-30 사용자 결정): data/ui/facades.json 의 재질별 색·무늬. 건물 JSON facade_style.material 이 있으면 그것, 없으면 structure 글자 |
 | [ui/building/fire_glow_layer.gd](../scripts/ui/building/fire_glow_layer.gd) | 28 | 불빛 번짐 (P15-FX, 실시간 셰이더 shaders/fire_glow.gdshader). 지금 층의 보이는 타는 칸마다 바닥에 주황빛 타원을 덧칠한다. FloorLayer가 자식으로 두고 매 프레임 spots를  |
-| [ui/building/floor_layer.gd](../scripts/ui/building/floor_layer.gd) | 8019 | 입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선 |
+| [ui/building/floor_layer.gd](../scripts/ui/building/floor_layer.gd) | 8032 | 입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선 |
 | [ui/building/floor_stack.gd](../scripts/ui/building/floor_stack.gd) | 315 | 건물 안을 볼 때 어느 층을 어디에 그릴지 정한다 (R17, 화면 계산만 — 시뮬레이션과 무관). 내부 화면 = 층 분리 (stack_mode "stagger", 2026-11-14 사용자 결정): 고른 층은 제자리 |
 | [ui/building/lantern_layer.gd](../scripts/ui/building/lantern_layer.gd) | 27 | 헤드랜턴 빛 (2026-12-08 사용자: 빛이 평평한 회색 삼각형 같다 → 입체적으로). FloorLayer 의 자식. 덧칠(가산)로 그려 겹치면 밝아지고 연기·벽을 밝힌다 — 회색 막이 아니라 빛으로 보인다. 불 |
 | [ui/building/tile_skin.gd](../scripts/ui/building/tile_skin.gd) | 36 | 입체 화면 타일 종류표 (R17). data/ui/tile_skin.json에서 종류마다 색(지금)과 그림 영역(그래픽 교체 G1 때)을 읽는다. 그리는 코드는 색을 바로 쓰지 않고 종류 이름으로 묻는다 — 나중에  |
@@ -234,15 +235,16 @@ flowchart TB
 | [ui/shadow_draw.gd](../scripts/ui/shadow_draw.gd) | 245 | 미리 그려 넣는 그림자·음영 (입체감 1단계, 2026-11-22). 입체 화면(FloorLayer)과 배경 도시(CityMassView)가 같이 쓴다. 1) 건물·차량·가구가 땅에 드리우는 그림자: 바닥 다각형을  |
 | [ui/smoke_look.gd](../scripts/ui/smoke_look.gd) | 53 | 연기 읽기 (2026-11-24 사용자 결정): 개구부로 나오는 연기의 색·속도·뻗는 길이를 그 방의 시뮬레이션 값으로 정한다. 화면 계산만 한다. 수치는 data/ui/smoke_look.json (교재 근거는 그 |
 | [ui/sprite_art.gd](../scripts/ui/sprite_art.gd) | 282 | 구운 그림(P15) 불러오기·그리기. 연결은 data/art.json, 아틀라스는 res://art/sprites (tools/import_sprites.gd). 그림이 없으면 null을 돌려주고, 부르는 쪽은 지금 |
-| [ui/units_view.gd](../scripts/ui/units_view.gd) | 358 | 대원을 원형 아이콘으로 그린다. 색 = 출동대, 숫자 = 조 번호. 다른 층의 대원은 흐리게 표시한다. 선택된 조는 고리와 남은 경로를 표시한다. 발견한 요구조자: 상태별 색 마름모 + 이름표 방별 표시: 검색 완료 |
+| [ui/tank_gauge.gd](../scripts/ui/tank_gauge.gd) | 140 | 차량 위 물탱크 칩 (2026-12-11 사용자 결정 — 머리 위 무전 칩과 같은 둥근 알약): 💧 물방울 · 4칸 눈금 막대 · 남은 리터 · ▼ 쓰는 중(막대 안 물결이 흘러 나감) / ▲ 채우는 중 색: 절반  |
+| [ui/units_view.gd](../scripts/ui/units_view.gd) | 359 | 대원을 원형 아이콘으로 그린다. 색 = 출동대, 숫자 = 조 번호. 다른 층의 대원은 흐리게 표시한다. 선택된 조는 고리와 남은 경로를 표시한다. 발견한 요구조자: 상태별 색 마름모 + 이름표 방별 표시: 검색 완료 |
 | [ui/zone_draw.gd](../scripts/ui/zone_draw.gd) | 93 | 구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은  |
 
 ## S2 조작·HUD·창
 
 상단 바, 알림, 무전 자막·기록, 정보 창·명령 칸, 선택·우클릭 지시, 출동 장면, 무전 장면(카드 창), 상황판, 층 막대, 튜토리얼 안내판, 힌트
 
-- 쓰는 모듈: M0(34), M7(21), S1(16), M5(14), M10(11), M1(7), M9(5), M6(5), M2(4), M8(3), M11(3), S3(3), M3(1)
-- 쓰이는 곳: S1(14), S0(9), S3(1), S4(1)
+- 쓰는 모듈: M0(34), M7(21), S1(16), M5(16), M10(11), M1(7), M9(5), M6(5), M2(4), M8(3), M11(3), S3(3), M3(1)
+- 쓰이는 곳: S1(15), S0(9), S3(1), S4(1)
 - 데이터: `data/commands.json`, `data/sop/hints.json`, `data/ui/board_style.json`, `data/ui/dispatch.json`, `data/ui/notices.json`, `data/ui/radio_chips.json`, `data/ui/side_panel.json`, `data/ui/speech.json`, `data/ui/top_bar.json`, `data/units/equipment.json`
 - 테스트: `test_board.gd`, `test_chip_group.gd`, `test_dispatch_prep.gd`, `test_dispatch_scenes.gd`, `test_hints.gd`, `test_notice_feed.gd`, `test_radio_subtitles.gd`, `test_side_panel.gd`, `test_text_lines.gd`, `test_tutorial.gd`
 - 화면 점검(창 띄움): `ui_clicks.gd`, `ui_command_card.gd`, `ui_pick.gd`, `ui_split.gd`, `ui_tour.gd`
@@ -310,7 +312,7 @@ flowchart TB
 
 사이렌·무전 송신음·경보음·배경음악 — 사건·무전·출동 상태를 듣고 낸다, 음량 갈래·설정, 파일 없는 임시 소리 만들기 (data/audio/sounds.json)
 
-- 쓰는 모듈: M7(4), M0(3), M9(1), M1(1), S2(1)
+- 쓰는 모듈: M7(4), M0(3), M9(1), M1(1), S2(1), M5(1)
 - 쓰이는 곳: S0(2), S3(1)
 - 데이터: `data/audio/sounds.json`
 - 테스트: `test_sound.gd`
@@ -319,14 +321,14 @@ flowchart TB
 | --- | --- | --- |
 | [ui/audio_settings.gd](../scripts/ui/audio_settings.gd) | 113 | 소리 음량 (user://audio.json, 2026-12-07 소리 1단계). 시작 화면의 '화면·소리 설정'에서 바꾼다. 음량 갈래(버스)는 data/audio/sounds.json buses — 전체(Mast |
 | [ui/music_player.gd](../scripts/ui/music_player.gd) | 172 | 배경음악 (2026-12-07 사용자 결정 — 소리 3단계). 게임에 하나만 있고 GameManager 아래에 붙어 시작 화면 ↔ 게임 화면을 오가도(다시 하기 포함) 끊기지 않는다. 곡 목록·반복 지점·겹침 시간은 |
-| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 512 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
-| [ui/sound_synth.gd](../scripts/ui/sound_synth.gd) | 224 | 파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)· |
+| [ui/sound_director.gd](../scripts/ui/sound_director.gd) | 560 | 게임 소리 (2026-12-07 사용자 결정 — 소리 1단계 뼈대). 화면 쪽 노드: 시뮬레이션을 읽기만 하고, 시뮬레이션은 소리를 모른다. 무엇을 언제 낼지는 data/audio/sounds.json (AudioS |
+| [ui/sound_synth.gd](../scripts/ui/sound_synth.gd) | 254 | 파일 없이 만드는 임시 소리 (2026-12-07 소리 1단계). data/audio/sounds.json 의 gen·params 로 AudioStreamWAV(16비트 모노)를 만든다. 실제 녹음(사이렌·무전기)· |
 
 ## M7 지휘 명령·임무
 
 지휘권 선언·상황보고, 이동·진입·진압·검색 같은 분대 명령을 SOP 순서의 행동으로 풀기, 진입구, 지휘소, 지휘권 이양, 현장대응조직
 
-- 쓰는 모듈: M0(14), M1(12), M9(9), M5(9), M2(9), M10(7), M11(5), M3(5), M6(4), M4(3)
+- 쓰는 모듈: M0(14), M1(12), M5(10), M9(9), M2(9), M10(7), M11(5), M3(5), M6(4), M4(3)
 - 쓰이는 곳: S2(21), M0(8), S0(4), S4(4), M10(3), M9(2), M11(2), S1(2), M8(1), M3(1)
 - 데이터: `data/command/mission_params.json`, `data/command/radio_lines.json`
 - 테스트: `test_command.gd`, `test_command_board.gd`, `test_command_post.gd`, `test_command_tour.gd`, `test_door_entry.gd`, `test_entry_flow.gd`, `test_entry_request.gd`, `test_entry_verdict_floor.gd`, `test_forward_command.gd`, `test_instant_orders.gd`, `test_interior.gd`, `test_mission_done.gd`, `test_mission_end.gd`, `test_missions.gd`, `test_organization.gd`, `test_tactical.gd`, `test_transfer.gd`
@@ -349,7 +351,7 @@ flowchart TB
 
 대원이 판단을 무전으로 묻고 지휘관이 고르는 카드 — 정답·피드백·SOP 근거 (틀린 답도 그대로 수행)
 
-- 쓰는 모듈: M6(3), M2(3), M0(3), M3(3), M5(3), M1(2), M10(1), M7(1), M11(1), M4(1)
+- 쓰는 모듈: M5(4), M6(3), M2(3), M0(3), M3(3), M1(2), M10(1), M7(1), M11(1), M4(1)
 - 쓰이는 곳: S2(3), S0(1), M11(1), M0(1)
 - 데이터: 직접 읽는 파일 없음
 - 테스트: `test_apt_cards.gd`, `test_basement_foam.gd`, `test_card_balance.gd`, `test_cards.gd`, `test_cards_r4.gd`, `test_media.gd`, `test_staging2.gd`
@@ -401,7 +403,7 @@ flowchart TB
 
 사건 기록, 상태 샘플, SOP 규칙 판정·등급, 결과 출력, 대원 성장, 개인 기록
 
-- 쓰는 모듈: M0(8), M10(3), M7(2), M12(2), M6(2), M2(2), M8(1), M3(1), M5(1), M1(1)
+- 쓰는 모듈: M0(8), M10(3), M7(2), M12(2), M6(2), M2(2), M5(2), M8(1), M3(1), M1(1)
 - 쓰이는 곳: M4(10), M3(7), M7(5), M10(5), S3(4), S0(3), M9(3), M0(3), S2(3), M1(2), M6(2), M8(1), M12(1), M5(1), M2(1)
 - 데이터: `data/sop/rules.json`, `data/units/growth.json`
 - 테스트: `test_debrief_ext.gd`, `test_evaluation.gd`, `test_history.gd`, `test_power.gd`, `test_scoring.gd`
@@ -487,11 +489,11 @@ const DIRS := [`, `data/units/ems_params.json`
 | [simulation/suppression/aerial_system.gd](../scripts/simulation/suppression/aerial_system.gd) | 159 | 굴절차 (기획안 6-1·P9, SOP 207·209·326): 전개해야 쓸 수 있는 고소 방수포와 바스켓 구조. - 전개: 차가 멈춘 자리에서 아웃트리거·붐을 펴는 데 deploy_s가 걸린다. 차를 옮기면 다시 접 |
 | [simulation/suppression/foam_system.gd](../scripts/simulation/suppression/foam_system.gd) | 55 | 고발포 주입 (SOP 217-2.6 지하층: 진입이 곤란하고 구조대상자가 없으면 고발포·가스계 약제 주입, 2.7 있을 것 같으면 미분무·살수설비). 지휘관이 고르면(BASEMENT-FOAM-01) 급기구로 거품을  |
 | [simulation/suppression/hose_line.gd](../scripts/simulation/suppression/hose_line.gd) | 118 | 수관 한 줄: 펌프차에서 관창을 든 조(조장 = 관창수)까지 깔린 호스와 관창 상태. 주수 형태 (2026-11-30 — 소방전술1 화재1 제11절 12. 3D 주수 기법): PENCIL = 펜슬링(직사 형태로 끊어 |
-| [simulation/suppression/monitor_system.gd](../scripts/simulation/suppression/monitor_system.gd) | 184 | 방수포 (기획안 P6·R11, SOP 207-1.1): 펌프차에 달린 대용량 방수포로 밖에서 창·개구부 안을 친다. - 출동대의 펌프차 운전원이 조작한다. 차량에서 사거리(monitor_range_m) 안의 바깥 창 |
+| [simulation/suppression/monitor_system.gd](../scripts/simulation/suppression/monitor_system.gd) | 187 | 방수포 (기획안 P6·R11, SOP 207-1.1): 펌프차에 달린 대용량 방수포로 밖에서 창·개구부 안을 친다. - 출동대의 펌프차 운전원이 조작한다. 차량에서 사거리(monitor_range_m) 안의 바깥 창 |
 | [simulation/suppression/nearby_fire_system.gd](../scripts/simulation/suppression/nearby_fire_system.gd) | 128 | 가까운 불 스스로 대응 (잔불 1번, 2026-12-10 사용자 결정 — docs/decisions.md '잔불정리·재발화 감시' ①): 물 찬 호스를 든 조가 임무 없이 쉬거나(대기·임무 끝) 잔불정리·재발화 감시 |
-| [simulation/suppression/shuttle_system.gd](../scripts/simulation/suppression/shuttle_system.gd) | 114 | 물탱크차 순환보수 (SOP 200-3.1.1.3: 수원 확보가 어려우면 현장지휘관이 물탱크차의 순환보수 전술을 지시한다). 시나리오 water: {hydrants_out: [고장 소화전 index], shuttle: |
+| [simulation/suppression/shuttle_system.gd](../scripts/simulation/suppression/shuttle_system.gd) | 115 | 물탱크차 순환보수 (SOP 200-3.1.1.3: 수원 확보가 어려우면 현장지휘관이 물탱크차의 순환보수 전술을 지시한다). 시나리오 water: {hydrants_out: [고장 소화전 index], shuttle: |
 | [simulation/suppression/vent_system.gd](../scripts/simulation/suppression/vent_system.gd) | 684 | 송풍기 양압배연 (기획안 P3·R11, 소방전술 화재1 배연전술 — 양압배연). 송풍기는 여러 대 — 차마다 실린 수(data/units/vehicles.json ppv_fans). - 바깥 출입문: 운전원 1명이  |
-| [simulation/suppression/water_system.gd](../scripts/simulation/suppression/water_system.gd) | 2056 | 물 공급과 방수. - 차량: 탱크 물, 소화전 점령(계속 공급), 물탱크차 → 펌프차 급수 (SOP 200-3.1) - 수관: 펌프차에서 관창 조까지 깔리고, 조가 움직이면 따라 늘어난다. 적재 길이를 넘으면 더 못 |
+| [simulation/suppression/water_system.gd](../scripts/simulation/suppression/water_system.gd) | 2063 | 물 공급과 방수. - 차량: 탱크 물, 소화전 점령(계속 공급), 물탱크차 → 펌프차 급수 (SOP 200-3.1) - 수관: 펌프차에서 관창 조까지 깔리고, 조가 움직이면 따라 늘어난다. 적재 길이를 넘으면 더 못 |
 
 ## M4 위험·특수현상
 
@@ -520,16 +522,16 @@ const DIRS := [`, `data/units/ems_params.json`
 출동대·조·대원·차량 상태와 이동, 자세·복사열·공기호흡기·행동 불능
 
 - 쓰는 모듈: M2(4), M0(3), M1(3), M11(1)
-- 쓰이는 곳: M3(15), M4(14), S2(14), M10(13), M7(9), S1(8), M9(7), M6(7), M0(6), M1(5), M8(3), M11(1)
+- 쓰이는 곳: S2(16), M3(15), M4(14), M10(13), M7(10), S1(9), M9(7), M6(7), M0(6), M1(5), M8(4), M11(2), S4(1)
 - 데이터: `data/units/traits.json`
 - 테스트: `test_crew_and_vision.gd`, `test_crew_draw_spots.gd`, `test_crew_spacing.gd`, `test_crew_trapped.gd`, `test_heat_stop.gd`, `test_numbers.gd`, `test_squads.gd`, `test_unit_layout.gd`, `test_units.gd`, `test_vehicle_block.gd`, `test_vehicle_lane.gd`, `test_vehicle_layout.gd`, `test_walk_smooth.gd`, `test_withdraw_click.gd`, `test_withdraw_heat.gd`
 - 화면 점검(창 띄움): `ui_squad.gd`
 
 | 파일 | 줄 | 하는 일 |
 | --- | --- | --- |
-| [simulation/crew_condition_system.gd](../scripts/simulation/crew_condition_system.gd) | 643 | 대원 상태: 자세, 복사열, 열 스트레스, 공기호흡기, 행동 불능, 열기에 따른 접근 제한. - 연기층이 서 있는 눈높이보다 내려오면 낮은 자세 (느려지고, 고온층 복사를 덜 받는다. SOP 201-3.3) - 복사 |
+| [simulation/crew_condition_system.gd](../scripts/simulation/crew_condition_system.gd) | 647 | 대원 상태: 자세, 복사열, 열 스트레스, 공기호흡기, 행동 불능, 열기에 따른 접근 제한. - 연기층이 서 있는 눈높이보다 내려오면 낮은 자세 (느려지고, 고온층 복사를 덜 받는다. SOP 201-3.3) - 복사 |
 | [units/crew.gd](../scripts/units/crew.gd) | 100 | 조. 선택과 명령의 기본 단위이다. 분대가 조 하나로 같이 움직이거나(3~4명), 2인 1조로 나뉜다 (2026-11-16 결정 — docs/decisions.md '분대'). 교재의 2인 1조(SOP 201-3.7 |
-| [units/firefighter.gd](../scripts/units/firefighter.gd) | 166 | 대원 한 명. 위치는 셀 단위 좌표(셀 중심 = 정수 + 0.5)이다. 팀장 (분대 지휘관): 분대원 옆에서 통솔하고 무전·질문 카드의 주인이 된다 (2026-11-16 결정, 편성 파일 officer) 직전 틱의  |
+| [units/firefighter.gd](../scripts/units/firefighter.gd) | 191 | 대원 한 명. 위치는 셀 단위 좌표(셀 중심 = 정수 + 0.5)이다. 팀장 (분대 지휘관): 분대원 옆에서 통솔하고 무전·질문 카드의 주인이 된다 (2026-11-16 결정, 편성 파일 officer) 직전 틱의  |
 | [units/squad.gd](../scripts/units/squad.gd) | 23 | 출동대 (예: 진압1, 구조1). 분대는 조 하나로 같이 움직이고, 4명 분대는 2인 1조 둘로 나눌 수 있다. 선착 (처음부터 현장) / 후착 (지원·후속 도착). 후착 진압대는 명령칸이 다르다 (포위·경계관창)  |
 | [units/unit_system.gd](../scripts/units/unit_system.gd) | 517 | 현장의 모든 출동대·조·대원을 관리하고 이동 명령을 처리한다. 각 객체는 id를 배열 인덱스로 쓴다. 보행 속도 (셀/초) vehicle_stats: data/units/vehicles.json (차종 -> 제원)  |
 | [units/vehicle.gd](../scripts/units/vehicle.gd) | 192 | 소방 차량 (펌프차·물탱크차). 위치는 차량 중심의 셀 좌표이다. 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다. 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8) |
@@ -554,7 +556,7 @@ const DIRS := [`, `data/units/ems_params.json`
 EventBus·GameManager 오토로드, 고정 틱 시계, SimWorld(한 틱의 순서 — 모든 시뮬레이션 시스템을 묶는다), 다시 하기, JSON·수치 표 읽기
 
 - 쓰는 모듈: M4(10), M7(8), M3(7), M9(6), M5(6), M1(6), M10(5), M2(4), M11(3), M6(3), M12(2), M8(1)
-- 쓰이는 곳: S2(34), M4(16), S1(15), M7(14), M10(10), M11(8), S0(7), M9(7), M12(7), M3(7), S3(6), M1(5), M6(4), M8(3), M5(3), S4(3), M2(2)
+- 쓰이는 곳: S2(34), M4(16), S1(16), M7(14), M10(10), M11(8), S0(7), M9(7), M12(7), M3(7), S3(6), M1(5), M6(4), M8(3), M5(3), S4(3), M2(2)
 - 데이터: `data/cards/card_params.json`, `data/cards/cards.json`, `data/command/phase_params.json`, `data/command/radio_params.json`, `data/command/safety_params.json`, `data/command/survey_params.json`, `data/commands.json`, `data/fire/fire_params.json`, `data/fire/hazard_params.json`, `data/materials/materials.json`, `data/units/ems_params.json`, `data/units/equipment.json`, `data/units/firefighter.json`, `data/units/vehicles.json`
 - 테스트: `test_replay.gd`, `test_sim_clock.gd`, `test_time_axis.gd`
 

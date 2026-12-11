@@ -402,7 +402,7 @@ func _request_entry(c: Crew, tick: int) -> void:
 	var squad := units.squads[sid]
 	var air := PackedStringArray()
 	for ff in c.members():
-		air.append("%d%%" % roundi(ff.air_ratio() * 100.0))
+		air.append(Firefighter.bar_text(ff.air_ratio()))
 	var factors: PackedStringArray = v.factors
 	var body := "%s, %s 입구 앞. 공기 %s, %s.%s 진입 허가 요청." % [_crew_name(c), fire.building.floor_name(c.leader.level),
 		", ".join(air), str(v.hose), (" 위험 요소는 %s." % ", ".join(factors)) if not factors.is_empty() else ""]
@@ -447,7 +447,7 @@ func entry_verdict(c: Crew, tick: int) -> Dictionary:
 		low = minf(low, ff.air_ratio())
 	if low < _entry_min_air:
 		out.verdict = "wait"
-		out.reason = "공기 %d%% — 교체 후 진입" % roundi(low * 100.0)
+		out.reason = "공기 %s — 교체 후 진입" % Firefighter.bar_text(low)
 		return out
 	var task: TacticalSystem.Task = tactical.task_of_crew(c.id) if tactical else null
 	# 진압 임무인가: 방 단위·층 진압(전술) 또는 지시 창의 층 화재진압 (floor_missions — 2026-11-24: 전에는 이것을 보지 않아
@@ -1517,7 +1517,7 @@ func _on_report_requested(tick: int, crew_id: int) -> void:
 	for ff in c.members():
 		air = minf(air, ff.air_ratio())
 	var task := tactical.mission_text(crew_id) if tactical else ""
-	var parts: PackedStringArray = ["현재 %s" % where, "임무 %s" % (task if task != "" else "없음(대기)"), "공기 %d%%" % roundi(air * 100.0)]
+	var parts: PackedStringArray = ["현재 %s" % where, "임무 %s" % (task if task != "" else "없음(대기)"), "공기 %s" % Firefighter.bar_text(air)]
 	if room and room.soot / maxf(room.layer_volume(), 0.05 * room.volume) > 0.02:
 		parts.append("짙은 연기")
 	last_report_tick[name] = tick

@@ -21,6 +21,8 @@
     "music_xfade_s": {"value": 2.0, "source": "게임 설정값", "note": "상황이 바뀌어 곡을 넘길 때 겹치는 시간"},
     "music_loop_xfade_s": {"value": 4.0, "source": "게임 설정값", "note": "곡 끝 페이드에서 처음으로 돌아갈 때 겹치는 시간"},
     "crisis_hold_s": {"value": 45.0, "source": "게임 설정값", "note": "위기 보고를 들은 뒤 위기 곡을 유지하는 실제 시간(초)"},
+    "scba_whistle_breath_s": {"value": 3.5, "source": "게임 설정값", "note": "공기호흡기 경보 호루라기가 다시 울리는 간격 = 숨 한 번 (실제 시각 초, 배속이면 그만큼 짧게). 분당 약 17회 호흡"},
+    "scba_whistle_max": {"value": 2, "source": "게임 설정값", "note": "호루라기를 한꺼번에 내는 대원 수 — 고른 조·보이는 층의 대원 먼저 (여러 조가 함께 울리면 시끄럽다)"},
     "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"}
   },
   "sounds": {
@@ -53,6 +55,11 @@
       "gen": "beeps", "bus": "SFX", "volume_db": -12.0, "cooldown_s": 8.0,
       "params": {"hz": 2900, "on_s": 0.14, "off_s": 0.09, "count": 6},
       "source": "게임 설정값 — 임시 합성음(공기호흡기 잔압 경보 — 짧은 고음 반복)"
+    },
+    "scba_whistle": {
+      "gen": "whistle", "bus": "SFX", "volume_db": -10.0,
+      "params": {"hz": 3300, "dur_s": 0.6, "warble_hz": 22, "warble_depth_hz": 90, "breath_noise": 0.12},
+      "source": "게임 설정값 — 임시 합성음(공기호흡기 잔압 경보 호루라기: 55bar 아래에서 숨 쉴 때마다, 2026-12-11 사용자 결정). 실제 경보기 녹음으로 바꿀 수 있다"
     },
     "mayday": {
       "gen": "pass_alarm", "bus": "SFX", "volume_db": -9.0, "cooldown_s": 6.0,

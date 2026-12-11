@@ -27,6 +27,8 @@ var streams: Array[Stream] = []
 var violations := 0
 
 var _lpm: float
+## 물탱크 소모 압축 배율 (water_time_scale) — 탱크에서는 이 배로 빠지고, 불에 닿는 물은 그대로
+var _water_scale := 1.0
 var _range_cells: float
 var _radius_cells: float
 var _fuel_eff: float
@@ -43,6 +45,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, config: FireConfig, p_events: S
 	events = p_events
 	var cell_m := fire.building.cell_size_m
 	_lpm = config.value("monitor_lpm")
+	_water_scale = maxf(0.01, float(config.value("water_time_scale"))) if config.params.has("water_time_scale") else 1.0
 	_range_cells = config.value("monitor_range_m") / cell_m
 	_radius_cells = config.value("monitor_radius_m") / cell_m
 	_fuel_eff = config.value("straight_fuel_eff")
@@ -131,8 +134,8 @@ func step(dt: float, tick: int) -> void:
 					s.feed_warned = true
 					events.add(tick, "aerial_no_feed", {"vehicle": _name(v)})
 				continue
-		var liters := minf(_lpm / 60.0 * dt, src.tank_l)
-		src.tank_l -= liters
+		var liters := minf(_lpm / 60.0 * dt, src.tank_l / _water_scale)
+		src.tank_l -= liters * _water_scale
 		if liters <= 0.0:
 			continue
 		var o: Opening = fire.openings[s.opening]

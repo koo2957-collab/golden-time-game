@@ -438,9 +438,9 @@ func _officer_check(tick: int) -> void:
 		if ff.air_ratio() < _officer_ratio:
 			_officer_warned[ff.id] = true
 			var c := units.get_crew(ff.crew_id)
-			events.add(tick, "officer_warning", {"crew": _crew_name(c), "who": ff.name, "air": roundi(ff.air_ratio() * 100.0)})
+			events.add(tick, "officer_warning", {"crew": _crew_name(c), "who": ff.name, "air": ff.air_bar()})
 			radio.send(Radio.Priority.SAFETY, "현장안전담당", CommandSystem.COMMANDER,
-				"%s %s 공기 %d%%, 교대·탈출 준비 필요." % [_crew_name(c), ff.name, roundi(ff.air_ratio() * 100.0)], tick)
+				"%s %s 공기 %s, 교대·탈출 준비 필요." % [_crew_name(c), ff.name, Firefighter.bar_text(ff.air_ratio())], tick)
 
 
 # --- 무전 수신 ---
@@ -541,7 +541,7 @@ func _crew_where(c: Crew) -> String:
 	var room := fire.compartment_at(c.leader.level, floori(c.leader.pos.x), floori(c.leader.pos.y))
 	var air: PackedStringArray = []
 	for ff in c.members():
-		air.append("%d%%" % roundi(ff.air_ratio() * 100.0))
+		air.append(Firefighter.bar_text(ff.air_ratio()))
 	return "%s %s 공기 %s" % [units.crew_short(c), room.display_name() if room else fire.building.floor_name(c.leader.level), "·".join(air)]
 
 

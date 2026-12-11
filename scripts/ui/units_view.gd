@@ -237,11 +237,12 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 	_draw_tank_gauge(Vector2(center.x, top - 10.0), v)
 
 
+## 물탱크 칩 (TankGauge — 2026-12-11)
 func _draw_tank_gauge(at: Vector2, v: Vehicle) -> void:
-	var rect := Rect2(at.x - 30.0, at.y - 4.0, 60.0, 7.0)
-	draw_rect(rect, PlanStyle.TANK_BG)
-	var f := v.tank_l / v.tank_capacity if v.tank_capacity > 0.0 else 0.0
-	draw_rect(Rect2(rect.position, Vector2(rect.size.x * f, rect.size.y)), PlanStyle.TANK_FILL)
+	if v.tank_capacity <= 0.0:
+		return
+	var z := get_global_transform_with_canvas().get_scale().x
+	TankGauge.draw(self, at + Vector2(0, 4.0), v, z, TankGauge.trend(v, sim.clock.tick), Time.get_ticks_msec())
 
 
 func _draw_sprays(alpha: float) -> void:

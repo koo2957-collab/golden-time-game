@@ -42,6 +42,8 @@ var safe_cell := Callable()
 var _cell_m: float
 var _water_kj: float
 var _hydrant_lpm: float
+## 물탱크 소모·급수 압축 배율 (fire_params water_time_scale — 효과는 그대로, 탱크에서 빠지고 차는 양에만)
+var water_scale := 1.0
 var _req_per_mw: float
 var _critical_per_m2: float
 ## 현장 작업 시간 (data fire_params task_times)
@@ -139,6 +141,7 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_cell_m = building.cell_size_m
 	_water_kj = config.value("water_cooling_kj_per_l")
 	_hydrant_lpm = config.value("hydrant_lpm")
+	water_scale = maxf(0.01, float(config.value("water_time_scale"))) if config.params.has("water_time_scale") else 1.0
 	_req_per_mw = config.value("required_flow_lps_per_mw") * 60.0
 	_critical_per_m2 = config.value("critical_flow_lpm_per_m2")
 	_tt = config.params.get("task_times", {})
@@ -1626,19 +1629,21 @@ func _update_hoses(tick: int) -> void:
 
 func _update_supply(dt: float, tick: int) -> void:
 	var minutes := dt / 60.0
+	# 탱크 쪽 시간은 water_scale 배로 빠르다 (2026-12-11 사용자 결정 — 불 끄는 물의 양은 그대로)
+	var tank_minutes := minutes * water_scale
 	# 물탱크차 → 펌프차
 	for t in units.vehicles:
 		if t.supply_to < 0:
 			continue
 		var p := units.get_vehicle(t.supply_to)
 		var rate: float = t.transfer_lpm if t.transfer_lpm > 0.0 else t.relay_lpm
-		var amount := minf(rate * minutes, minf(t.tank_l, p.tank_capacity - p.tank_l))
+		var amount := minf(rate * tank_minutes, minf(t.tank_l, p.tank_capacity - p.tank_l))
 		t.tank_l -= amount
 		p.tank_l += amount
 	# 소화전 → 차량 (탱크를 채운다)
 	for v in units.vehicles:
 		if v.hydrant >= 0:
-			v.tank_l = minf(v.tank_capacity, v.tank_l + _hydrant_lpm * minutes)
+			v.tank_l = minf(v.tank_capacity, v.tank_l + _hydrant_lpm * tank_minutes)
 	# 펌프차 → 관창
 	for v in units.vehicles:
 		if not v.is_pump():
@@ -1653,7 +1658,7 @@ func _update_supply(dt: float, tick: int) -> void:
 			continue
 		var demand := 0.0
 		for h in flowing:
-			demand += hose_lpm(h, v) * minutes * float(_flow.get(h.pattern, 1.0))
+			demand += hose_lpm(h, v) * tank_minutes * float(_flow.get(h.pattern, 1.0))
 		var used := minf(demand, v.tank_l)
 		v.tank_l -= used
 		var fraction := used / demand
@@ -1669,7 +1674,7 @@ func _update_supply(dt: float, tick: int) -> void:
 			events.add(tick, "tank_empty", {"vehicle": _name(v)})
 		elif v.tank_l > EMPTY_TANK_L * 100.0:
 			v.tank_empty_logged = false
-	_update_indoor(minutes, tick)
+	_update_indoor(tank_minutes, tick)
 
 
 ## 경계 관창의 방수 (2026-11-24): 바깥 지상에서 겨눈 창·외벽(위층일 수 있다)에 물이 맞는다.

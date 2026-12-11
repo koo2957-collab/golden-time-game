@@ -13,6 +13,8 @@ extends Node
 ##     지휘관이 분대에 지시하면 "사칠"(알았다) — 밖의 조는 지시하는 순간, 건물 안 조는 복명복창 무전(Radio.Message.ack)이 나올 때.
 ##     철수 지시는 "철수!" → "사칠", 긴급탈출 지시는 "긴급탈출×3" → "사륙?"(알았나) → "사칠", 긴급탈출 상황이 되면 "긴급탈출×3".
 ##     무엇을 낼지는 sounds.json voice_lines. 앞뒤로 무전 시작·끝 소리 (이미 무전 중이면 그 소리)
+##   - 공기호흡기 경보 호루라기 (2026-12-11 사용자 결정): 건물 안에서 55bar 아래인 대원이 숨 쉴 때마다(scba_whistle_breath_s) —
+##     용기를 갈거나 밖으로 나올 때까지. 고른 조·보이는 층의 대원 먼저 scba_whistle_max 명까지
 ## 같은 소리는 한 번 만들어(또는 읽어) 둔다. 한꺼번에 내는 효과음은 max_voices 까지.
 
 var sim: SimWorld
@@ -68,6 +70,12 @@ var _fire: AudioStreamPlayer
 var _static: AudioStreamPlayer
 var static_on := false
 var _fire_check := 0.0
+## 고른 조 id 목록을 돌려주는 함수 (world 가 잇는다) — 호루라기를 먼저 낼 대원
+var selected_fn: Callable
+## 이번에 호루라기를 내는 대원 (테스트·점검용)
+var whistling: Array[Firefighter] = []
+## 대원(인스턴스 id) → 다음 숨 시각 (실제 시각 초)
+var _breath_at: Dictionary = {}
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -103,6 +111,7 @@ func _process(delta: float) -> void:
 	_step_radio()
 	_step_voice(Time.get_ticks_msec() / 1000.0)
 	_step_events()
+	_step_whistle(Time.get_ticks_msec() / 1000.0)
 	_step_music(Time.get_ticks_msec() / 1000.0)
 
 
@@ -444,6 +453,45 @@ func _step_events() -> void:
 		_seen += 1
 		if t != "note" and table.has(t):
 			play(str(table[t]))
+
+
+## 호루라기를 낼 대원: 건물 안에서 공기호흡기로 숨 쉬는 중이고 55bar 아래. 고른 조 → 보이는 층 → 공기 적은 순, scba_whistle_max 명까지
+func whistlers() -> Array[Firefighter]:
+	var picked: Array[Firefighter] = []
+	var sel: Array = selected_fn.call() if selected_fn.is_valid() else []
+	var view: Dictionary = view_fn.call() if view_fn.is_valid() else {}
+	var lv := int(view.get("level", -9999))
+	for ff in sim.units.firefighters:
+		if ff.on_air and not ff.aboard and ff.air_alarmed():
+			picked.append(ff)
+	picked.sort_custom(func(a: Firefighter, b: Firefighter) -> bool:
+		var ra := 0 if a.crew_id in sel else (1 if a.level == lv else 2)
+		var rb := 0 if b.crew_id in sel else (1 if b.level == lv else 2)
+		return ra < rb or (ra == rb and a.air_l < b.air_l))
+	var n := int(_mix("scba_whistle_max", 2))
+	return picked.slice(0, n) if picked.size() > n else picked
+
+
+## 숨 쉴 때마다 호루라기 (now = 실제 시각 초). 현장 시계가 멈추면 쉰다. 대원마다 숨 박자가 다르다
+func _step_whistle(now: float) -> void:
+	if sim.clock.paused:
+		return
+	whistling = whistlers()
+	var period := _mix("scba_whistle_breath_s", 3.5) / maxf(1.0, sim.clock.speed)
+	var keep := {}
+	for ff in whistling:
+		var key := ff.get_instance_id()
+		keep[key] = true
+		if not _breath_at.has(key):
+			# 처음 경보: 바로 한 번, 다음 숨은 대원마다 조금씩 어긋나게
+			play("scba_whistle", true)
+			_breath_at[key] = now + period * (1.0 + 0.13 * float(ff.crew_id % 5))
+		elif now >= float(_breath_at[key]):
+			play("scba_whistle", true)
+			_breath_at[key] = now + period
+	for key: int in _breath_at.keys():
+		if not keep.has(key):
+			_breath_at.erase(key)
 
 
 ## 상황에 맞는 배경음악을 고르고, 무전이 나오면 줄인다 (now = 실제 시각 초)

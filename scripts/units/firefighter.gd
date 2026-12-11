@@ -67,6 +67,31 @@ func air_ratio() -> float:
 	return air_l / air_capacity if air_capacity > 0.0 else 0.0
 
 
+## 공기호흡기 충전 압력 (bar, firefighter.json scba_bar) — 화면·무전은 잔량을 퍼센트가 아니라 bar로 말한다 (2026-12-11 사용자 결정)
+static var full_bar := 300.0
+## 탈출 경보 압력 비율 (scba_alarm_ratio = 55bar / 300bar, 소방전술 화재1 최소 탈출압력)
+static var alarm_ratio := 0.183
+
+
+## 남은 압력 (bar)
+func air_bar() -> int:
+	return roundi(air_ratio() * full_bar)
+
+
+## 잔량 비율 → "215bar"
+static func bar_text(ratio: float) -> String:
+	return "%dbar" % roundi(clampf(ratio, 0.0, 1.0) * full_bar)
+
+
+## 건물 안에서 공기호흡기로 숨 쉬는 중인가 (CrewConditionSystem 이 매 틱 정한다 — 경보 호루라기는 이때만)
+var on_air := false
+
+
+## 탈출 경보 압력(55bar) 아래인가
+func air_alarmed() -> bool:
+	return air_ratio() < alarm_ratio
+
+
 func cell3() -> Vector3i:
 	return Vector3i(floori(pos.x), floori(pos.y), level)
 

@@ -104,6 +104,8 @@ func _ready() -> void:
 	sound.setup(sim, hud.command_ui.dispatch)
 	# 불 소리는 화면에 보이는 층의 보이는 불로 (2026-12-07)
 	sound.view_fn = func() -> Dictionary: return {"level": view_level, "interior": not exterior_view}
+	# 공기호흡기 경보 호루라기는 고른 조 먼저 (2026-12-11)
+	sound.selected_fn = func() -> Array: return selection.selected
 	# 상단 바의 바람 화살표: 지도 방향을 지금 화면(입체·평면)의 방향으로
 	hud.top_bar.map_dir_fn = func(d: Vector2) -> Vector2:
 		var p := projection()

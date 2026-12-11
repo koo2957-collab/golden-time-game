@@ -1,0 +1,19 @@
+{
+  "_source": "화면 설정 — 차량 위 물탱크 칩 (2026-12-11 사용자 결정: 더 잘 보이고 직관적이며 세련되게). 머리 위 무전 칩과 같은 둥근 알약. 크기는 화면 픽셀(확대와 상관없이 같은 크기)",
+  "height_px": 26,
+  "bar_w_px": 64,
+  "bar_h_px": 10,
+  "font_px": 15,
+  "compact_below_zoom": 0.45,
+  "_compact_note": "화면 확대가 이보다 작으면 리터 글자를 빼고 막대만",
+  "ok_ratio": 0.5,
+  "low_ratio": 0.2,
+  "_ratio_note": "남은 비율이 ok 이상 파랑, low~ok 주황, low 아래 빨강·깜빡임",
+  "color_ok": "#38bdf8",
+  "color_mid": "#f59e0b",
+  "color_low": "#ef4444",
+  "color_fill_arrow": "#5eead4",
+  "trend_window_s": 1.0,
+  "_trend_note": "현장 시간 이만큼마다 탱크 양을 비교해 ▼(쓰는 중)·▲(채우는 중)을 정한다",
+  "trend_min_lpm": 5.0
+}

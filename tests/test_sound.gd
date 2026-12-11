@@ -406,3 +406,45 @@ func test_no_sachil_right_after_arrival() -> void:
 	sd._say_queue.clear()
 	assert_true(sd.say(["sachil"], 30.0), "시간이 지나면 다시 사칠")
 	sd.free()
+
+
+## 공기호흡기 경보 호루라기 (2026-12-11 사용자 결정): 건물 안에서 55bar 아래인 대원이 숨 쉴 때마다,
+## 고른 조 먼저 두 명까지, 밖으로 나오면(공기호흡기를 쓰지 않으면) 멈춘다
+func test_scba_whistle_each_breath() -> void:
+	var w := SoundSynth.make("whistle", {"dur_s": 0.6}, 22050)
+	assert_eq(w.data.size(), int(0.6 * 22050) * 2, "호루라기 한 번 0.6초")
+	assert_eq(w.loop_mode, AudioStreamWAV.LOOP_DISABLED, "숨마다 한 번씩 (반복 재생 아님)")
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	assert_eq([Firefighter.bar_text(1.0), Firefighter.bar_text(Firefighter.alarm_ratio)], ["300bar", "55bar"], "잔량은 bar — 충전 300bar, 탈출 경보 55bar")
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	sim.clock.paused = false
+	var ffs := sim.units.firefighters
+	for i in 3:
+		ffs[i].aboard = false
+		ffs[i].on_air = true
+		ffs[i].air_l = ffs[i].air_capacity * (0.15 - 0.03 * i)
+	ffs[3].aboard = false
+	ffs[3].on_air = true
+	ffs[3].air_l = ffs[3].air_capacity * 0.5
+	assert_true(not ffs[3].air_alarmed(), "150bar 는 경보 아님")
+	var sel_crew := ffs[0].crew_id
+	sd.selected_fn = func() -> Array: return [sel_crew]
+	var list := sd.whistlers()
+	assert_eq(list.size(), 2, "한꺼번에 두 명까지")
+	assert_eq(list[0].crew_id, sel_crew, "고른 조 먼저")
+	sd._step_whistle(100.0)
+	assert_eq(sd.played.count("scba_whistle"), 2, "경보가 시작되면 바로 한 번씩")
+	sd._step_whistle(101.0)
+	assert_eq(sd.played.count("scba_whistle"), 2, "숨 사이에는 조용")
+	sd._step_whistle(100.0 + 3.5 * 1.6)
+	assert_eq(sd.played.count("scba_whistle"), 4, "다음 숨에 다시 (3.5초 간격)")
+	sim.clock.paused = true
+	sd._step_whistle(120.0)
+	assert_eq(sd.played.count("scba_whistle"), 4, "현장 시계가 멈추면 쉼")
+	sim.clock.paused = false
+	for ff in ffs:
+		ff.on_air = false
+	sd._step_whistle(130.0)
+	assert_eq([sd.played.count("scba_whistle"), sd.whistling.size()], [4, 0], "밖으로 나오면 멈춤")
+	sd.free()

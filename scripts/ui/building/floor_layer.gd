@@ -4884,11 +4884,24 @@ func _draw_witness(w: Witness) -> void:
 
 
 ## 공기호흡기 잔량 막대 (경보 이하면 빨강)
+## 머리 위 공기 막대 (2026-12-11 사용자 결정 — 잔량은 bar): 55bar(탈출 압력) 자리에 흰 눈금,
+## 그 아래로 내려가면 막대가 빨갛게 깜빡이고 옆에 남은 압력 "48bar"
 func _draw_air_bar(at: Vector2, ff: Firefighter) -> void:
-	var r := Rect2(at.x - 11.0, at.y, 22.0, 4.0)
+	var r := Rect2(at.x - 13.0, at.y, 26.0, 5.0)
 	draw_rect(r, PlanStyle.TANK_BG)
 	var f := ff.air_ratio()
-	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), PlanStyle.AIR_LOW if f < 0.18 else PlanStyle.AIR_OK)
+	var alarmed := ff.air_alarmed()
+	var col := PlanStyle.AIR_LOW if alarmed else PlanStyle.AIR_OK
+	if alarmed:
+		col.a = 0.45 + 0.55 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 140.0))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
+	var tx := r.position.x + r.size.x * Firefighter.alarm_ratio
+	draw_line(Vector2(tx, r.position.y - 1.0), Vector2(tx, r.end.y + 1.0), Color(1, 1, 1, 0.85), 1.0)
+	if alarmed:
+		var tp := Vector2(r.end.x + 3.0, r.end.y + 2.0)
+		var txt := "%dbar" % ff.air_bar()
+		draw_string_outline(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.9))
+		draw_string(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("fca5a5"))
 
 
 # --- 차량·수관·방수 ---
@@ -5015,10 +5028,10 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 	var label := proj.to_screen(center, h + 0.6)
 	var text := v.short_name + (" · 후진" if v.reversing else "")
 	draw_string(PlanStyle.font(), label + Vector2(-50, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, Color.WHITE)
-	var gauge := Rect2(label.x - 30.0, label.y + 6.0, 60.0, 7.0)
-	draw_rect(gauge, PlanStyle.TANK_BG)
-	var f := v.tank_l / v.tank_capacity if v.tank_capacity > 0.0 else 0.0
-	draw_rect(Rect2(gauge.position, Vector2(gauge.size.x * f, gauge.size.y)), PlanStyle.TANK_FILL)
+	# 물탱크 칩: 차 이름 위 (2026-12-11 — 숫자 없는 작은 막대였다)
+	if v.tank_capacity > 0.0:
+		var z := get_global_transform_with_canvas().get_scale().x
+		TankGauge.draw(self, label + Vector2(0, -18.0), v, z, TankGauge.trend(v, sim.clock.tick), Time.get_ticks_msec())
 
 
 ## 달리는 중이면 바퀴가 도는 동작 (그 그림이 구워져 있는 차량만, 2026-11-12 사용자 결정)

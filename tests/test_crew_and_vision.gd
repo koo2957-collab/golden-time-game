@@ -155,7 +155,9 @@ func test_scba_consumption_alarm_and_swap() -> void:
 	var c := _place(sim, 0, Vector2(25.5, 6.5))  # 화장실 (건물 안)
 	var ff := c.leader
 	sim.step_ticks(600)
-	assert_true(absf(ff.air_l - (2040.0 - 40.0)) < 1.0, "건물 안 가만히: 분당 40L (결과 %.0fL)" % ff.air_l)
+	# 소모 압축 배율 (data/units/firefighter.json air_time_scale, 2026-12-10 — 8배): 실제 호흡량 40L/분 × 배율
+	var scale := float(sim.conditions._air_scale)
+	assert_true(absf(ff.air_l - (2040.0 - 40.0 * scale)) < 1.0, "건물 안 가만히: 분당 40L × 압축 %.0f배 (결과 %.0fL)" % [scale, ff.air_l])
 	ff.air_l = ff.air_capacity * 0.17
 	sim.step_ticks(100)
 	assert_true(not sim.events.of_type("air_alarm").is_empty(), "잔량 18% 아래로 경보")

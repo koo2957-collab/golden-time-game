@@ -1040,9 +1040,11 @@ func _update_charge(dt: float, tick: int) -> void:
 		h.water_head = maxf(h.water_head, minf(cap, h.water_head + _charge_cells_per_s * dt)) if h.water_head < cap else h.water_head
 		if not laying and h.water_head >= length - SimClock.EPSILON:
 			h.charged = true
+			# 조가 없는 수관(운전원이 깐 수관 등)은 물이 차도 '방수 준비' 보고를 하지 않는다 (2026-12-11 ui_smoke 오류)
 			var c := units.get_crew(h.crew_id)
-			events.add(tick, "hose_charged", {"crew": _crew_name(c), "crew_id": c.id,
-				"lengths": ceili(length / maxf(0.01, hose_length_cells()) - 0.01), "meters": roundi(length * _cell_m)})
+			if c != null:
+				events.add(tick, "hose_charged", {"crew": _crew_name(c), "crew_id": c.id,
+					"lengths": ceili(length / maxf(0.01, hose_length_cells()) - 0.01), "meters": roundi(length * _cell_m)})
 
 
 ## 그 수관에 물을 줄 곳에 물이 있는가 (펌프차 탱크 또는 옥내소화전 수조)

@@ -93,7 +93,7 @@ func _run() -> void:
 	await process_frame
 	# 층 막대로 바꾸면(멀리 갈 수 있다) 그 층 + 직상층으로 화면을 옮긴다
 	world.set_view_level(5)
-	await process_frame
+	await create_timer(iso.params.floor_slide_s + 0.15).timeout
 	_check("층 막대로 5층 → 5층이 화면 영역 가운데에 다 들어온다", area.grow(4.0).encloses(_on_screen(iso, iso.frame_rect())), true)
 	# 2개 층의 짝: 기본은 직상층. 한 층 위로 가면 떠나온 층과 함께(보던 두 층 그대로), 한 번 더 올라가면 한 층만 따라간다
 	world.set_interior_span(2)
@@ -101,17 +101,17 @@ func _run() -> void:
 	var pair_center: Vector2 = _on_screen(iso, iso.frame_rect(2, false)).get_center()
 	_check("2개 층: 5층 + 6층", [world._pair_lower, area.grow(4.0).encloses(_on_screen(iso, iso.frame_rect(2, false)))], [false, true])
 	world.set_view_level(6)
-	await process_frame
+	await create_timer(iso.params.floor_slide_s + 0.15).timeout
 	_check("6층으로 → 5·6층 그대로 (화면도 제자리)", [world._pair_lower, _on_screen(iso, iso.frame_rect(2, true)).get_center().distance_to(pair_center) < 2.0], [true, true])
 	world.set_view_level(7)
-	await process_frame
+	await create_timer(iso.params.floor_slide_s + 0.15).timeout
 	_check("7층으로 → 6·7층 (한 층만 따라간다)", [world._pair_lower, area.grow(4.0).encloses(_on_screen(iso, iso.frame_rect(2, true)))], [true, true])
 	world.set_view_level(6)
-	await process_frame
+	await create_timer(iso.params.floor_slide_s + 0.15).timeout
 	_check("다시 6층으로 → 6·7층 그대로", world._pair_lower, false)
 	var roof: int = b.levels()[-1]
 	world.set_view_level(roof)
-	await process_frame
+	await create_timer(iso.params.floor_slide_s + 0.15).timeout
 	_check("맨 위층 → 위층이 없으니 직하층과 함께", [world._pair_lower, area.grow(4.0).encloses(_on_screen(iso, iso.frame_rect(2, true)))], [true, true])
 	world.set_interior_span(1)
 	await process_frame

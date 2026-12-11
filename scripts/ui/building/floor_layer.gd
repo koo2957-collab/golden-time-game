@@ -1470,14 +1470,23 @@ func refresh() -> void:
 
 ## 열화상 모드 (2026-12-09 사용자: 사람도 지금 그림으로): 그 동안 SpriteArt 그림을 열화상 색 표식으로 그리고 층 그림에 셰이더를 씌운다
 func _draw() -> void:
-	if thermal != (material != null):
-		material = _thermal_material() if thermal else null
+	# 열화상을 끄면 원래 셰이더(IsoView 의 흑백·구멍 셰이더)로 되돌린다 — 2026-12-11: 전에는 null 로 지워 이웃 층 흑백이 사라졌다
+	if thermal != _thermal_on:
+		if thermal:
+			_base_material = material
+			material = _thermal_material()
+		else:
+			material = _base_material
+		_thermal_on = thermal
 	SpriteArt.thermal_heat = THERMAL_PERSON_HEAT if thermal else -1.0
 	_draw_layer()
 	SpriteArt.thermal_heat = -1.0
 
 
 static var _thermal_mat: ShaderMaterial
+## 열화상을 켜기 전의 셰이더 (끄면 되돌린다)
+var _base_material: Material
+var _thermal_on := false
 
 
 static func _thermal_material() -> ShaderMaterial:

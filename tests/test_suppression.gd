@@ -12,6 +12,9 @@ func _sim() -> SimWorld:
 	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH, false)
 	sim.fire.opening_at(Vector3i(31, 12, 1)).is_open = true
 	sim.doors.sync_blocking()
+	# 이 파일은 물·차량 계산만 본다: 공기 소모를 끈다 (공기 8배 압축 뒤 3.5분쯤 공기 경보로 방수가 끊겨 탱크 계산이 어긋났다 — 2026-12-11)
+	for ff in sim.units.firefighters:
+		ff.air_factor = 0.0
 	return sim
 
 

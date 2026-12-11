@@ -907,7 +907,9 @@ func _approach(h: HoseLine, c: Crew, tick: int) -> bool:
 		h.approaching = true
 		return true
 	# 물이 닿아도 화점진압 진입 거리 밖이면 더 들어간다 (2026-11-30 — 문을 열자마자 그 자리에서 쏘지 않게)
-	var here_ok := _can_spray_to(c.leader.pos, c.leader.level, goal, h.target.z, h.pattern)
+	# 건물 안을 겨누면 건물 안 칸에서만 쏜다 — 바깥에 선 채 닿는 것은 '외부 방수' 명령으로만 (2026-12-10 사용자 결정)
+	var here_ok := _can_spray_to(c.leader.pos, c.leader.level, goal, h.target.z, h.pattern) \
+		and (not _indoor_cell(h.target.z, Vector2i(h.target.x, h.target.y)) or _indoor_cell(c.leader.level, Vector2i(c.leader.pos.floor())))
 	if here_ok and c.leader.pos.distance_to(goal) <= attack_cells(h.pattern):
 		return true
 	var spot := _approach_cell(c, goal, h.target.z, h.pattern)
@@ -1086,16 +1088,21 @@ func _can_spray_to(pos: Vector2, level: int, target: Vector2, target_level: int,
 
 ## target에 물줄기가 닿고 열기가 견딜 만한 위치. 화점진압 진입 거리(attack_cells) 안의 자리 가운데 조장에게서 가장 가까운 셀,
 ## 그런 자리가 열기·길 때문에 없으면 물이 닿는 자리 가운데 target 에 가장 가까운 셀 (갈 수 있는 데까지 밀고 들어간다 — 2026-11-30). 없으면 NO_CELL.
+## 건물 안을 겨누면 자리는 건물 안 칸만, 조가 건물 안에 있으면 가는 길도 밖으로 나가지 않는다 (2026-12-10 사용자 결정 —
+## 전에는 안이 뜨거우면 들어온 뒷문으로 다시 나가 앞 거실 창 밖에서 방수했다. 창 밖 방수는 '외부 방수' 명령으로만)
 func _approach_cell(c: Crew, target: Vector2, level: int, pattern: HoseLine.Pattern) -> Vector2i:
 	var r := ceili(_range[pattern] * APPROACH_RANGE_RATIO)
 	var center := Vector2i(target.floor())
 	var near: Array[Vector2i] = []
 	var far: Array[Vector2i] = []
 	var attack := attack_cells(pattern)
+	var indoor_only := _indoor_cell(level, center)
+	var stay_in := indoor_only and _indoor_cell(c.leader.level, Vector2i(c.leader.pos.floor()))
 	for y in range(center.y - r, center.y + r + 1):
 		for x in range(center.x - r, center.x + r + 1):
 			var p := Vector2(x + 0.5, y + 0.5)
-			if not pathfinder.passable(level, x, y) or not _can_spray_to(p, level, target, level, pattern):
+			if not pathfinder.passable(level, x, y) or (indoor_only and not _indoor_cell(level, Vector2i(x, y))) \
+					or not _can_spray_to(p, level, target, level, pattern):
 				continue
 			if safe_cell.is_valid() and not safe_cell.call(level, Vector2i(x, y)):
 				continue
@@ -1110,7 +1117,7 @@ func _approach_cell(c: Crew, target: Vector2, level: int, pattern: HoseLine.Patt
 		return target.distance_squared_to(Vector2(a) + Vector2(0.5, 0.5)) < target.distance_squared_to(Vector2(b) + Vector2(0.5, 0.5)))
 	var start := c.leader.cell3()
 	for cell in near:
-		if not pathfinder.find_path(start, Vector3i(cell.x, cell.y, level)).is_empty():
+		if _path_ok(start, Vector3i(cell.x, cell.y, level), stay_in):
 			return cell
 	# 진입 거리 안은 못 간다: 지금 자리보다 화점에 가까운 곳만 (가까운 것부터 몇 곳만 길을 본다 — 성능)
 	var here := from.distance_to(target)
@@ -1118,12 +1125,29 @@ func _approach_cell(c: Crew, target: Vector2, level: int, pattern: HoseLine.Patt
 	for cell in far:
 		if (Vector2(cell) + Vector2(0.5, 0.5)).distance_to(target) >= here - 0.25:
 			break
-		if not pathfinder.find_path(start, Vector3i(cell.x, cell.y, level)).is_empty():
+		if _path_ok(start, Vector3i(cell.x, cell.y, level), stay_in):
 			return cell
 		tries += 1
 		if tries >= 12:
 			break
 	return Pathfinder.NO_CELL
+
+
+## 건물 안 칸인가 (바깥 땅·도로가 아니다)
+func _indoor_cell(level: int, cell: Vector2i) -> bool:
+	return not building.cell(level, cell.x, cell.y) in BuildingData.OUTDOOR
+
+
+## start 에서 goal 까지 길이 있는가. stay_in 이면 그 길이 바깥 칸을 지나지 않아야 한다
+func _path_ok(start: Vector3i, goal: Vector3i, stay_in: bool) -> bool:
+	var path := pathfinder.find_path(start, goal)
+	if path.is_empty():
+		return false
+	if stay_in:
+		for p in path:
+			if not _indoor_cell(p.z, Vector2i(p.x, p.y)):
+				return false
+	return true
 
 
 ## 화점진압 진입 거리 (칸): 그 주수 형태로 화점에서 이만큼 안까지 들어가 쏜다. 정해지지 않은 형태(엄호 등)는 물만 닿으면 된다

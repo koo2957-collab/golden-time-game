@@ -126,7 +126,10 @@ func generate(map_size: Vector2i, road_rows: Vector2i, p_seed: int, lane_y := -1
 		for cb in col_bands:
 			var block := Rect2i(cb.x, rb.x, cb.y - cb.x, rb.y - rb.x)
 			if block.intersects(map_rect):
-				continue  # 현장 자리
+				# 현장 자리. 지도 아래(남쪽)로 남는 땅은 도시로 채운다 — 지도를 아래로 자른 뒤 빈 땅이 남았다 (2026-12-12)
+				block = _below_site(block)
+				if block.size.y < int(num("min_rest_cells", 16)):
+					continue
 			pads.append(block)
 			if in_view(Vector2(block.get_center()), float(b + s)):
 				_fill_block(block, rng)
@@ -136,6 +139,12 @@ func generate(map_size: Vector2i, road_rows: Vector2i, p_seed: int, lane_y := -1
 		var ra: Rect2i = a.rect
 		var rc: Rect2i = c.rect
 		return (ra.position.x + ra.end.x + ra.position.y + ra.end.y) < (rc.position.x + rc.end.x + rc.position.y + rc.end.y))
+
+
+## 현장 지도와 겹치는 블록에서 지도 아래(남쪽)로 남는 부분 (없으면 높이 0)
+func _below_site(block: Rect2i) -> Rect2i:
+	var y0 := maxi(block.position.y, map_rect.end.y)
+	return Rect2i(block.position.x, y0, block.size.x, maxi(0, block.end.y - y0))
 
 
 ## 안전센터·출동 경로·가리면 안 되는 곳.

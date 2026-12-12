@@ -26,7 +26,7 @@ FILLS = {
         ],
         "items": [
             {"kind": "house", "name": "다세대주택", "rect": [74, 14, 20, 18], "floors": 3, "roof": "stair"},
-            {"kind": "house", "name": "상가", "rect": [96, 15, 16, 15], "floors": 1, "roof": "units"},
+            {"kind": "house", "name": "상가", "rect": [96, 15, 12, 15], "floors": 1, "roof": "units"},
             {"kind": "parking", "name": "주차장", "rect": [76, 35, 32, 14]},
             {"kind": "park", "name": "잔디", "rect": [72, 35, 4, 14],
              "trees": [[74, 37], [74, 42], [74, 47]]},

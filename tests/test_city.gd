@@ -261,3 +261,38 @@ func test_convoy_joins_arriving_vehicles() -> void:
 	assert_true(bool(second.started) and view.followers().size() == list.size() - 2, "닿으면 시뮬레이션 차량이 이어받는다")
 	assert_true(sim.units.get_vehicle(int(second.vehicle)).pos.distance_to(second.start) < 2.0, "같은 자리에서 달려 들어온다")
 	view.free()
+
+
+## 지도를 아래로 자른 뒤(2026-12-12) 현장 블록의 지도 아래 남는 땅도 도시로 채운다 — 빈 어두운 땅이 남지 않게.
+## 건물은 현장 지도 칸과 겹치지 않는다
+func test_ground_below_site_is_city() -> void:
+	var map := Vector2i(100, 66)
+	var plan := CityPlan.new()
+	plan.generate(map, Vector2i(38, 51), 7, 40.5)
+	var below := Rect2i(0, map.y, map.x, 40)
+	var pad_found := false
+	for pad: Rect2i in plan.pads:
+		if pad.intersects(below):
+			pad_found = true
+		assert_true(not pad.intersects(Rect2i(Vector2i.ZERO, map)), "블록 바닥이 현장 지도와 안 겹친다 %s" % pad)
+	assert_true(pad_found, "지도 아래 땅에 블록 바닥")
+	var lot_found := false
+	for lot: Dictionary in plan.lots:
+		var r: Rect2i = lot.rect
+		assert_true(not r.intersects(Rect2i(Vector2i.ZERO, map)), "건물이 현장 지도와 안 겹친다 %s" % r)
+		if r.intersects(below):
+			lot_found = true
+	assert_true(lot_found, "지도 아래 땅에 건물")
+
+
+## 건물 둘레 그림(surroundings)은 지도 안에만 — 지도 밖은 도시 배경의 길(서쪽·북쪽 6m)이라 그 위에 집이 서면 안 된다 (2026-12-12 사용자: 주택 서쪽 옆집이 길 위에)
+func test_surroundings_stay_inside_map() -> void:
+	for path: String in DirAccess.get_files_at("res://data/buildings"):
+		if not path.ends_with(".json"):
+			continue
+		var data: Dictionary = JsonData.load_file("res://data/buildings/" + path)
+		var site := Rect2i(0, 0, int(data.get("width", 0)), int(data.get("height", 0)))
+		for item: Dictionary in (data.get("surroundings", {}) as Dictionary).get("items", []):
+			var a: Array = item.rect
+			var r := Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))
+			assert_true(site.encloses(r), "%s %s %s 가 지도 안" % [path, item.get("name", item.get("kind")), r])

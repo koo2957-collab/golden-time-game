@@ -5,8 +5,8 @@
   - 지도에서 빈 칸(' ', 못 지나감 — 길찾기·땅 그리기에서 빠진다)으로 칠하고
   - 건물 JSON surroundings 에 그림(다세대·상가·주차장·잔디·나무)을 더한다. 그림은 SurroundDraw 가 그린다.
 참고 그림(도시배경.jpg, 판매용 사진이라 넣지 않고 모양만 참고): 크림색 3단 명암 상자, 옥상 옥탑, 잔디·동그란 나무.
-이미 fill 표시가 붙은 그림이 있으면 건너뛴다 (다시 돌려도 안전).
-쓰는 법: python tools/fill_site.py <건물 id> [--dry]
+단계마다 다시 돌려도 안전하다 (빈 땅만 칠하고, 같은 그림은 다시 넣지 않고, 이미 자른 지도는 그대로).
+쓰는 법: python tools/fill_site.py <건물 id … | all> [--dry]
 """
 import io
 import json
@@ -15,13 +15,14 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 지도마다: 빈 칸으로 칠할 사각형 [x, y, w, h] (1층 ',' 칸만 바꾼다), 더할 그림
+# 지도마다: void 빈 칸으로 칠할 사각형 [x, y, w, h] (1층 ',' 만), pave 포장('-')으로 칠할 사각형, items 더할 그림,
+# cut_h 남길 줄 수 (아래쪽 길 건너 공터를 잘라낸다 — 2026-12-12 사용자 결정: 맞은편 보도 + 약 5m 만, 잘린 자리는 도시 배경이 채운다)
 FILLS = {
     "house_2f": {
         "void": [
             [72, 13, 36, 21],   # 동쪽 띠 너머 — 다세대·상가
             [74, 34, 34, 16],   # 앞마당 동쪽 — 주차장
-            [68, 80, 40, 5],    # 남동쪽 길가 — 잔디
+            [68, 80, 40, 5],    # 남동쪽 길가 (잘라낸다)
         ],
         "items": [
             {"kind": "house", "name": "다세대주택", "rect": [74, 14, 20, 18], "floors": 3, "roof": "stair"},
@@ -29,47 +30,114 @@ FILLS = {
             {"kind": "parking", "name": "주차장", "rect": [76, 35, 32, 14]},
             {"kind": "park", "name": "잔디", "rect": [72, 35, 4, 14],
              "trees": [[74, 37], [74, 42], [74, 47]]},
-            {"kind": "park", "name": "잔디", "rect": [68, 80, 40, 6],
-             "trees": [[71, 82], [78, 82], [85, 82], [92, 82], [99, 82], [106, 82]]},
         ],
+        # 후착대 대기 줄 y69·y75 (차 폭 2.4m) 아래까지
+        "cut_h": 80,
     },
 }
 
+# 표준 현장 지도 (100×72 — 위에 건물, 앞마당, 보도 38~39줄, 도로 40~51줄, 맞은편 보도 52~55줄, 공터 56~71줄 + 오른쪽 옆길 x60~)
+# x0: 동쪽 빈 마당을 채우기 시작하는 열 = max(건물 동쪽 끝 + 16칸(8m — 360° 둘러보기 띠), 시나리오가 쓰는 마당 좌표 + 6)
+STANDARD = {
+    "commercial_3f": {"x0": 63, "floors": 3},
+    "apartment_5f": {"x0": 69, "floors": 4},
+    "apartment_15f": {"x0": 69, "floors": 5},
+    "highrise_25f": {"x0": 69, "floors": 5},
+    "training_tower": {"x0": 57, "floors": 2},
+    "piloti_4f": {"x0": 63, "floors": 4},
+    "market_2f": {"x0": 83, "floors": 2},
+    "basement_karaoke": {"x0": 60, "floors": 3},
+    "warehouse_panel": {"x0": 83, "floors": 1},
+    "supertall_52f": {"x0": 73, "floors": 5},
+    "house_alley": {"x0": -1, "floors": 0},
+}
 
-def main() -> None:
-    if len(sys.argv) < 2 or sys.argv[1] not in FILLS:
-        print("쓰는 법: python tools/fill_site.py <%s> [--dry]" % "|".join(FILLS))
-        sys.exit(1)
-    bid = sys.argv[1]
-    dry = "--dry" in sys.argv
+
+def _standard(cfg: dict) -> dict:
+    x0 = int(cfg["x0"])
+    out = {"void": [], "pave": [[0, 56, 60, 10]], "items": [], "cut_h": 66}
+    if x0 > 0:
+        w = 100 - x0
+        out["void"].append([x0, 0, w, 38])
+        roof = "stair" if cfg["floors"] >= 2 else "units"
+        out["items"] += [
+            {"kind": "house", "name": "이웃 건물", "rect": [x0 + 2, 1, w - 4, 20], "floors": cfg["floors"], "roof": roof},
+            {"kind": "parking", "name": "주차장", "rect": [x0 + 2, 23, w - 4, 10]},
+            {"kind": "park", "name": "잔디", "rect": [x0, 34, w, 4],
+             "trees": [[x, 36] for x in range(x0 + 3, 100 - 1, 7)]},
+        ]
+    # 길 건너 남은 5m 띠: 현장지휘소·구급 자리 표시 (SOP 104-1.1 ①·1.3 — 바닥 표시만, 차가 자동으로 쓰는 것은 다음 작업)
+    out["items"] += [
+        {"kind": "zone", "id": "command_post", "name": "현장지휘소 자리", "rect": [4, 57, 14, 8]},
+        {"kind": "zone", "id": "ems", "name": "구급차·환자 자리", "rect": [22, 57, 30, 8]},
+    ]
+    return out
+
+
+for _bid, _cfg in STANDARD.items():
+    FILLS[_bid] = _standard(_cfg)
+
+
+def _paint(rows: list, rects: list, src: str, dst: str) -> int:
+    n = 0
+    for x0, y0, w, h in rects:
+        for y in range(max(0, y0), min(len(rows), y0 + h)):
+            for x in range(max(0, x0), min(len(rows[y]), x0 + w)):
+                if rows[y][x] == src:
+                    rows[y][x] = dst
+                    n += 1
+    return n
+
+
+def fill(bid: str, dry: bool) -> None:
     spec = FILLS[bid]
     path = os.path.join(ROOT, "data", "buildings", bid + ".json")
     data = json.load(io.open(path, encoding="utf-8"))
     sur = data.setdefault("surroundings", {"source": "게임 설정값", "items": []})
-    if any(it.get("fill") for it in sur.get("items", [])):
-        print("이미 채움: %s — 건너뜀" % bid)
-        return
-    grid = data["floors"][0]["grid"]
-    rows = [list(r) for r in grid]
-    changed = 0
-    for x0, y0, w, h in spec["void"]:
-        for y in range(max(0, y0), min(len(rows), y0 + h)):
-            for x in range(max(0, x0), min(len(rows[y]), x0 + w)):
-                if rows[y][x] == ",":
-                    rows[y][x] = " "
-                    changed += 1
+    sur.setdefault("items", [])
+    rows = [list(r) for r in data["floors"][0]["grid"]]
+    voided = _paint(rows, spec.get("void", []), ",", " ")
+    paved = _paint(rows, spec.get("pave", []), ",", "-")
     data["floors"][0]["grid"] = ["".join(r) for r in rows]
-    for it in spec["items"]:
+    added = 0
+    for it in spec.get("items", []):
+        if any(o.get("kind") == it["kind"] and o.get("rect") == it["rect"] for o in sur["items"]):
+            continue
         it = dict(it)
         it["fill"] = True
         sur["items"].append(it)
-    sur["note_fill"] = "fill = 쓰지 않던 빈 땅을 채운 배경 (2026-12-12, tools/fill_site.py) — 칸은 빈 칸, 그림만"
-    print("%s: 빈 칸으로 바꾼 땅 %d칸, 그림 %d개" % (bid, changed, len(spec["items"])))
+        added += 1
+    cut = 0
+    h = int(spec.get("cut_h", data["height"]))
+    if data["height"] > h:
+        cut = data["height"] - h
+        data["height"] = h
+        for f in data["floors"]:
+            f["grid"] = f["grid"][:h]
+        # 잘린 아래쪽에만 있던 채움 그림은 뺀다 (지도 밖은 도시 배경이 그린다)
+        sur["items"] = [o for o in sur["items"] if not (o.get("fill") and o["rect"][1] >= h)]
+    sur["note_fill"] = ("fill = 쓰지 않던 빈 땅을 채운 배경 (2026-12-12, tools/fill_site.py) — 칸은 빈 칸, 그림만. "
+                        "아래쪽 길 건너는 맞은편 보도 + 약 5m 만 남기고 잘랐다 (잘린 자리는 도시 배경)")
+    print("%s: 빈 칸 %d · 포장 %d · 그림 +%d · 아래 %d줄 자름 → %d×%d" % (bid, voided, paved, added, cut, data["width"], data["height"]))
     if dry:
         return
     with io.open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write("\n")
+
+
+def main() -> None:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    dry = "--dry" in sys.argv
+    if not args:
+        print("쓰는 법: python tools/fill_site.py <건물 id … | all> [--dry]")
+        sys.exit(1)
+    ids = list(FILLS) if args == ["all"] else args
+    for bid in ids:
+        if bid not in FILLS:
+            print("모르는 지도: %s" % bid)
+            sys.exit(1)
+        fill(bid, dry)
 
 
 if __name__ == "__main__":

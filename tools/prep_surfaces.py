@@ -76,6 +76,8 @@ def main() -> None:
     tex_list = sur.get("wall_textures", {}).get("value", [])
     for i, color in enumerate(sur.get("colors", {}).get("walls", []) if tex_list else []):
         wanted.append(("surround:%d" % i, tex_list[i % len(tex_list)], color))
+    for key, spec in sur.get("ground_textures", {}).get("value", {}).items():
+        wanted.append(("ground:" + key, spec, sur["colors"][key]))
     cell = TILE + PAD * 2
     atlas = np.zeros((cell, cell * (len(wanted) + 1), 3), dtype=np.uint8)
     atlas[:, :cell] = 255  # 흰 칸
@@ -99,6 +101,29 @@ def main() -> None:
     with open(os.path.join(OUT, "surfaces.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
     print("칸 %d개 (재질 %d), %dx%d px" % (col, len(entries), atlas.shape[1], atlas.shape[0]))
+    ground_details()
+
+
+def ground_details() -> None:
+    """현장 지도 땅(차도·마당·보도) 반복 무늬: 사진의 밝기만 (평균 = base), 색은 게임의 땅 색이 정한다"""
+    gp = json.load(open(os.path.join(ROOT, "data", "ui", "ground_pattern.json"), encoding="utf-8"))
+    base = float(gp.get("base", {}).get("value", 0.94))
+    for kind in ("road", "ground", "sidewalk"):
+        photo = gp.get(kind, {}).get("value", {}).get("photo")
+        if not photo:
+            continue
+        img = load(photo["src"], "Color")
+        if img is None:
+            sys.exit("텍스처가 없습니다: %s" % photo["src"])
+        ao = load(photo["src"], "AmbientOcclusion")
+        if ao is not None:
+            img = img * (0.5 + 0.5 * ao)
+        lum = img @ np.array([0.299, 0.587, 0.114])
+        rel = lum / max(1e-3, lum.mean()) - 1.0
+        v = np.clip(base * (1.0 + float(photo.get("contrast", 1.0)) * rel), 0.0, 1.0)
+        tile = Image.fromarray((v * 255.0 + 0.5).astype(np.uint8), "L").resize((TILE, TILE), Image.LANCZOS)
+        tile.convert("RGB").save(os.path.join(OUT, "ground_%s.png" % kind), optimize=True)
+        print("땅 무늬 %s ← %s" % (kind, photo["src"]))
 
 
 if __name__ == "__main__":

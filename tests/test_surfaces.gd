@@ -59,3 +59,27 @@ func test_surround_walls_are_textured() -> void:
 		elif ch.item.kind == "fence":
 			assert_true(not m.textured, "담장은 색 그대로")
 	assert_true(houses > 0, "둘레 집 조각 %d" % houses)
+
+
+## 땅 (2단계): 현장 지도 차도·마당·보도는 사진 밝기 무늬(GroundTexture — 색은 땅 색), 되풀이 길이는 photo.repeat_m.
+## 잔디밭·주차장은 SurfaceArt 칸, 도시 배경 땅도 같은 무늬로 먼저 깐다 (지도 경계에서 이어지게)
+func test_ground_photos() -> void:
+	var gp: Dictionary = JsonData.load_file(GroundTexture.PATH)
+	assert_true((gp.get("photo_note", {}) as Dictionary).has("source"), "땅 사진 출처")
+	for kind: String in ["road", "ground", "sidewalk"]:
+		var photo: Dictionary = gp[kind].value.photo
+		assert_true(ResourceLoader.exists(GroundTexture.photo_path(kind)), "%s 사진 무늬 파일" % kind)
+		var tex := GroundTexture.texture(kind)
+		assert_true(tex != null and tex.get_width() > 64, "%s 는 사진 무늬 (%s)" % [kind, tex.get_width() if tex else 0])
+		assert_eq(GroundTexture.repeat_cells(kind), float(photo.repeat_m) / 0.5, "%s 되풀이 칸" % kind)
+	for name: String in ["ground:lawn", "ground:parking"]:
+		assert_true(SurfaceArt.has(name), name)
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop214_1_day_living.json")
+	var city := CityMassView.new()
+	city.setup(sim.building, IsoProjection.new(), 3, sim)
+	var kinds: Array = city._ground.map(func(g: Dictionary) -> String: return g.kind)
+	assert_eq(kinds.slice(0, 2), ["road", "sidewalk"], "도시 땅: 길 → 블록 바닥 순서 (%s)" % [kinds])
+	assert_true(kinds.size() <= 8, "땅 그리기 몇 번 (%d)" % kinds.size())
+	for g: Dictionary in city._ground:
+		assert_eq((g.uvs as PackedVector2Array).size(), (g.points as PackedVector2Array).size(), "무늬 좌표")
+	city.free()

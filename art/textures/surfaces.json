@@ -137,6 +137,26 @@
    ],
    "tile_m": 2.0,
    "src": "Plaster003"
+  },
+  "ground:lawn": {
+   "rect": [
+    3472,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Grass004"
+  },
+  "ground:parking": {
+   "rect": [
+    3760,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 4.0,
+   "src": "Asphalt031"
   }
  }
 }

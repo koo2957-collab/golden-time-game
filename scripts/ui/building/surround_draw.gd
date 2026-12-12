@@ -311,12 +311,20 @@ static func _flat_mesh(m: Tris, proj: IsoProjection, ch: Dictionary) -> void:
 	var z := 0.02
 	var park: bool = item.kind == "park"
 	var base := col("lawn") if park else col("parking")
-	# 잔디는 가장자리 색으로 먼저 깔고 안쪽(전체 판에서 0.2m 들어간 곳)을 잔디색으로 — 바깥 변에 띠가 남는다
-	_quad(m, proj.to_screen(r.position, z), proj.to_screen(Vector2(r.end.x, r.position.y), z),
-		proj.to_screen(r.end, z), proj.to_screen(Vector2(r.position.x, r.end.y), z), col("lawn_edge") if park else base)
+	# 잔디는 가장자리 색으로 먼저 깔고 안쪽(전체 판에서 0.2m 들어간 곳)을 잔디색으로 — 바깥 변에 띠가 남는다.
+	# 잔디·주차장 바닥은 사진 텍스처 (2026-12-12, SurfaceArt ground:lawn·ground:parking — 색은 그 칸에 이미 맞춰져 있다)
+	var tex := "ground:lawn" if park else "ground:parking"
+	var photo := SurfaceArt.has(tex)
+	if photo:
+		m.textured = true
+	if park or not photo:
+		_quad(m, proj.to_screen(r.position, z), proj.to_screen(Vector2(r.end.x, r.position.y), z),
+			proj.to_screen(r.end, z), proj.to_screen(Vector2(r.position.x, r.end.y), z), col("lawn_edge") if park else base)
+	else:
+		SurfaceArt.add_floor(m.pts, m.uvs, m.cols, m.idx, tex, proj, r, 0.5, z, Color.WHITE)
 	if park:
 		var inner := whole.grow(-0.4).intersection(r)
-		if inner.has_area():
+		if inner.has_area() and not (photo and SurfaceArt.add_floor(m.pts, m.uvs, m.cols, m.idx, tex, proj, inner, 0.5, z, Color.WHITE)):
 			_quad(m, proj.to_screen(inner.position, z), proj.to_screen(Vector2(inner.end.x, inner.position.y), z),
 				proj.to_screen(inner.end, z), proj.to_screen(Vector2(inner.position.x, inner.end.y), z), base)
 		# 나무: 구운 그림이 있으면 prop_mesh 가 그린다 (외부 화면). 없거나 내부 화면이면 예전 도형 나무

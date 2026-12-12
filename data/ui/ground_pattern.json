@@ -1,8 +1,66 @@
 {
   "note": "바깥 땅 무늬 (2026-12-12 사용자 결정 — 단색 땅이 휑했다). 그림 파일 없이 게임이 시작할 때 64px 반복 무늬를 코드로 만들어(GroundTexture) 땅 색에 곱한다. 칸마다 그리지 않고 땅 종류별로 한 번에 그린다 (차도·마당·보도 3번). 저사양 모드에서는 끈다. source: 화면 설정",
-  "size_px": {"value": 64, "source": "화면 설정", "note": "무늬 한 장 크기 (px)"},
-  "base": {"value": 0.94, "source": "화면 설정", "note": "무늬의 평균 밝기 (땅 색에 곱한다 — 1이면 그대로)"},
-  "road": {"value": {"repeat_m": 4, "kind": "noise", "freq": 0.2, "amp": 0.07, "speck": 0.03}, "source": "화면 설정", "note": "차도: 잔 아스팔트 결 + 밝은 잔점"},
-  "ground": {"value": {"repeat_m": 6, "kind": "noise", "freq": 0.07, "amp": 0.1, "speck": 0.0}, "source": "화면 설정", "note": "마당·공터: 큰 얼룩 (흙·시멘트)"},
-  "sidewalk": {"value": {"repeat_m": 1, "kind": "paving", "blocks": 2, "joint_px": 2, "joint": 0.8, "amp": 0.05}, "source": "화면 설정", "note": "보도: 0.5m 보도블록 줄눈 + 블록마다 조금 다른 밝기"}
+  "size_px": {
+    "value": 64,
+    "source": "화면 설정",
+    "note": "무늬 한 장 크기 (px)"
+  },
+  "base": {
+    "value": 0.94,
+    "source": "화면 설정",
+    "note": "무늬의 평균 밝기 (땅 색에 곱한다 — 1이면 그대로)"
+  },
+  "road": {
+    "value": {
+      "repeat_m": 4,
+      "kind": "noise",
+      "freq": 0.2,
+      "amp": 0.07,
+      "speck": 0.03,
+      "photo": {
+        "src": "Asphalt031",
+        "repeat_m": 4.0,
+        "contrast": 0.9
+      }
+    },
+    "source": "화면 설정",
+    "note": "차도: 잔 아스팔트 결 + 밝은 잔점"
+  },
+  "ground": {
+    "value": {
+      "repeat_m": 6,
+      "kind": "noise",
+      "freq": 0.07,
+      "amp": 0.1,
+      "speck": 0.0,
+      "photo": {
+        "src": "Concrete047A",
+        "repeat_m": 5.0,
+        "contrast": 0.8
+      }
+    },
+    "source": "화면 설정",
+    "note": "마당·공터: 큰 얼룩 (흙·시멘트)"
+  },
+  "sidewalk": {
+    "value": {
+      "repeat_m": 1,
+      "kind": "paving",
+      "blocks": 2,
+      "joint_px": 2,
+      "joint": 0.8,
+      "amp": 0.05,
+      "photo": {
+        "src": "PavingStones081",
+        "repeat_m": 1.6,
+        "contrast": 0.9
+      }
+    },
+    "source": "화면 설정",
+    "note": "보도: 0.5m 보도블록 줄눈 + 블록마다 조금 다른 밝기"
+  },
+  "photo_note": {
+    "source": "ambientCG (ambientcg.com), CC0 — 2026-12-12 사용자 결정(실사 느낌)",
+    "note": "종류마다 photo = {src: ambientCG 자료 이름, repeat_m: 사진 한 장이 덮는 길이(m), contrast: 무늬 세기 (1 = 사진 그대로)}. tools/prep_surfaces.py 가 밝기 무늬(평균 = base)로 art/textures/ground_<종류>.png 를 만들고, 그 파일이 있으면 코드 무늬 대신 쓴다. 색은 지금처럼 땅 색(칸 색·정보 안개)이 정한다"
+  }
 }

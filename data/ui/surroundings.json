@@ -19,6 +19,8 @@
   "stall_m": {"value": 2.5, "source": "게임 설정값", "note": "주차장 칸 폭 (m) — 흰 줄 간격"},
   "wall_textures": {"value": [{"src": "Plaster003", "tile_m": 2.0}, {"src": "Concrete034", "tile_m": 3.0}], "source": "화면 설정",
     "note": "둘레 집 벽 사진 텍스처 (2026-12-12 사용자 결정: 실사 느낌, ambientCG CC0) — colors.walls 색마다 하나씩 차례로 이 그림을 쓴다 (미장·콘크리트만: 화재 건물이 먼저 보이게 밝은 색 그대로). tools/prep_surfaces.py 가 surround:<번호> 칸으로 만든다"},
+  "ground_textures": {"value": {"lawn": {"src": "Grass004", "tile_m": 2.0}, "parking": {"src": "Asphalt031", "tile_m": 4.0}}, "source": "화면 설정",
+    "note": "잔디밭(colors.lawn)·주차장(colors.parking) 사진 텍스처 (2026-12-12, ambientCG CC0) — tools/prep_surfaces.py 가 ground:lawn·ground:parking 칸으로 만든다"},
   "colors": {
     "note": "2026-12-12 사용자 결정: 참고 그림(도시배경 — 판매용 사진이라 넣지 않고 모양만)처럼 크림·연회색 3단 명암(지붕 가장 밝고, 남쪽 면, 동쪽 면 차례로 어둡게), 창은 옅게. 화재 건물·차량·대원(색 있는 것)이 먼저 보이게",
     "walls": ["#ece6da", "#e4e2dc", "#efe8d9", "#e2e0d8", "#e9e1d2"],

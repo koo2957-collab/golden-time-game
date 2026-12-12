@@ -5,7 +5,7 @@ extends Node2D
 ## 2026-11-14 (사용자 결정): 화면을 꽉 채우는 도시 — 배치는 CityPlan(격자 도로망·필지·안전센터·출동 경로)이 만들고
 ## 여기서는 그리기만 한다. 길·블록 바닥·중앙선·횡단보도·건물·옥탑, 밤에는 창문 불빛과 가로등 점.
 ## 출동 중에는 그 위에 선착 소방차(구운 그림)가 안전센터에서 길을 따라 달리고, 대상 건물에서 연기 기둥이 오른다.
-## 텍스처·실시간 그림자 없이 색만 (건물 땅 그림자는 미리 넣는 사각형 — ShadowDraw, 2026-11-22). 도시 전체를 사각형 묶음 몇 개로 한 번 만들어 두고 다시 만들지 않는다 (사무용 PC, 기획안 9-5).
+## 땅은 사진 무늬(GroundTexture, 2026-12-12), 건물은 색만 (건물 땅 그림자는 미리 넣는 사각형 — ShadowDraw, 2026-11-22). 도시 전체를 사각형 묶음 몇 개로 한 번 만들어 두고 다시 만들지 않는다 (사무용 PC, 기획안 9-5).
 ## 수치·색은 data/ui/city.json.
 
 ## 횡단보도를 그리는 범위 (현장 가운데에서, 칸) — 멀리서는 보이지 않아 가까운 교차로만
@@ -41,6 +41,9 @@ var _indices := PackedInt32Array()
 var _uvs := PackedVector2Array()
 var _white := Vector2.ZERO
 var _batch_limit := 2400
+## 땅 사진 무늬 묶음 (2026-12-12 — 현장 지도 땅과 같은 GroundTexture, 같은 칸 좌표라 지도 경계에서 무늬가 이어진다).
+## 깐 순서대로 [{kind, points, colors, indices, uvs}] — 다른 그림보다 먼저 그린다
+var _ground: Array[Dictionary] = []
 
 
 func setup(building: BuildingData, p_proj: IsoProjection, p_seed: int, p_sim: SimWorld = null) -> void:
@@ -48,6 +51,8 @@ func setup(building: BuildingData, p_proj: IsoProjection, p_seed: int, p_sim: Si
 	_sim = p_sim
 	# 소품 그림은 멀리서 작게 보이므로 밉맵으로 (번쩍임 없이)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# 땅 무늬는 반복해서 깐다
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	if _icons == null:
 		_icons = Node2D.new()
 		# 현장 그림(건물·바닥)보다 위에 그린다 — 소방차가 현장 지도 가장자리에 닿아도 가려지지 않게
@@ -76,6 +81,7 @@ func _color(key: String, fallback: Color) -> Color:
 ## 도시 전체를 사각형 묶음으로 만든다 (뒤에서 앞 순서 — 그리는 순서가 곧 가림 순서)
 func build_mesh() -> void:
 	_batches.clear()
+	_ground.clear()
 	_points = PackedVector2Array()
 	_colors = PackedColorArray()
 	_indices = PackedInt32Array()
@@ -90,11 +96,11 @@ func build_mesh() -> void:
 	var lane := _color("lane", Color("d9cf9c"))
 	var bounds := Rect2(plan.bounds)
 	# 땅: 길 색으로 전체를 깔고 그 위에 블록 바닥
-	_rect(bounds, 0.0, road)
+	_ground_rect(bounds, "road", road)
 	for pad in plan.pads:
-		_rect(Rect2(pad), 0.0, _color("pad", Color("d4d6d1")))
+		_ground_rect(Rect2(pad), "sidewalk", _color("pad", Color("d4d6d1")))
 	for yard in plan.yards:
-		_rect(Rect2(yard), 0.0, _color("yard", Color("c3c6c1")))
+		_ground_rect(Rect2(yard), "ground", _color("yard", Color("c3c6c1")))
 	for lot in plan.parking:
 		_parking(Rect2(lot))
 	# 중앙선: 길마다 한 줄
@@ -261,7 +267,7 @@ func _crosswalks() -> void:
 
 ## 주차장: 아스팔트 + 긴 변을 따라 두 줄 주차 칸 선
 func _parking(r: Rect2) -> void:
-	_rect(r, 0.0, _color("parking", Color("4a525c")))
+	_ground_rect(r, "road", _color("parking", Color("4a525c")))
 	var line := _color("stall_line", Color("d9dde1"))
 	var along_x := r.size.x >= r.size.y
 	var step := maxf(2.0, plan.num("parking_stall_cells", 5))
@@ -368,6 +374,35 @@ func _windows(lot: Dictionary, rect: Rect2, floor_m: float, ratio: float) -> voi
 
 
 ## 땅(또는 높이 h)의 네모
+## 땅 한 판 (높이 0): 사진 무늬가 있으면 땅 묶음에 (무늬 좌표 = 칸 좌표 ÷ 되풀이 칸 수 — 현장 지도 FloorLayer 와 같게), 없으면 색만
+func _ground_rect(r: Rect2, kind: String, color: Color) -> void:
+	var tex := GroundTexture.texture(kind) if not DisplaySettings.low_spec else null
+	if tex == null:
+		_rect(r, 0.0, color)
+		return
+	if _ground.is_empty() or _ground[-1].kind != kind:
+		_ground.append({"kind": kind, "points": PackedVector2Array(), "colors": PackedColorArray(), "indices": PackedInt32Array(), "uvs": PackedVector2Array()})
+	var g: Dictionary = _ground[-1]
+	var rp := GroundTexture.repeat_cells(kind)
+	var corners: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	# Packed 배열은 사전에서 꺼내면 복사본이라 고친 뒤 다시 넣는다
+	var pts: PackedVector2Array = g.points
+	var cols: PackedColorArray = g.colors
+	var idx: PackedInt32Array = g.indices
+	var uvs: PackedVector2Array = g.uvs
+	var at := pts.size()
+	for c: Vector2 in corners:
+		pts.append(proj.to_screen(c, 0.0))
+		uvs.append(c / rp)
+		cols.append(color)
+	idx.append_array(PackedInt32Array([at, at + 1, at + 2, at, at + 2, at + 3]))
+	g.points = pts
+	g.colors = cols
+	g.indices = idx
+	g.uvs = uvs
+	quad_count += 1
+
+
 func _rect(r: Rect2, h: float, color: Color) -> void:
 	_quad(proj.to_screen(r.position, h), proj.to_screen(Vector2(r.end.x, r.position.y), h),
 		proj.to_screen(r.end, h), proj.to_screen(Vector2(r.position.x, r.end.y), h), color)
@@ -410,6 +445,9 @@ func _flush() -> void:
 
 
 func _draw() -> void:
+	for g: Dictionary in _ground:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), g.indices, g.points, g.colors, g.uvs,
+			PackedInt32Array(), PackedFloat32Array(), GroundTexture.texture(str(g.kind)).get_rid())
 	var tex := PropArt.texture() if PropArt.ready() else null
 	for b: Dictionary in _batches:
 		if tex:

@@ -1537,6 +1537,8 @@ func _process(_delta: float) -> void:
 		add_child(_lantern_layer)
 		# 연기층 질감을 반복해 입힌다 (P15-FX)
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		# 사진 텍스처(벽·땅, 2026-12-12)는 밉맵으로 — 멀리서 볼 때 무늬가 지글거리지 않게 (밉맵 없는 그림은 그대로)
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# 아래층(보이기만 하는 층)은 시뮬레이션 틱이 바뀔 때만, 두 아래층이 틱을 번갈아 다시 그린다 (R17 성능).
 	# 지금 층은 대원 움직임·불꽃이 부드럽게 보이도록 매 프레임
 	if depth > 0 and sim != null and ghost_mode != 5:

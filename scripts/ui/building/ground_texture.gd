@@ -4,6 +4,8 @@ extends RefCounted
 ## 땅 색에 곱하므로 평균 밝기(base)가 1보다 조금 낮다. 수치는 data/ui/ground_pattern.json.
 ##   - noise: 이음매 없는 잡음(FastNoiseLite.get_seamless_image) + 밝은 잔점 (차도·마당)
 ##   - paving: 보도블록 줄눈 + 블록마다 조금 다른 밝기 (보도)
+## 사진 무늬 (2026-12-12 사용자 결정: 실사 느낌): 종류에 photo 가 있고 tools/prep_surfaces.py 가 만든
+## art/textures/ground_<종류>.png 가 있으면 그것을 쓴다 (사진의 밝기만 — 색은 땅 색이 정한다)
 
 const PATH := "res://data/ui/ground_pattern.json"
 
@@ -26,7 +28,14 @@ static func _value(key: String, fallback: Variant) -> Variant:
 ## 땅 종류("road"·"ground"·"sidewalk")의 무늬가 몇 칸마다 되풀이되는가 (칸 0.5m)
 static func repeat_cells(kind: String) -> float:
 	var spec: Dictionary = _value(kind, {})
-	return maxf(0.5, float(spec.get("repeat_m", 4.0))) / 0.5
+	var m := float(spec.get("repeat_m", 4.0))
+	if spec.has("photo") and ResourceLoader.exists(photo_path(kind)):
+		m = float(spec.photo.get("repeat_m", m))
+	return maxf(0.5, m) / 0.5
+
+
+static func photo_path(kind: String) -> String:
+	return "res://art/textures/ground_%s.png" % kind
 
 
 ## 땅 종류의 무늬 (없는 종류면 null)
@@ -36,6 +45,16 @@ static func texture(kind: String) -> Texture2D:
 	var spec: Variant = _value(kind, null)
 	if not spec is Dictionary:
 		return null
+	if (spec as Dictionary).has("photo") and ResourceLoader.exists(photo_path(kind)):
+		var src: Texture2D = load(photo_path(kind))
+		var pimg := src.get_image() if src else null
+		if pimg:
+			if pimg.is_compressed():
+				pimg.decompress()
+			pimg.generate_mipmaps()
+			var ptex := ImageTexture.create_from_image(pimg)
+			_tex[kind] = ptex
+			return ptex
 	var size := int(_value("size_px", 64))
 	var base := float(_value("base", 0.94))
 	var img: Image

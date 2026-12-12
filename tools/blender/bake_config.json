@@ -718,12 +718,50 @@
   ]
  },
  "props": {
-  "note": "바깥 소품 (2026-12-12 사용자: Kenney 로 나무·가로등부터). 높이 h_m 에 맞춰 비율 그대로. 나무는 둥글어 1방향, 가로등은 팔 방향이 있어 4방향",
+  "note": "바깥 소품 (2026-12-12 사용자: 실사 느낌 — Kenney 원뿔 나무·둥근 가로등 대신 ambientCG 사진 재질로 Blender 안에서 만든 모형, tools/blender/build_props.py). 높이 h_m 에 맞춤. 나무는 둥글어 1방향, 가로등은 팔이 있어 4방향",
   "scale": 1.0,
   "list": [
-   {"name": "tree_large", "pack": "kenney_city-kit-suburban_20", "model": "tree-large", "orange_to": "#6e5a44", "h_m": 6.0, "dirs": 1},
-   {"name": "tree_small", "pack": "kenney_city-kit-suburban_20", "model": "tree-small", "orange_to": "#6e5a44", "h_m": 4.0, "dirs": 1},
-   {"name": "street_lamp", "pack": "kenney_city-kit-roads", "model": "light-curved", "h_m": 6.0, "dirs": 4}
+   {
+    "name": "tree_large",
+    "build": "tree",
+    "bark": "Bark012",
+    "leaf": "LeafSet024",
+    "h_m": 6.5,
+    "crown_r": 2.0,
+    "trunk_m": 2.3,
+    "branches": 5,
+    "cards": 2600,
+    "card_m": 0.34,
+    "seed": 7,
+    "dirs": 1
+   },
+   {
+    "name": "tree_small",
+    "build": "tree",
+    "bark": "Bark012",
+    "leaf": "LeafSet024",
+    "h_m": 4.5,
+    "crown_r": 1.35,
+    "trunk_m": 1.7,
+    "branches": 4,
+    "cards": 1400,
+    "card_m": 0.3,
+    "seed": 11,
+    "dirs": 1
+   },
+   {
+    "name": "street_lamp",
+    "build": "street_lamp",
+    "h_m": 6.0,
+    "reach_m": 1.6,
+    "head_m": [
+     0.75,
+     0.32,
+     0.12
+    ],
+    "color": "#8d949b",
+    "dirs": 4
+   }
   ]
  },
  "scenes": [

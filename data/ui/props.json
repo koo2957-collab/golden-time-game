@@ -1,5 +1,5 @@
 {
-  "_source": "화면 설정 — 2026-12-12 사용자 결정: Kenney 그림으로 나무·가로등부터 바꾼다. 그림은 Kenney City Kit Suburban(나무 2종)·Roads(가로등), CC0. tools/blender/bake.py props 로 굽고 tools/import_sprites.gd 로 묶는다. 수치는 모두 보기 좋게 정한 값 (게임 규칙과 상관없음)",
+  "_source": "화면 설정 — 2026-12-12 사용자 결정: 실사 느낌. 나무 2종·가로등은 tools/blender/build_props.py 가 Blender 에서 만들고(나무 잎·껍질은 ambientCG LeafSet024·Bark012 사진, CC0) tools/blender/bake.py props 로 굽고 tools/import_sprites.gd 로 묶는다. 수치는 모두 보기 좋게 정한 값 (게임 규칙과 상관없음)",
   "sprites": {"tree_large": "props_tree_large", "tree_small": "props_tree_small", "street_lamp": "props_street_lamp"},
   "small_tree_ratio": {"value": 0.35, "source": "화면 설정", "note": "나무 자리 가운데 작은 나무(4m) 비율, 나머지는 큰 나무(6m)"},
   "city_tree_spacing_cells": {"value": 16, "source": "화면 설정", "note": "도시 배경 가로수 간격 (칸, 8m) — 블록 보도 가운데 줄"},
@@ -7,12 +7,12 @@
   "city_corner_gap_cells": {"value": 6, "source": "화면 설정", "note": "교차로 모서리(횡단보도 자리)에서 이만큼 띄우고 심는다 (칸)"},
   "city_reach_cells": {"value": 220, "source": "화면 설정", "note": "현장 가운데에서 이 거리(칸) 안의 길에만 둔다 — 먼 원경에서는 거의 안 보이고 그림 수만 늘어난다"},
   "colors": {
-    "lamp_tint": "#e6e6dc",
-    "tree_tint": "#d6e6c6",
+    "lamp_tint": "#ffffff",
+    "tree_tint": "#ffffff",
     "lamp_head": "#ffe7a6",
     "lamp_glow": "#ffcf7038",
-    "_note": "tint = 구운 그림에 곱하는 색 (가로등 보랏빛 회색 → 회색, 나무 민트색 → 풀색). 줄기 주황은 굽는 단계에서 갈색(bake_config orange_to) — 밤 화면 효과가 따뜻한 색을 불처럼 밝게 하므로"
+    "_note": "tint = 구운 그림에 곱하는 색. 사진 재질로 구워 색이 이미 맞으므로 흰색(그대로)"
   },
-  "lamp_head_m": {"value": 5.6, "source": "화면 설정", "note": "밤에 불 켜지는 등 머리 높이 (m) — 구운 가로등(6m)의 팔 끝"},
-  "lamp_reach_m": {"value": 1.6, "source": "화면 설정", "note": "기둥에서 등 머리까지 수평 거리 (m), 팔 방향"}
+  "lamp_head_m": {"value": 5.95, "source": "화면 설정", "note": "밤에 불 켜지는 등 머리 높이 (m) — 구운 가로등(6m) 등 아래 유리 면"},
+  "lamp_reach_m": {"value": 1.86, "source": "화면 설정", "note": "기둥에서 등 머리까지 수평 거리 (m), 팔 방향"}
 }

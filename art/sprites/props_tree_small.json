@@ -1,1 +1,1 @@
-{"anchor":[108.0,300.0],"anims":{"idle":{"cells":{"0_0":[0,0,0,132,243,-66,-227]},"frames":1,"stripe":{}}},"directions":1,"frame":[216.0,384.0],"h_m":4.0,"id":"props_tree_small","kind":"props","pages":["res://art/sprites/props_tree_small_0.png"],"scale":1.0}
+{"anchor":[216.0,402.0],"anims":{"idle":{"cells":{"0_0":[0,0,0,257,302,-135,-294]},"frames":1,"stripe":{}}},"directions":1,"frame":[432.0,568.0],"h_m":4.5,"id":"props_tree_small","kind":"props","pages":["res://art/sprites/props_tree_small_0.png"],"scale":1.0}

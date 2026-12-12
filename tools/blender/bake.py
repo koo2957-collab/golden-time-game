@@ -1060,12 +1060,18 @@ def _recolor_orange(objs, to):
 
 
 def bake_prop(spec, scale):
-    """바깥 소품 (2026-12-12 — 나무·가로등): Kenney 모델 하나를 높이 h_m 에 맞춰 (가로·세로 비율은 그대로) 1방향 또는 4방향으로 굽는다.
+    """바깥 소품 (2026-12-12 — 나무·가로등): Kenney 모델 하나(또는 build 가 있으면 build_props 로 만든 실사 모형)를 높이 h_m 에 맞춰 (가로·세로 비율은 그대로) 1방향 또는 4방향으로 굽는다.
     spec: name, pack(art_source/kenney 아래 폴더), model, h_m, dirs(1|4), rot(처음 돌림, 도)"""
     sc = reset()
-    path = os.path.join(PACKS, spec["pack"], "Models", "GLB format", spec["model"] + ".glb")
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=path)
+    if spec.get("build"):
+        # 실사 소품 (2026-12-12): ambientCG 사진 재질로 Blender 안에서 만든다 (tools/blender/build_props.py)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import build_props
+        build_props.BUILDERS[spec["build"]](spec, os.path.join(PROJECT, "art_source", "ambientcg"))
+    else:
+        path = os.path.join(PACKS, spec["pack"], "Models", "GLB format", spec["model"] + ".glb")
+        bpy.ops.import_scene.gltf(filepath=path)
     new = [o for o in set(bpy.data.objects) - before]
     root = bpy.data.objects.new("prop", None)
     sc.collection.objects.link(root)
@@ -1080,10 +1086,15 @@ def bake_prop(spec, scale):
     H = float(spec["h_m"])
     s = H / max(0.01, mx.z - mn.z)
     rot0 = mathutils.Matrix.Rotation(math.radians(float(spec.get("rot", 0.0))), 4, "Z")
-    base = rot0 @ mathutils.Matrix.Scale(s, 4) @ mathutils.Matrix.Translation((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z))
+    if spec.get("build"):
+        # 직접 만든 모형은 기둥·줄기가 원점 — 그 자리가 게임의 칸 자리 (팔이 한쪽으로 긴 가로등도 기둥이 기준점에)
+        base = rot0 @ mathutils.Matrix.Scale(s, 4) @ mathutils.Matrix.Translation((0, 0, -mn.z))
+        reach = max(abs(mn.x), abs(mx.x), abs(mn.y), abs(mx.y)) * s * 1.5
+    else:
+        base = rot0 @ mathutils.Matrix.Scale(s, 4) @ mathutils.Matrix.Translation((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z))
+        # 둘레: 수평으로 가장 먼 점(돌려도 들어가게 대각선)으로 틀 크기
+        reach = max(mx.x - mn.x, mx.y - mn.y) * s * 0.75
     k = K * scale
-    # 둘레: 수평으로 가장 먼 점(돌려도 들어가게 대각선)으로 틀 크기
-    reach = max(mx.x - mn.x, mx.y - mn.y) * s * 0.75
     span = reach * 2.0 * k + 8
     frame = [int(math.ceil(span / 8.0) * 8), int(math.ceil((span * 0.75 + H * k * math.cos(ELEV) + 8) / 8.0) * 8)]
     anchor = [frame[0] // 2, int(frame[1] - span * 0.375 - 4)]

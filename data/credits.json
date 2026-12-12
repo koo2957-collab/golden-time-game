@@ -5,7 +5,7 @@
     "소방대원 3D 모델: 자체 제작 (Blender 스크립트 tools/blender/firefighter_v2.py, 서울소방 방화복 참고)",
     "펌프차·물탱크차·구조공작차 그림: 사용자 제공 참고 그림(앞·옆·뒤)을 상자 모델에 입혀 제작 (tools/blender/bake.py, prep_truck_refs.py)",
     "물줄기 그림(직사·분무): 사용자 제공 참고 그림을 잘라 제작 (tools/prep_water_fx.py)",
-    "외장재·지붕·땅 사진 텍스처: ambientCG (ambientcg.com), CC0 — Bricks059, Concrete034, Plaster003, CorrugatedSteel005, Asphalt031, PavingStones081, Concrete047A, Grass004 (tools/prep_surfaces.py 로 재질·땅 색에 맞춤)",
+    "외장재·지붕·땅 사진 텍스처: ambientCG (ambientcg.com), CC0 — Bricks059, Concrete034, Plaster003, CorrugatedSteel005, Asphalt031, PavingStones081, Concrete047A, Grass004 (tools/prep_surfaces.py 로 재질·땅 색에 맞춤), 나무 잎·껍질 LeafSet024·Bark012 (tools/blender/build_props.py 가 나무 모형에 입힘)",
     "그림 굽기: Blender (blender.org) + tools/blender/bake.py",
     "엔진: Godot Engine (godotengine.org), MIT",
     "근거 자료: 소방청 「재난현장 표준작전절차」(2025), 소방전술Ⅰ(화재1·화재2)·소방전술Ⅱ(구조)·소방전술Ⅲ(구급) 교재",

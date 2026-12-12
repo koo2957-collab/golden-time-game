@@ -257,6 +257,10 @@ var _ground_cells: Dictionary = {}  # level -> PackedInt32Array (VOID가 아닌 
 var _ground_types: Dictionary = {}  # level -> PackedByteArray (_ground_cells 순서의 칸 종류)
 var _ground_points: Dictionary = {}  # level -> PackedVector2Array (칸마다 꼭짓점 4개)
 var _ground_indices: Dictionary = {}  # level -> PackedInt32Array (칸마다 삼각형 2개)
+## 바깥 땅 무늬 (2026-12-12, GroundTexture): level -> {종류("road"·"ground"·"sidewalk"·"plain") -> 그 종류 칸의 삼각형}, level -> 꼭짓점 UV
+var _ground_groups: Dictionary = {}
+var _ground_uvs: Dictionary = {}
+const _GROUND_KIND := {BuildingData.Cell.ROAD: "road", BuildingData.Cell.GROUND: "ground", BuildingData.Cell.SIDEWALK: "sidewalk"}
 var _stair_cells: Dictionary = {}  # level -> PackedInt32Array
 var _stair_points: Dictionary = {}  # level -> PackedVector2Array (계단 칸마다 선 4개 = 점 8개)
 var _ground_colors := PackedColorArray()
@@ -1324,6 +1328,12 @@ func _build_ground_geometry(lv: int) -> void:
 	var indices := PackedInt32Array()
 	var stairs := PackedInt32Array()
 	var stair_points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var groups := {"plain": PackedInt32Array()}
+	var reps := {}
+	for k: String in _GROUND_KIND.values():
+		groups[k] = PackedInt32Array()
+		reps[k] = GroundTexture.repeat_cells(k)
 	for y in b.height:
 		for x in b.width:
 			var t := b.cell(lv, x, y)
@@ -1333,7 +1343,15 @@ func _build_ground_geometry(lv: int) -> void:
 			cells.append(y * b.width + x)
 			types.append(t)
 			points.append_array(_tile(x, y, 0.0))
-			indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+			var tri := PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3])
+			indices.append_array(tri)
+			var kind: String = _GROUND_KIND.get(t, "plain")
+			var g: PackedInt32Array = groups[kind]
+			g.append_array(tri)
+			groups[kind] = g
+			# 무늬 좌표 = 칸 좌표 ÷ 되풀이 칸 수 (_tile 꼭짓점 순서와 같게)
+			var rp: float = reps.get(kind, 1.0)
+			uvs.append_array([Vector2(x, y) / rp, Vector2(x + 1, y) / rp, Vector2(x + 1, y + 1) / rp, Vector2(x, y + 1) / rp])
 			if t == BuildingData.Cell.STAIRS:
 				stairs.append(y * b.width + x)
 				for k in 4:
@@ -1344,6 +1362,8 @@ func _build_ground_geometry(lv: int) -> void:
 	_ground_types[lv] = types
 	_ground_points[lv] = points
 	_ground_indices[lv] = indices
+	_ground_groups[lv] = groups
+	_ground_uvs[lv] = uvs
 	_stair_cells[lv] = stairs
 	_stair_points[lv] = stair_points
 
@@ -1789,7 +1809,7 @@ func _surround_chunks() -> Array:
 	var key := "%d:%d" % [proj.turn, 1 if _outside() else 0]
 	if key != _sur_key:
 		_sur_key = key
-		_sur_chunks = SurroundDraw.chunks(sim.building, proj, _outside())
+		_sur_chunks = SurroundDraw.chunks(sim.building, proj, _outside(), _night)
 	return _sur_chunks
 
 
@@ -1820,7 +1840,21 @@ func _turned_cells(objects: Dictionary, extra: Dictionary) -> Dictionary:
 
 func _draw_ground() -> void:
 	_update_ground_colors()
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ground_indices[level], _ground_points[level], _ground_colors)
+	if thermal or DisplaySettings.low_spec or not _ground_groups.has(level):
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ground_indices[level], _ground_points[level], _ground_colors)
+	else:
+		# 바깥 땅은 종류마다 무늬를 곱해 한 번씩 (2026-12-12 — 차도·마당·보도, 실내 바닥은 무늬 없이)
+		var groups: Dictionary = _ground_groups[level]
+		for kind: String in groups:
+			var idx: PackedInt32Array = groups[kind]
+			if idx.is_empty():
+				continue
+			var tex := GroundTexture.texture(kind) if kind != "plain" else null
+			if tex == null:
+				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_points[level], _ground_colors)
+			else:
+				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_points[level], _ground_colors,
+					_ground_uvs[level], PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
 	if not thermal and not _stair_colors.is_empty():
 		draw_multiline_colors(_stair_points[level], _stair_colors, 1.0)
 	if not thermal:
@@ -7123,6 +7157,12 @@ func _ground_base(t: int) -> Color:
 			return skin.color("floor")
 		BuildingData.Cell.STAIRS:
 			return skin.color("stairs")
+		BuildingData.Cell.GROUND:
+			return skin.color("ground", PlanStyle.CELL_COLORS[t])
+		BuildingData.Cell.ROAD:
+			return skin.color("road", PlanStyle.CELL_COLORS[t])
+		BuildingData.Cell.SIDEWALK:
+			return skin.color("sidewalk", PlanStyle.CELL_COLORS[t])
 	return PlanStyle.CELL_COLORS[t]
 
 

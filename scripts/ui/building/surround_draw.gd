@@ -33,6 +33,19 @@ static func num(key: String, fallback := 0.0) -> float:
 	return fallback
 
 
+## 수치 목록 (예: roof_stair_m [가로, 세로, 높이])
+static func nums(key: String, fallback: Array) -> Array:
+	var e: Variant = cfg().get(key, null)
+	if e is Dictionary and (e as Dictionary).get("value") is Array:
+		return e.value
+	return fallback
+
+
+## 땅에 붙은 판(잔디·주차장)인가 — 높이가 없고 창·그림자가 없다 (2026-12-12)
+static func flat(item: Dictionary) -> bool:
+	return item.kind == "park" or item.kind == "parking"
+
+
 static func col(key: String, fallback := Color.GRAY) -> Color:
 	var c: Dictionary = cfg().get("colors", {})
 	return Color(str(c[key])) if c.has(key) else fallback
@@ -46,6 +59,8 @@ static func wall_color(i: int) -> Color:
 ## 집·담장의 그릴 높이 (m). 외부 화면이 아니면 cut_m 아래로
 static func height_of(b: BuildingData, proj: IsoProjection, item: Dictionary, exterior: bool) -> float:
 	var cut := num("cut_m", 1.0)
+	if flat(item):
+		return 0.03
 	if item.kind == "fence":
 		return minf(num("fence_m", 1.6), cut) if not exterior else num("fence_m", 1.6)
 	var full := float(item.floors) * num("floor_m", 3.0)
@@ -71,7 +86,8 @@ static func view_rect(proj: IsoProjection, r: Rect2) -> Rect2:
 
 
 ## 그릴 조각 [{rect: Rect2(칸), item: 사전, index, h, d: 대각선}] — 화면 방향·외부 여부가 바뀔 때만 다시 만든다
-static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool) -> Array:
+## night (0~1): 밤이면 창 일부에 불을 켠다 (도시 배경 CityMassView 와 같은 생각, 2026-12-12)
+static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night := 0.0) -> Array:
 	var out: Array = []
 	var max_d := b.width + b.height - 2
 	for i in b.surroundings.size():
@@ -99,7 +115,7 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool) -> Arra
 			var w0 := proj.world_cell(cv.position)
 			var w1 := proj.world_cell(cv.end)
 			var wr := Rect2(Vector2(minf(w0.x, w1.x), minf(w0.y, w1.y)), (w0 - w1).abs())
-			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d}
+			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d, "night": night}
 			ch["mesh"] = build_mesh(proj, ch)
 			out.append(ch)
 	return out
@@ -118,6 +134,9 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 	var r: Rect2 = ch.rect
 	var item: Dictionary = ch.item
 	var h: float = ch.h
+	if flat(item):
+		_flat_mesh(m, proj, ch)
+		return m
 	var fence: bool = item.kind == "fence"
 	var wall := col("fence") if fence else wall_color(int(ch.index))
 	var top := col("fence_top") if fence else col("roof")
@@ -141,10 +160,18 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 		var e: Vector2 = f[2]
 		_quad(m, proj.to_screen(a, 0.0), proj.to_screen(e, 0.0), proj.to_screen(e, h), proj.to_screen(a, h), wall.darkened(south if v.y > 0.5 else east))
 		if full and _outer(n, r, whole):
-			_windows(m, proj, item, a, e, n, whole)
+			_windows(m, proj, item, a, e, n, whole, float(ch.get("night", 0.0)), int(ch.index))
 	var roof := [proj.to_screen(r.position, h), proj.to_screen(Vector2(r.end.x, r.position.y), h),
 		proj.to_screen(r.end, h), proj.to_screen(Vector2(r.position.x, r.end.y), h)]
 	_quad(m, roof[0], roof[1], roof[2], roof[3], top)
+	# 옥상 난간: 지붕 안쪽을 조금 어둡게 (난간 폭만큼 밝은 테두리가 남는다) + 옥탑·실외기 (참고 그림 '도시배경', 2026-12-12)
+	if full:
+		var inner := whole.grow(-num("parapet_m", 0.4) / 0.5).intersection(r)
+		if inner.has_area():
+			_quad(m, proj.to_screen(inner.position, h), proj.to_screen(Vector2(inner.end.x, inner.position.y), h),
+				proj.to_screen(inner.end, h), proj.to_screen(Vector2(inner.position.x, inner.end.y), h), col("roof_inner", top.darkened(0.06)))
+		for bx: Array in roof_boxes(item):
+			_box_part(m, proj, bx[0], r, h, h + float(bx[1]), wall, top)
 	# 지붕 가장자리 선 (전체 상자의 바깥 변만 — 조각 사이 이음새는 그리지 않는다): 1px 띠
 	var line := col("roof_line")
 	var edges := [[Vector2(0, -1), 0, 1], [Vector2(1, 0), 1, 2], [Vector2(0, 1), 2, 3], [Vector2(-1, 0), 3, 0]]
@@ -155,6 +182,138 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 			var off := (q - p).orthogonal().normalized() * 0.5
 			_quad(m, p - off, q - off, q + off, p + off, line)
 	return m
+
+
+## 옥상 위 상자 [[Rect2 칸, 높이 m], …] — roof: stair = 옥탑 하나(북서 모서리 쪽), units = 실외기 둘
+static func roof_boxes(item: Dictionary) -> Array:
+	var whole := Rect2(item.rect)
+	var inset := num("parapet_m", 0.4) / 0.5 + 1.0
+	match str(item.get("roof", "")):
+		"stair":
+			var st := nums("roof_stair_m", [3.0, 3.0, 2.6])
+			var size := Vector2(float(st[0]), float(st[1])) / 0.5
+			if whole.size.x < size.x + inset * 2.0 or whole.size.y < size.y + inset * 2.0:
+				return []
+			return [[Rect2(whole.position + Vector2(inset, inset), size), float(st[2])]]
+		"units":
+			var un := nums("roof_unit_m", [1.4, 1.0, 0.9])
+			var size := Vector2(float(un[0]), float(un[1])) / 0.5
+			var out := []
+			for k in 2:
+				var at := Vector2(whole.end.x - inset - size.x - k * (size.x + 1.0), whole.position.y + inset)
+				if at.x > whole.position.x + inset:
+					out.append([Rect2(at, size), float(un[2])])
+			return out
+	return []
+
+
+## 상자 whole 중 조각 r 안의 부분 (보는 쪽 바깥 면 + 윗면) — 조각마다 제 몫을 그려 깊이 순서가 맞는다
+static func _box_part(m: Tris, proj: IsoProjection, whole: Rect2, r: Rect2, z0: float, z1: float, wall: Color, top: Color) -> void:
+	var part := whole.intersection(r)
+	if not part.has_area():
+		return
+	var faces := [
+		[Vector2(0, 1), Vector2(part.position.x, part.end.y), part.end],
+		[Vector2(1, 0), Vector2(part.end.x, part.position.y), part.end],
+	]
+	for f: Array in faces:
+		var n: Vector2 = f[0]
+		if not proj.front(n) or not _outer(n, part, whole):
+			continue
+		var v := proj.view_vec(n)
+		var a: Vector2 = f[1]
+		var e: Vector2 = f[2]
+		_quad(m, proj.to_screen(a, z0), proj.to_screen(e, z0), proj.to_screen(e, z1), proj.to_screen(a, z1),
+			wall.darkened(num("south_shade", 0.07) if v.y > 0.5 else num("east_shade", 0.2)))
+	# 돌린 화면에서는 북·서 면이 앞일 수 있다
+	var back := [
+		[Vector2(0, -1), part.position, Vector2(part.end.x, part.position.y)],
+		[Vector2(-1, 0), part.position, Vector2(part.position.x, part.end.y)],
+	]
+	for f: Array in back:
+		var n: Vector2 = f[0]
+		if not proj.front(n) or not _outer(n, part, whole):
+			continue
+		var v := proj.view_vec(n)
+		_quad(m, proj.to_screen(f[1], z0), proj.to_screen(f[2], z0), proj.to_screen(f[2], z1), proj.to_screen(f[1], z1),
+			wall.darkened(num("south_shade", 0.07) if v.y > 0.5 else num("east_shade", 0.2)))
+	_quad(m, proj.to_screen(part.position, z1), proj.to_screen(Vector2(part.end.x, part.position.y), z1),
+		proj.to_screen(part.end, z1), proj.to_screen(Vector2(part.position.x, part.end.y), z1), top)
+
+
+## 땅 판 (2026-12-12): 잔디(park — 테두리 + 나무) · 주차장(parking — 흰 칸 줄)
+static func _flat_mesh(m: Tris, proj: IsoProjection, ch: Dictionary) -> void:
+	var r: Rect2 = ch.rect
+	var item: Dictionary = ch.item
+	var whole := Rect2(item.rect)
+	var z := 0.02
+	var park: bool = item.kind == "park"
+	var base := col("lawn") if park else col("parking")
+	# 잔디는 가장자리 색으로 먼저 깔고 안쪽(전체 판에서 0.2m 들어간 곳)을 잔디색으로 — 바깥 변에 띠가 남는다
+	_quad(m, proj.to_screen(r.position, z), proj.to_screen(Vector2(r.end.x, r.position.y), z),
+		proj.to_screen(r.end, z), proj.to_screen(Vector2(r.position.x, r.end.y), z), col("lawn_edge") if park else base)
+	if park:
+		var inner := whole.grow(-0.4).intersection(r)
+		if inner.has_area():
+			_quad(m, proj.to_screen(inner.position, z), proj.to_screen(Vector2(inner.end.x, inner.position.y), z),
+				proj.to_screen(inner.end, z), proj.to_screen(Vector2(inner.position.x, inner.end.y), z), base)
+		for t: Array in item.get("trees", []):
+			var at := Vector2(float(t[0]), float(t[1]))
+			if r.has_point(at):
+				_tree(m, proj, at)
+	else:
+		# 주차 칸 줄: 긴 변을 따라 stall_m 마다 짧은 흰 줄 (칸 길이의 절반)
+		var line := col("stall_line")
+		var along_x := whole.size.x >= whole.size.y
+		var step := num("stall_m", 2.5) / 0.5
+		var depth := (whole.size.y if along_x else whole.size.x) * 0.42
+		var t := (whole.position.x if along_x else whole.position.y) + step
+		var end := whole.end.x if along_x else whole.end.y
+		while t < end - 0.5:
+			for side in 2:
+				var a: Vector2
+				var b: Vector2
+				if along_x:
+					a = Vector2(t, whole.position.y if side == 0 else whole.end.y - depth)
+					b = Vector2(t, a.y + depth)
+				else:
+					a = Vector2(whole.position.x if side == 0 else whole.end.x - depth, t)
+					b = Vector2(a.x + depth, t)
+				var seg_a := Vector2(clampf(a.x, r.position.x, r.end.x), clampf(a.y, r.position.y, r.end.y))
+				var seg_b := Vector2(clampf(b.x, r.position.x, r.end.x), clampf(b.y, r.position.y, r.end.y))
+				if seg_a.distance_to(seg_b) > 0.01 and (r.has_point(a) or r.has_point(b) or r.has_point((a + b) * 0.5)):
+					var pa := proj.to_screen(seg_a, z + 0.01)
+					var pb := proj.to_screen(seg_b, z + 0.01)
+					var off := (pb - pa).orthogonal().normalized() * 1.0
+					_quad(m, pa - off, pb - off, pb + off, pa + off, line)
+			t += step
+
+
+## 동그란 나무 (참고 그림 '도시배경'): 줄기 + 어두운 수관 + 왼쪽 위 밝은 수관
+static func _tree(m: Tris, proj: IsoProjection, at: Vector2) -> void:
+	var tm := nums("tree_m", [1.5, 3.2, 1.2])
+	var rpx := float(tm[0]) / 0.5 * IsoProjection.HALF_W * sqrt(2.0)
+	var c := proj.to_screen(at, float(tm[1]))
+	var foot := proj.to_screen(at, 0.0)
+	var top_trunk := proj.to_screen(at, float(tm[2]) + 0.6)
+	var tw := rpx * 0.09
+	_quad(m, foot + Vector2(-tw, 0), foot + Vector2(tw, 0), top_trunk + Vector2(tw, 0), top_trunk + Vector2(-tw, 0), col("trunk"))
+	_disc(m, c + Vector2(0, rpx * 0.06), rpx * 1.02, col("tree_dark"))
+	_disc(m, c, rpx * 0.94, col("tree"))
+	_disc(m, c + Vector2(-rpx * 0.22, -rpx * 0.26), rpx * 0.55, col("tree_light"))
+
+
+static func _disc(m: Tris, c: Vector2, r: float, color: Color) -> void:
+	var n := 12
+	var base := m.pts.size()
+	m.pts.append(c)
+	m.cols.append(color)
+	for k in n:
+		var ang := TAU * k / n
+		m.pts.append(c + Vector2(cos(ang), sin(ang)) * r)
+		m.cols.append(color)
+	for k in n:
+		m.idx.append_array([base, base + 1 + k, base + 1 + (k + 1) % n])
 
 
 static func _quad(m: Tris, a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void:
@@ -176,7 +335,7 @@ static func _outer(n: Vector2, r: Rect2, whole: Rect2) -> bool:
 
 
 ## 면 위 창: 전체 상자 모서리 기준으로 간격을 두어 조각이 나뉘어도 같은 자리에. 조각 밖으로 나간 부분은 자른다
-static func _windows(m: Tris, proj: IsoProjection, item: Dictionary, a: Vector2, e: Vector2, n: Vector2, whole: Rect2) -> void:
+static func _windows(m: Tris, proj: IsoProjection, item: Dictionary, a: Vector2, e: Vector2, n: Vector2, whole: Rect2, night := 0.0, seed := 0) -> void:
 	var cell := 0.5
 	var along_x := absf(n.y) > 0.5
 	var w0 := whole.position.x if along_x else whole.position.y
@@ -190,6 +349,8 @@ static func _windows(m: Tris, proj: IsoProjection, item: Dictionary, a: Vector2,
 		return
 	var pad := ((w1 - w0) - count * bay) * 0.5
 	var color := col("window")
+	var lit := col("window_lit", Color("ffd873"))
+	var lit_ratio := num("window_lit_ratio", 0.3) * night
 	var fm := num("floor_m", 3.0)
 	var sill := num("window_sill_m", 0.9)
 	var head := num("window_head_m", 2.1)
@@ -204,7 +365,9 @@ static func _windows(m: Tris, proj: IsoProjection, item: Dictionary, a: Vector2,
 		for fl in int(item.floors):
 			var z0 := fl * fm + sill
 			var z1 := fl * fm + head
-			_quad(m, proj.to_screen(p0, z0), proj.to_screen(p1, z0), proj.to_screen(p1, z1), proj.to_screen(p0, z1), color)
+			# 불 켠 창: 집·면·창·층으로 정한 값이라 다시 그려도 같은 창이 켜진다
+			var on := lit_ratio > 0.0 and float(absi(hash([seed, n, k, fl])) % 1000) / 1000.0 < lit_ratio
+			_quad(m, proj.to_screen(p0, z0), proj.to_screen(p1, z0), proj.to_screen(p1, z1), proj.to_screen(p0, z1), lit if on else color)
 
 
 ## 자리 바닥 표시 (현장지휘소·구급): 옅은 칠 + 점선 테두리
@@ -243,7 +406,7 @@ static func draw_zone_labels(ci: CanvasItem, proj: IsoProjection, b: BuildingDat
 static func shadow_masses(b: BuildingData, proj: IsoProjection, exterior: bool) -> Array:
 	var out: Array = []
 	for item: Dictionary in b.surroundings:
-		if item.kind == "zone":
+		if item.kind == "zone" or flat(item):
 			continue
 		out.append([Rect2(item.rect), height_of(b, proj, item, exterior)])
 	return out

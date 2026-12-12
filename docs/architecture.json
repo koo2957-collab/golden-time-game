@@ -37,12 +37,12 @@
     },
     {
      "path": "scripts/world.gd",
-     "lines": 1522,
+     "lines": 1548,
      "class": "",
      "doc": "게임 월드 루트. 시뮬레이션(SimWorld)을 소유하고 화면 노드들을 연결한다. 화면은 두 가지이며 Tab으로 전환한다. 입체(기본): Iso/IsoView 하나가 도면·화염·연기층·대원을 모두 그린다. 상황판: Map(도면) / Effects(화염·연기) / Units(대원) 선택·이동·카메라는 현재 화면의 좌표 변환(ViewProjection)을 따른"
     }
    ],
-   "lines": 1590,
+   "lines": 1616,
    "data": [
     "data/scenarios/dev_house_fire.json"
    ],
@@ -116,7 +116,7 @@
     },
     {
      "path": "scripts/ui/building/floor_layer.gd",
-     "lines": 8200,
+     "lines": 8280,
      "class": "FloorLayer",
      "doc": "입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선(x + y) 순서로 벽·문·창·가구·화염·대원 (앞에 있는 것이 나중에 그려져 뒤를 가린다) 3) 연기층: 천장에서 계산된 깊이만큼 내려온 반"
     },
@@ -127,6 +127,12 @@
      "doc": "건물 안을 볼 때 어느 층을 어디에 그릴지 정한다 (R17, 화면 계산만 — 시뮬레이션과 무관). 내부 화면 = 층 분리 (stack_mode \"stagger\", 2026-11-14 사용자 결정): 고른 층은 제자리, 직상층은 lift_px 위, 직하층은 lift_px 아래에 떼어 그린다. 세 층 모두 온전하게(불투명) — 실제 층·칸 좌표는 그대로다. 아"
     },
     {
+     "path": "scripts/ui/building/ground_texture.gd",
+     "lines": 95,
+     "class": "GroundTexture",
+     "doc": "바깥 땅 무늬 (2026-12-12 사용자 결정 — 단색 땅이 휑했다). 그림 파일 없이 64px 반복 무늬를 코드로 한 번 만든다. 땅 색에 곱하므로 평균 밝기(base)가 1보다 조금 낮다. 수치는 data/ui/ground_pattern.json. - noise: 이음매 없는 잡음(FastNoiseLite.get_seamless_image) + 밝은 "
+    },
+    {
      "path": "scripts/ui/building/lantern_layer.gd",
      "lines": 27,
      "class": "LanternLayer",
@@ -134,7 +140,7 @@
     },
     {
      "path": "scripts/ui/building/surround_draw.gd",
-     "lines": 250,
+     "lines": 413,
      "class": "SurroundDraw",
      "doc": "건물 둘레 그림 (2026-12-11 사용자 결정 — 지도 ③안): 뒷집·옆집·길 건너 집·담장은 상자로, 현장지휘소·구급 자리는 바닥 표시로. 집·담장 칸은 격자에서 빈 칸이라 지나가지 못하고, 그림만 여기서 그린다 (BuildingData.surroundings). 깊이 순서: 상자를 보는 방향의 정사각형 조각으로 나눠, 조각마다 그 대각선 차례에 사람"
     },
@@ -146,7 +152,7 @@
     },
     {
      "path": "scripts/ui/building/view_params.gd",
-     "lines": 306,
+     "lines": 309,
      "class": "ViewParams",
      "doc": "건물 화면(외부 보기·인형집 단면) 설정. data/ui/view_params.json에서 읽는다 (R17). 화면 분위기 (2026-11-14): 시나리오 시각에 따라 낮 값과 밤 값 사이를 쓴다 (mood_at) \"cut\"(잘린 벽) 또는 \"hidden\"(숨김) 내부 화면에서 낮게 자른 앞벽의 문 진하기 (2026-11-27) 다시 그리기 간격 (실제 "
     },
@@ -265,12 +271,13 @@
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 14120,
+   "lines": 14461,
    "data": [
     "data/art.json",
     "data/ui/city.json",
     "data/ui/facades.json",
     "data/ui/fire_style.json",
+    "data/ui/ground_pattern.json",
     "data/ui/hose_ends.json",
     "data/ui/hose_style.json",
     "data/ui/shadow_style.json",
@@ -310,7 +317,7 @@
    "uses": [
     {
      "id": "M0",
-     "refs": 18
+     "refs": 19
     },
     {
      "id": "S2",
@@ -329,6 +336,10 @@
      "refs": 9
     },
     {
+     "id": "S3",
+     "refs": 4
+    },
+    {
      "id": "M3",
      "refs": 4
     },
@@ -338,10 +349,6 @@
     },
     {
      "id": "M10",
-     "refs": 3
-    },
-    {
-     "id": "S3",
      "refs": 3
     },
     {
@@ -412,7 +419,7 @@
     },
     {
      "path": "scripts/ui/cmd_button.gd",
-     "lines": 151,
+     "lines": 154,
      "class": "CmdButton",
      "doc": "오른쪽 정보 창의 명령 칸 하나 (2026-11-27 — 스타크래프트 명령판처럼): 가운데 선 아이콘, 아래 짧은 이름, 왼쪽 위 단축키. 상태 표시 (사용자 결정 — 상용 게임 방식): STATE_TARGET  명령을 누르고 대상(층·지점)을 고르는 중 → 노란 테두리가 천천히 깜빡인다 STATE_ACTIVE  고른 조가 지금 이 명령을 수행 중 → 고정"
     },
@@ -424,7 +431,7 @@
     },
     {
      "path": "scripts/ui/command_card.gd",
-     "lines": 210,
+     "lines": 222,
      "class": "CommandCard",
      "doc": "명령 카드 상태 (기획안 9-1 \"명령 카드 하나로 통일\", P10-2). data/commands.json 하나를 오른쪽 명령 칸·단축키(Q W E R A S)·팀장 둥근 버튼이 같이 쓴다. - 세트: team(진압·구조) · ems(구급) · vehicle(차량). 아무것도 안 고르면 세트 없음(\"\") — 카드는 숨는다 - 지휘관 명령은 카드가 아니라 "
     },
@@ -466,7 +473,7 @@
     },
     {
      "path": "scripts/ui/hud.gd",
-     "lines": 1263,
+     "lines": 1269,
      "class": "Hud",
      "doc": "화면 정보: 게임 시계·배속·모드, 층 탭, 선택 정보, 명령 패널, 조작 안내, 열화상 범례, 개발용 화재 정보 패널. 지휘 화면(무전·상황보고·전략)은 command_ui.gd, 디브리핑은 debrief_ui.gd. 명령 카드 칸을 눌렀을 때 (Q W E R A S — 단축키와 같은 처리, P10-2) 배속 단추 (1·2·4배) / 정지 단추 — Wor"
     },
@@ -573,7 +580,7 @@
      "doc": "튜토리얼 안내판 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고, 조건이 이루어지면 다음 단계로 넘어간다. 게임을 멈추지 않는다. 시뮬레이션은 읽기만 한다. 단계 조건(check) 종류는 _done()에 있다. 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄"
     }
    ],
-   "lines": 14182,
+   "lines": 14203,
    "data": [
     "data/commands.json",
     "data/sop/hints.json",
@@ -788,11 +795,11 @@
    ],
    "used_by": [
     {
-     "id": "S0",
-     "refs": 3
+     "id": "S1",
+     "refs": 4
     },
     {
-     "id": "S1",
+     "id": "S0",
      "refs": 3
     },
     {
@@ -897,7 +904,7 @@
     },
     {
      "path": "scripts/command/command_system.gd",
-     "lines": 2056,
+     "lines": 2058,
      "class": "CommandSystem",
      "doc": "현장지휘 계층. 근거: 2025 재난현장표준작전절차 (조항 번호는 이 판 기준). 지휘권 선언 + 최초 상황보고 (SOP 101-1.2, 2.1): 8개 항목 + 차량 진입·회차(교재 참고, 채점 안 함)를 무전으로 송신, 그때 확인할 수 있던 사실과 비교해 기록 진입 명령 (102-5.2): 명령을 받은 출동대만 건물 안으로 들어간다. 지휘관은 혼자 들어"
     },
@@ -950,7 +957,7 @@
      "doc": "고수준 명령 (분대 명령칸). 명령 하나에 SOP 순서대로 여러 행동이 자동으로 이어진다. 진압 (attack): 수관 연장(호스부터 — 자기 펌프차 후면에서 꺼낸다, 2026-11-24) → 길의 닫힌 문 개방 → 접근·분무 방수 (WaterSystem) → 그 방 불이 꺼지면 방수 중지 외부 방수 (exterior): 밖에서 직사로 연소 확대 저지 수색"
     }
    ],
-   "lines": 4686,
+   "lines": 4688,
    "data": [
     "data/command/mission_params.json",
     "data/command/radio_lines.json"
@@ -1185,7 +1192,7 @@
     },
     {
      "path": "scripts/command/site_survey.gd",
-     "lines": 492,
+     "lines": 555,
      "class": "SiteSurvey",
      "doc": "현장 정보 수집과 현장지휘소 판정. 360° 둘러보기 (SOP 101-2.2, 102-2.2): 지휘관이 건물 면 앞에 서야 그 면을 확인한다. 면에 숨은 정보(위험 요소)가 열린다 관계인 진술 (101-2.2②, 202-1.2, 2.1): 가까이 가서 질문하면 질문마다 지휘관이 묶였다가 답을 듣는다 물증 (202-2.3.1): 확인한 면의 창으로 실내등 "
     },
@@ -1202,7 +1209,7 @@
      "doc": "지휘관이 아는 것 (정보 안개). 건물 밖은 늘 보인다. 건물 안은 대원이 지금 보고 있거나, 밖에서 창·열린 문으로 보이는 곳만 보인다. 한 번 본 곳은 마지막으로 확인한 상태(화염·그을음·연기층)를 기억한다.  시선 계산: 관찰자에서 사방으로 시선을 쏘고, 지나가는 칸마다 그 칸의 가시거리만큼 \"흐림\"을 쌓는다. - 흐림 1까지: 형체가 보인다 (그 칸"
     }
    ],
-   "lines": 1554,
+   "lines": 1617,
    "data": [],
    "tests": [
     "test_fog_clear.gd",
@@ -1219,11 +1226,11 @@
      "refs": 10
     },
     {
-     "id": "M0",
-     "refs": 7
+     "id": "M5",
+     "refs": 8
     },
     {
-     "id": "M5",
+     "id": "M0",
      "refs": 7
     },
     {
@@ -1312,7 +1319,7 @@
     },
     {
      "path": "scripts/command/resource_system.gd",
-     "lines": 1172,
+     "lines": 1179,
      "class": "ResourceSystem",
      "doc": "자원의 동원과 관리 (SOP 103). 후착대 도착: 시나리오 도착표(arrivals) 시각에 차량이 지도 동쪽 끝에서 들어와 대기1단계 장소에 선다 대기1단계 (103-2.1.1): 차량이 서면 조가 내려 기다리고, 출동대명·인원·위치를 보고한다 (squad_staged 사건) 투입 (2.1.2): 대기 중인 출동대는 투입 명령을 받아야 움직인다 (무전은"
     },
@@ -1329,7 +1336,7 @@
      "doc": "구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·환자 집결지·진입통제선과 구급대 분류소. - 안전구역: 건물 밖 사각형 (칸). 낙하물 위험구역과 겹치면 경고만 한다 - 환자 집결지: 안전구역 안 한 점. 구급대가 분류소를 차리면 분류소가 집결지를 대신한다 - 진입통제선: 두 점을 잇는 선 (표시·기록용) 지휘관 지정은 무"
     }
    ],
-   "lines": 2454,
+   "lines": 2461,
    "data": [
     "data/units/dismount.json"
    ],
@@ -1706,7 +1713,7 @@
     },
     {
      "path": "scripts/simulation/grid/building_data.gd",
-     "lines": 335,
+     "lines": 337,
      "class": "BuildingData",
      "doc": "건물 도면 데이터. 층마다 셀 격자(문자 행)와 방(구획) 목록을 가진다. 도면 표시, 길찾기, 그리고 M2 이후 화재 시뮬레이션의 구획 정보로 함께 쓰인다. 건물 밖 (개구부의 외부 쪽 판정 등) 용도 (주택·사무·판매·공연 …): 화재하중을 고른다 (fire_params.json fire_load_mj_m2, Eurocode 표 E.4). 비어 있으면 "
     },
@@ -1729,7 +1736,7 @@
      "doc": "층·세대마다 다른 구조와 집기 (기획안 4-2-1, P2-2). \"같은 뼈대, 다른 속\". 동(건물 JSON의 층 격자·계단실·샤프트)은 그대로 두고, 세대마다 (변형, 집기 세트)를 시드로 골라 끼운다. - 집기 세트(data/furnishings/*.json): 세대 안 가구를 통째로 바꾼다. 가구마다 재질·통과(walk/slow/block)·숨은 잔화"
     }
    ],
-   "lines": 1557,
+   "lines": 1559,
    "data": [],
    "tests": [
     "test_attack_spot.gd",
@@ -2365,7 +2372,7 @@
     },
     {
      "id": "M9",
-     "refs": 7
+     "refs": 8
     },
     {
      "id": "M6",
@@ -2636,7 +2643,7 @@
     },
     {
      "id": "S1",
-     "refs": 18
+     "refs": 19
     },
     {
      "id": "M4",

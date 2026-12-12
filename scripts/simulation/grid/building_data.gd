@@ -226,6 +226,8 @@ func _parse(data: Dictionary) -> void:
 		surroundings.append({
 			"kind": str(it.get("kind", "house")), "id": str(it.get("id", "")), "name": str(it.get("name", "")),
 			"rect": Rect2i(int(sr[0]), int(sr[1]), int(sr[2]), int(sr[3])), "floors": int(it.get("floors", 1)),
+			# 그림 전용 (2026-12-12 빈 땅 채우기): 옥상 꾸밈(stair·units)·잔디의 나무 자리 [[x, y], …]
+			"roof": str(it.get("roof", "")), "trees": it.get("trees", []),
 		})
 	facade_style = data.get("facade_style", {})
 	for k in data.get("floor_numbers", {}):

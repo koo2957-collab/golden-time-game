@@ -16,5 +16,8 @@
   "fire_sign": {"color": "16a34a", "sprite": null, "note": "방화문 표지"},
   "lock_mark": {"color": "f59e0b", "sprite": null, "note": "잠긴 문 자물쇠 표시 (글자 '잠김' 대신)"},
   "window_frame": {"color": "e8ecf0", "sprite": null, "note": "흰 창틀·문살"},
-  "glass_shard": {"color": "cfe6f5", "sprite": null, "note": "깨진 유리 조각"}
+  "glass_shard": {"color": "cfe6f5", "sprite": null, "note": "깨진 유리 조각"},
+  "ground": {"color": "6c7069", "sprite": null, "note": "바깥 땅(마당·공터) — 2026-12-12 사용자 결정: 짙은 남색(222b34) 한 가지라 차도·보도·마당이 구분되지 않았다. 중간 밝기 회갈색 (더 밝으면 베이지 호스가 묻힌다). 무늬는 data/ui/ground_pattern.json"},
+  "road": {"color": "3a424c", "sprite": null, "note": "차도 — 차량(빨강)이 잘 보이게 어둡게. 도시 배경 길(city.json road)보다 조금 밝다"},
+  "sidewalk": {"color": "8d9297", "sprite": null, "note": "보도·포장 — 가장 밝은 땅 (보도블록 무늬)"}
 }

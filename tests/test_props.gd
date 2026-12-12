@@ -87,35 +87,3 @@ func test_site_lamps_and_trees() -> void:
 	assert_true(tree_quads >= 3, "잔디 나무 그림 (%d)" % tree_quads)
 	var inside_lamps := inside.filter(func(ch: Dictionary) -> bool: return ch.item.kind == "lamp")
 	assert_eq(inside_lamps.size(), 0, "내부 화면에서는 가로등을 그리지 않는다")
-
-
-## 현장 둘레 집은 구운 Kenney 건물 그림으로 (2026-12-12 그림 바꾸기 2단계): 지도 12개의 둘레 집마다 그림이 있고,
-## 외부 화면에서 다 높이로 그리는 집은 상자 대신 그림 조각, 길 건너 집(front n)은 북쪽을 보는 그림을 쓴다
-func test_site_buildings_use_art() -> void:
-	var dir := DirAccess.open("res://data/buildings")
-	var houses := 0
-	for f: String in dir.get_files():
-		if not f.ends_with(".json"):
-			continue
-		var b := BuildingData.from_file("res://data/buildings/" + f)
-		for it: Dictionary in b.surroundings:
-			if it.kind != "house":
-				continue
-			houses += 1
-			assert_true(SurroundDraw.building_art(it) != null, "%s %s 그림 (%s)" % [f, it.get("name", ""), it.rect])
-	assert_true(houses >= 12, "둘레 집 %d채" % houses)
-	var house := BuildingData.from_file("res://data/buildings/house_2f.json")
-	var front := house.surroundings.filter(func(it: Dictionary) -> bool: return it.kind == "house" and str(it.get("front", "s")) == "n")
-	assert_true(not front.is_empty(), "길 건너 집은 북쪽(길)을 본다")
-	var proj := IsoProjection.new()
-	var art_chunks := 0
-	for ch: Dictionary in SurroundDraw.chunks(house, proj, true):
-		if ch.item.kind != "house" or not (ch.props as Dictionary).has("tex"):
-			continue
-		art_chunks += 1
-		assert_true((ch.mesh as SurroundDraw.Tris).idx.is_empty(), "그림 조각은 상자를 그리지 않는다")
-		assert_true(not (ch.props.idx as PackedInt32Array).is_empty(), "그림 조각에 삼각형")
-	assert_true(art_chunks > 0, "외부 화면 둘레 집은 그림 (%d조각)" % art_chunks)
-	# 내부 화면(둘레를 낮게 자른다)에서는 그림 대신 상자
-	for ch: Dictionary in SurroundDraw.chunks(house, proj, false):
-		assert_true(not (ch.get("props", {}) as Dictionary).has("tex"), "내부 화면은 상자")

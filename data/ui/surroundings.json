@@ -11,8 +11,6 @@
   "south_shade": {"value": 0.07, "source": "화면 설정", "note": "화면 아래쪽(남)을 보는 면 어둡게"},
   "east_shade": {"value": 0.2, "source": "화면 설정", "note": "화면 오른쪽(동)을 보는 면 어둡게"},
   "zone_font": {"value": 14, "source": "화면 설정", "note": "자리 이름 글자 크기"},
-  "art_cap_tolerance_m": {"value": 0.5, "source": "화면 설정", "note": "현장을 가리지 않게 낮춰 그려야 하는 높이와 다 높이의 차이가 이 안(m)이면 Kenney 그림을 그대로 쓴다 (넘으면 낮춘 상자)"},
-  "art_roof_m": {"value": 3.5, "source": "화면 설정", "note": "Kenney 건물 그림(2026-12-12)을 조각으로 자를 때 지붕 위로 더 두는 높이 (m) — 옥상 설비가 잘리지 않게 (굽기 roof_extra_m 3m + 여유)"},
   "parapet_m": {"value": 0.4, "source": "화면 설정", "note": "옥상 난간 폭 (m) — 지붕 안쪽을 조금 어둡게 칠해 난간 테두리가 보이게 (참고 그림 '도시배경', 2026-12-12)"},
   "roof_stair_m": {"value": [3.0, 3.0, 2.6], "source": "게임 설정값", "note": "옥탑(계단실) 가로·세로·높이 (m) — roof: stair 인 집"},
   "roof_unit_m": {"value": [1.4, 1.0, 0.9], "source": "게임 설정값", "note": "옥상 실외기 가로·세로·높이 (m) — roof: units 인 집 (두 개)"},

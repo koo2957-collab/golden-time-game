@@ -39,19 +39,18 @@ FILLS = {
 }
 
 # 표준 현장 지도 (100×72 — 위에 건물, 앞마당, 보도 38~39줄, 도로 40~51줄, 맞은편 보도 52~55줄, 공터 56~71줄 + 오른쪽 옆길 x60~)
-# floors: 이웃 건물 층수 — 2층 이하 (2026-12-12: 기본 화면에서 현장·360° 둘러보기 띠를 가리지 않는 높이가 약 5.8m라, 더 높으면 낮춰 그려야 해서 Kenney 그림을 못 쓴다)
 # x0: 동쪽 빈 마당을 채우기 시작하는 열 = max(건물 동쪽 끝 + 16칸(8m — 360° 둘러보기 띠), 시나리오가 쓰는 마당 좌표 + 6)
 STANDARD = {
-    "commercial_3f": {"x0": 63, "floors": 2},
-    "apartment_5f": {"x0": 69, "floors": 2},
-    "apartment_15f": {"x0": 69, "floors": 2},
-    "highrise_25f": {"x0": 69, "floors": 2},
+    "commercial_3f": {"x0": 63, "floors": 3},
+    "apartment_5f": {"x0": 69, "floors": 4},
+    "apartment_15f": {"x0": 69, "floors": 5},
+    "highrise_25f": {"x0": 69, "floors": 5},
     "training_tower": {"x0": 57, "floors": 2},
-    "piloti_4f": {"x0": 63, "floors": 2},
+    "piloti_4f": {"x0": 63, "floors": 4},
     "market_2f": {"x0": 83, "floors": 2},
-    "basement_karaoke": {"x0": 60, "floors": 2},
+    "basement_karaoke": {"x0": 60, "floors": 3},
     "warehouse_panel": {"x0": 83, "floors": 1},
-    "supertall_52f": {"x0": 73, "floors": 2},
+    "supertall_52f": {"x0": 73, "floors": 5},
     "house_alley": {"x0": -1, "floors": 0},
 }
 

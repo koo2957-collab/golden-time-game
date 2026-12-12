@@ -554,8 +554,7 @@
           20,
           10
         ],
-        "floors": 2,
-        "front": "n"
+        "floors": 2
       },
       {
         "kind": "fence",

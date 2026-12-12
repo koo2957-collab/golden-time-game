@@ -68,6 +68,8 @@ var split_default_span := 1
 var split_info_width_px := 240.0
 var split_glide_s := 0.8
 var floor_slide_s := 0.35
+## 멈춘 지휘관이 건물 쪽으로 몸을 돌릴 때 45°마다 걸리는 실제 초 (2026-12-12 사용자 결정, 0이면 바로)
+var commander_turn_step_s := 0.09
 var floor_toast_s := 1.1
 var split_step_px := 60.0
 var split_min_px := 120.0
@@ -209,6 +211,7 @@ func apply(data: Dictionary) -> void:
 	split_info_width_px = float(_value(data, "split_info_width_px", split_info_width_px))
 	split_glide_s = float(_value(data, "split_glide_s", split_glide_s))
 	floor_slide_s = float(_value(data, "floor_slide_s", floor_slide_s))
+	commander_turn_step_s = float(_value(data, "commander_turn_step_s", commander_turn_step_s))
 	floor_toast_s = float(_value(data, "floor_toast_s", floor_toast_s))
 	split_step_px = float(_value(data, "split_step_px", split_step_px))
 	split_min_px = float(_value(data, "split_min_px", split_min_px))

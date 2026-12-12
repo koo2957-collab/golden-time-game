@@ -5022,12 +5022,52 @@ func _draw_commander(alpha: float) -> void:
 	var moving := c.level == c.prev_level and delta.length_squared() > 0.000001
 	if moving:
 		_facing[-1] = SpriteArt.dir8(delta)
+		_cmd_turn_t = 0.0
+	else:
+		_face_building(c)
 	var anim := "walk" if moving else "idle"
 	if art == null or not art.draw(self, anim, int(_facing.get(-1, 1)), SpriteArt.frame_at(anim, art.frames(anim)), feet,
 			Color.WHITE, SpriteArt.helmet_color("지휘")):
 		_draw_figure(p, 1.0, PlanStyle.COMMANDER_BODY, PlanStyle.COMMANDER_HELMET)
 	var label := proj.to_screen(p, UNIT_LABEL_M)
 	draw_string(PlanStyle.font(), label + Vector2(-30, 0), "지휘", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color.WHITE)
+
+
+## 멈춘 지휘관이 건물 쪽으로 한 칸(45°)씩 몸을 돌릴 때까지 쌓인 실제 초
+var _cmd_turn_t := 0.0
+var _cmd_turn_ms := 0
+
+
+## 멈춘 지휘관은 건물 바깥 땅에 서 있으면 건물에서 가장 가까운 곳을 바라본다 (2026-12-12 사용자 결정 —
+## 고정지휘·이동지휘 모두 현장을 보며 지휘한다, SOP 101-3). 45°씩 commander_turn_step_s 마다 돌아 휙 돌지 않는다.
+## 건물 안(전진지휘)·다른 층이면 걸어온 방향 그대로
+func _face_building(c: Firefighter) -> void:
+	var now := Time.get_ticks_msec()
+	var dt := clampf((now - _cmd_turn_ms) / 1000.0, 0.0, 0.5)
+	_cmd_turn_ms = now
+	var b := sim.building
+	var lv := b.levels()[0]
+	if c.level != lv:
+		return
+	var fp := Rect2(b.footprint(lv))
+	if fp.has_point(c.pos):
+		return
+	var near := Vector2(clampf(c.pos.x, fp.position.x, fp.end.x), clampf(c.pos.y, fp.position.y, fp.end.y))
+	var want := SpriteArt.dir8(near - c.pos)
+	var cur := int(_facing.get(-1, want))
+	if cur == want:
+		_cmd_turn_t = 0.0
+		return
+	var step_s := stack.params.commander_turn_step_s if stack != null and stack.params != null else 0.0
+	if step_s <= 0.0:
+		_facing[-1] = want
+		return
+	_cmd_turn_t += dt
+	while _cmd_turn_t >= step_s and cur != want:
+		_cmd_turn_t -= step_s
+		var diff := posmod(want - cur, 8)
+		cur = posmod(cur + (1 if diff <= 4 else -1), 8)
+	_facing[-1] = cur
 
 
 ## 관계인: 사복 차림, 머리 위 이름

@@ -94,7 +94,7 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 				ci.draw_circle(p.call(-0.8 + i * 0.35, 0.6 - i * 0.2), w * 0.8, col)
 			ci.draw_line(p.call(0.35, 0.85), p.call(0.35, -0.85), col, w, true)
 			ci.draw_colored_polygon(PackedVector2Array([p.call(0.35, -0.85), p.call(0.9, -0.6), p.call(0.35, -0.35)]), col)
-		"support":
+		"support", "support_menu":
 			_person(ci, p.call(-0.25, 0.0), r * 0.85, col)
 			ci.draw_line(p.call(0.45, -0.2), p.call(0.95, -0.2), col, w, true)
 			ci.draw_line(p.call(0.7, -0.45), p.call(0.7, 0.05), col, w, true)
@@ -257,7 +257,7 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 			_person(ci, p.call(0.6, 0.0), r * 0.7, col)
 			ci.draw_line(p.call(-0.2, -0.65), p.call(0.25, -0.65), col, w, true)
 			ci.draw_polyline(PackedVector2Array([p.call(0.05, -0.85), p.call(0.28, -0.65), p.call(0.05, -0.45)]), col, w, true)
-		"end":
+		"end", "wrapup":
 			# 깃발 (활동 종료)
 			ci.draw_line(p.call(-0.6, -0.85), p.call(-0.6, 0.9), col, w, true)
 			ci.draw_rect(Rect2(p.call(-0.6, -0.8), Vector2(r * 1.3, r * 0.85)), col, false, w)
@@ -327,7 +327,7 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 			ci.draw_line(p.call(0.8, -0.5), p.call(0.8, 0.8), col, w * 1.2, true)
 			ci.draw_dashed_line(p.call(-0.8, -0.3), p.call(0.8, -0.3), col, w * 1.3, r * 0.3)
 			ci.draw_dashed_line(p.call(-0.8, 0.15), p.call(0.8, 0.15), col, w * 1.3, r * 0.3)
-		"zone_post":
+		"zone_post", "to_post":
 			# 천막 + 깃발 (지휘소)
 			ci.draw_polyline(PackedVector2Array([p.call(-0.9, 0.8), p.call(0.0, -0.3), p.call(0.9, 0.8), p.call(-0.9, 0.8)]), col, w, true)
 			ci.draw_line(p.call(0.0, -0.3), p.call(0.0, -0.95), col, w, true)

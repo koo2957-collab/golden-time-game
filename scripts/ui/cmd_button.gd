@@ -129,7 +129,10 @@ func _draw() -> void:
 		return
 	# 단축키 (왼쪽 위 작은 글자)
 	if key_text != "":
-		draw_string(font, Vector2(7, 15), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(SidePanelStyle.DIM, 0.9 if on else 0.4))
+		# 글쇠 글자: 2026-12-12 사용자 결정 — 11px 흐린 글자는 안 보였다. 14px, 검은 테두리, 밝게
+		var kc := Color(1, 1, 1, 0.95) if on else Color(SidePanelStyle.DIM, 0.6)
+		draw_string_outline(font, Vector2(6, 17), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, Color(0, 0, 0, 0.75))
+		draw_string(font, Vector2(6, 17), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, kc)
 	# 아이콘
 	var ic := Vector2(size.x * 0.5, size.y * 0.42)
 	CmdIcon.draw(self, cmd_id, ic, icon_px if icon_px > 0.0 else style.icon_px, fg)

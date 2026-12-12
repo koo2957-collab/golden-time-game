@@ -13,7 +13,8 @@ const PATH := "res://data/commands.json"
 ## 칸 순서 = 키보드 배치 (2026-11-26 사용자 결정 — 분대 명령은 이 한 판에): 윗줄 Q W E R = 임무, 가운데 A S D F = 행동,
 ## 아랫줄 Z X C V = 편성. 하위 칸(대기 등)은 앞 여섯 칸만 쓴다
 const KEYS: Array[String] = ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X", "C", "V"]
-const SET_TITLES := {"team": "팀 명령", "ems": "구급대 명령", "vehicle": "차량 명령"}
+## commander: 지휘관을 고르면 같은 칸에 지휘관 판 (2026-12-12 사용자 결정 — 아래 바 네 묶음은 마우스용으로 그대로)
+const SET_TITLES := {"team": "팀 명령", "ems": "구급대 명령", "vehicle": "차량 명령", "commander": "지휘관 명령"}
 
 var sets: Dictionary = {}
 var set_name := ""
@@ -58,6 +59,17 @@ static func load_board() -> Array[Dictionary]:
 ## 지휘관 명령 칸 옆의 확인 단추 (명령이 아닌 것): [{id, label, hint}]
 static func load_tools() -> Array[Dictionary]:
 	return _load_list("commander_tools")
+
+
+## 지휘관 판에서 그 명령의 글쇠 ("W", 묶음 안이면 "A ▸ Q", 없으면 "") — 아래 바 단추 설명에 적는다 (2026-12-12)
+static func commander_key_of(id: String) -> String:
+	for it: Dictionary in load_sets().get("commander", []):
+		if str(it.id) == id:
+			return str(it.get("key", ""))
+		for su: Dictionary in it.get("sub", []):
+			if str(su.id) == id:
+				return "%s ▸ %s" % [str(it.get("key", "")), str(su.get("key", ""))]
+	return ""
 
 
 ## 지휘관 명령 칸의 모든 명령 id (묶음 순서대로)

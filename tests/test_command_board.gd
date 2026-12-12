@@ -43,9 +43,8 @@ func test_every_board_command_is_handled() -> void:
 		assert_true(body.contains("\"%s\":" % id), "world.gd 가 %s 를 처리한다" % id)
 
 
-func test_no_commander_card_set() -> void:
-	# 지휘관 명령은 명령 카드(Q W E R A S) 세트가 아니다: 아무것도 안 고르면 빈 카드
-	assert_true(not CommandCard.load_sets().has("commander"), "commander 세트 없음")
+func test_empty_card_and_team_card() -> void:
+	# 아무것도 안 고르면 빈 카드 (지휘관 판은 지휘관을 골랐을 때만 — test_commander_card_set)
 	var card := CommandCard.new()
 	assert_eq(card.set_name, "", "처음에는 세트 없음")
 	assert_eq(card.slots().filter(func(s: Dictionary) -> bool: return not s.is_empty()).size(), 0, "빈 6칸")
@@ -67,3 +66,52 @@ func test_no_commander_card_set() -> void:
 	assert_eq(card.parent, "standby", "대기 하위 칸이 열린다")
 	card.back()
 	assert_eq(card.press("Z"), "split", "Z = 나누기")
+
+
+## 2026-12-12 사용자 결정: 지휘관을 고르면(` 키) 같은 4×3 칸에 지휘관 판. 윗줄 = 도착해서 하는 순서(SOP 101-2),
+## F = 전원 철수(분대 판 F 철수와 같은 자리), 긴급 명령도 한 번에 (두 번 누르기 없음)
+func test_commander_card_set() -> void:
+	var card := CommandCard.new()
+	card.set_target("commander")
+	assert_eq(card.title(), "지휘관 명령", "판 이름")
+	var ids: Array[String] = []
+	for s: Dictionary in card.slots():
+		ids.append(str(s.get("id", "")))
+	assert_eq(ids, ["survey", "declare", "info", "strategy", "zone", "support_menu", "safety", "withdraw_all", "par", "evacuate", "wrapup", "to_post"] as Array[String], "칸 순서")
+	assert_eq(card.press("F"), "withdraw_all", "F = 전원 철수 한 번에")
+	assert_eq(card.press("X"), "evacuate", "X = 긴급탈출 한 번에")
+	# 선언 뒤에는 W 칸이 상황 보완 보고
+	card.enabled_fn = func(it: Dictionary) -> bool: return str(it.get("need", "")) != "undeclared"
+	assert_eq(card.press("W"), "update_report", "선언 뒤 W = 상황 보완 보고")
+	card.enabled_fn = Callable()
+	assert_eq(card.press("A"), "", "A = 구역 묶음을 연다")
+	assert_eq(card.press("Q"), "zone_post", "A ▸ Q = 지휘소")
+	card.back()
+	assert_eq(card.press("C"), "", "C = 마무리 묶음")
+	assert_eq(card.press("E"), "end", "C ▸ E = 활동 종료")
+	assert_eq(CommandCard.commander_key_of("rit"), "D ▸ Q", "아래 바 설명에 적는 글쇠")
+	assert_eq(CommandCard.commander_key_of("par"), "Z", "한 칸 명령 글쇠")
+
+
+func test_commander_card_covers_board() -> void:
+	# 아래 바(마우스)의 지휘관 명령·확인 단추가 모두 지휘관 판에도 있다
+	var on_card := {}
+	for it: Dictionary in CommandCard.load_sets().get("commander", []):
+		on_card[str(it.id)] = true
+		for su: Dictionary in it.get("sub", []):
+			on_card[str(su.id)] = true
+	var ids := CommandCard.board_ids()
+	for it in CommandCard.load_tools():
+		ids.append(str(it.id))
+	for id in ids:
+		assert_true(on_card.has(id), "지휘관 판에 %s" % id)
+	# 같은 줄의 같은 글쇠는 함께 쓸 수 없는 짝(declare·update_report)뿐
+	var keys := {}
+	for it: Dictionary in CommandCard.load_sets().get("commander", []):
+		var k := str(it.key)
+		if keys.has(k):
+			assert_true([keys[k], str(it.id)] == ["declare", "update_report"], "글쇠 %s 겹침: %s·%s" % [k, keys[k], it.id])
+		keys[k] = str(it.id)
+	var src := FileAccess.get_file_as_string(WORLD_SRC)
+	assert_true(src.contains("\"to_post\":"), "world.gd 가 지휘소로(to_post)를 처리한다")
+	assert_true(src.contains("KEY_QUOTELEFT"), "` 키 = 지휘관 고르기")

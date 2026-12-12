@@ -400,11 +400,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		# 외부 화면 돌리기 (2026-12-11): , = 왼쪽으로 · . = 오른쪽으로 90°
 		turn_view(-1 if event.keycode == KEY_COMMA else 1)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_QUOTELEFT 			and not event.ctrl_pressed and not event.alt_pressed and not hud.command_ui.any_dialog_open():
+		# ` (숫자 1 왼쪽, 2026-12-12 사용자 결정): 지휘관 고르기 — 이미 골랐으면 카메라를 지휘관에게
+		if selection.commander_selected:
+			_camera_to_commander()
+		else:
+			selection.cancel_mode()
+			selection._set_selection([] as Array[int], [] as Array[int], true)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME:
 		# 지휘소(현장지휘관 위치)로 돌아오기 (기획안 9-3)
-		var c := sim.command.commander
-		set_view_level(c.level, _outdoors(c.level, c.pos))
-		camera.retarget(_view_bounds(), projection().to_screen(c.pos))
+		_camera_to_commander()
 	elif event.is_action_pressed("toggle_thermal"):
 		set_thermal(not thermal)
 	elif event.is_action_pressed("debug_fire_panel") and OS.is_debug_build():
@@ -415,6 +421,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		for action: String in SPEED_ACTIONS:
 			if event.is_action_pressed(action):
 				set_speed(SPEED_ACTIONS[action])
+
+
+## 카메라를 지휘관에게 (Home · ` 두 번째)
+func _camera_to_commander() -> void:
+	var c := sim.command.commander
+	if c.aboard:
+		return
+	set_view_level(c.level, _outdoors(c.level, c.pos))
+	camera.retarget(_view_bounds(), projection().to_screen(c.pos))
 
 
 func projection() -> ViewProjection:
@@ -989,6 +1004,10 @@ func _card_item_enabled(item: Dictionary) -> bool:
 ## 명령 칸을 쓸 수 없는 이유 ("" = 쓸 수 있음) — 회색 칸에 마우스를 올리면 툴팁으로 (2026-11-27)
 func _card_item_reason(item: Dictionary) -> String:
 	match str(item.get("need", "")):
+		"undeclared":
+			return "" if not (sim.command.declared() or sim.command.is_declaring()) else "이미 지휘권을 선언했습니다"
+		"declared":
+			return "" if sim.command.declared() else "최초 상황보고 전입니다"
 		"pump":
 			return "" if selection.selected_vehicles.any(func(v: int) -> bool: return sim.units.get_vehicle(v).is_pump()) else "펌프차만 할 수 있습니다"
 		"monitor":
@@ -1245,6 +1264,13 @@ func _commander_command(id: String) -> bool:
 			ui.open_info_dialog()
 		"survey":
 			sim.issue(CommandOrder.make("survey"))
+		"to_post":
+			# 지휘소로 걸어 돌아가기 (2026-12-12 사용자 결정 — 이동지휘 → 고정지휘, SOP 101-3)
+			var cp := sim.command.post
+			if not cp.has_post():
+				hud.show_notice("현장지휘소가 아직 없습니다 — 지휘권 선언 때 정해집니다")
+			else:
+				sim.issue(CommandOrder.make("commander_move", [], 0, Vector3i(cp.post.x, cp.post.y, sim.building.levels()[0])))
 		"response_1":
 			sim.issue(CommandOrder.make("support", [], 0, Vector3i.ZERO, {"level": "대응 1단계 발령"}))
 		"support_more":

@@ -322,6 +322,8 @@ func _refresh_selection() -> void:
 
 ## 고른 것 → 명령 카드 세트: 조(구급대면 ems) > 차량 > 없음("")
 func card_set() -> String:
+	if _commander_selected and _crew_ids.is_empty() and _vehicle_ids.is_empty():
+		return "commander"
 	if not _crew_ids.is_empty():
 		var squad := sim.units.squad_of_crew(_crew_ids[0])
 		return "ems" if squad and squad.type == "구급대" else "team"
@@ -1114,8 +1116,12 @@ func _make_board_button(item: Dictionary) -> CmdButton:
 	var id := str(item.id)
 	b.custom_minimum_size = BOARD_BUTTON
 	b.set_item(id, str(item.label), "", item.get("danger", false), false)
-	b.set_meta("hint", str(item.get("hint", "")))
-	b.tooltip_text = "%s\n%s" % [str(item.label), str(item.get("hint", ""))]
+	var hint := str(item.get("hint", ""))
+	var key := CommandCard.commander_key_of(id)
+	if key != "":
+		hint += "\n단축키: 지휘관을 고르고(` 키) %s" % key
+	b.set_meta("hint", hint)
+	b.tooltip_text = "%s\n%s" % [str(item.label), hint]
 	b.pressed.connect(func() -> void:
 		board_pressed.emit(id)
 		open_board_group(""))

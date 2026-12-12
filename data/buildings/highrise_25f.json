@@ -9562,6 +9562,42 @@
           8
         ],
         "fill": true
+      },
+      {
+        "kind": "lamp",
+        "name": "가로등",
+        "rect": [
+          6,
+          52,
+          1,
+          1
+        ],
+        "dir": 0,
+        "fill": true
+      },
+      {
+        "kind": "lamp",
+        "name": "가로등",
+        "rect": [
+          26,
+          52,
+          1,
+          1
+        ],
+        "dir": 0,
+        "fill": true
+      },
+      {
+        "kind": "lamp",
+        "name": "가로등",
+        "rect": [
+          46,
+          52,
+          1,
+          1
+        ],
+        "dir": 0,
+        "fill": true
       }
     ],
     "note_fill": "fill = 쓰지 않던 빈 땅을 채운 배경 (2026-12-12, tools/fill_site.py) — 칸은 빈 칸, 그림만. 아래쪽 길 건너는 맞은편 보도 + 약 5m 만 남기고 잘랐다 (잘린 자리는 도시 배경)"

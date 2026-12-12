@@ -717,6 +717,15 @@
    }
   ]
  },
+ "props": {
+  "note": "바깥 소품 (2026-12-12 사용자: Kenney 로 나무·가로등부터). 높이 h_m 에 맞춰 비율 그대로. 나무는 둥글어 1방향, 가로등은 팔 방향이 있어 4방향",
+  "scale": 1.0,
+  "list": [
+   {"name": "tree_large", "pack": "kenney_city-kit-suburban_20", "model": "tree-large", "orange_to": "#6e5a44", "h_m": 6.0, "dirs": 1},
+   {"name": "tree_small", "pack": "kenney_city-kit-suburban_20", "model": "tree-small", "orange_to": "#6e5a44", "h_m": 4.0, "dirs": 1},
+   {"name": "street_lamp", "pack": "kenney_city-kit-roads", "model": "light-curved", "h_m": 6.0, "dirs": 4}
+  ]
+ },
  "scenes": [
   {
    "name": "door_force",

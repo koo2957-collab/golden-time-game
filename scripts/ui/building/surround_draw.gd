@@ -42,6 +42,11 @@ static func nums(key: String, fallback: Array) -> Array:
 
 
 ## 땅에 붙은 판(잔디·주차장)인가 — 높이가 없고 창·그림자가 없다 (2026-12-12)
+## 그림 하나로만 그리는 소품 (가로등 — 2026-12-12)
+static func prop(item: Dictionary) -> bool:
+	return item.kind == "lamp"
+
+
 static func flat(item: Dictionary) -> bool:
 	return item.kind == "park" or item.kind == "parking"
 
@@ -59,7 +64,7 @@ static func wall_color(i: int) -> Color:
 ## 집·담장의 그릴 높이 (m). 외부 화면이 아니면 cut_m 아래로
 static func height_of(b: BuildingData, proj: IsoProjection, item: Dictionary, exterior: bool) -> float:
 	var cut := num("cut_m", 1.0)
-	if flat(item):
+	if flat(item) or prop(item):
 		return 0.03
 	if item.kind == "fence":
 		return minf(num("fence_m", 1.6), cut) if not exterior else num("fence_m", 1.6)
@@ -94,6 +99,9 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night :
 		var item: Dictionary = b.surroundings[i]
 		if item.kind == "zone":
 			continue
+		# 가로등은 외부 화면에서만 (내부 화면은 둘레를 낮게 잘라 보여 준다), 그림이 없으면 그리지 않는다
+		if prop(item) and (not exterior or not PropArt.ready()):
+			continue
 		var h := height_of(b, proj, item, exterior)
 		var v := view_rect(proj, Rect2(item.rect))
 		var s := minf(v.size.x, v.size.y)
@@ -115,8 +123,9 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night :
 			var w0 := proj.world_cell(cv.position)
 			var w1 := proj.world_cell(cv.end)
 			var wr := Rect2(Vector2(minf(w0.x, w1.x), minf(w0.y, w1.y)), (w0 - w1).abs())
-			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d, "night": night}
+			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d, "night": night, "exterior": exterior}
 			ch["mesh"] = build_mesh(proj, ch)
+			ch["props"] = prop_mesh(proj, ch)
 			out.append(ch)
 	return out
 
@@ -126,6 +135,45 @@ static func draw_chunk(ci: CanvasItem, ch: Dictionary) -> void:
 	var m: Tris = ch.mesh
 	if not m.idx.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), m.idx, m.pts, m.cols)
+	var pm: Dictionary = ch.get("props", {})
+	if not pm.is_empty() and not (pm.idx as PackedInt32Array).is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), pm.idx, pm.pts, pm.cols, pm.uvs,
+			PackedInt32Array(), PackedFloat32Array(), PropArt.texture().get_rid())
+
+
+## 조각 안의 구운 그림 (잔디의 나무·가로등 — PropArt, 2026-12-12). 외부 화면이고 그림이 있을 때만 — 없으면 빈 것 (나무는 build_mesh 가 도형으로)
+static func prop_mesh(proj: IsoProjection, ch: Dictionary) -> Dictionary:
+	var item: Dictionary = ch.item
+	if not bool(ch.get("exterior", true)) or not PropArt.ready():
+		return {}
+	var pm := {"pts": PackedVector2Array(), "uvs": PackedVector2Array(), "cols": PackedColorArray(), "idx": PackedInt32Array()}
+	var r: Rect2 = ch.rect
+	if item.kind == "park":
+		for t: Array in item.get("trees", []):
+			var at := Vector2(float(t[0]), float(t[1]))
+			if r.has_point(at):
+				var tree := PropArt.tree_at(at)
+				PropArt.add(pm.pts, pm.uvs, pm.cols, pm.idx, tree, 0, proj.turn, proj.to_screen(at, 0.0), 1.0, PropArt.tint_of(tree))
+	elif prop(item):
+		var at := Vector2(item.rect.position) + Vector2(0.5, 0.5)
+		if r.has_point(at):
+			var dir := int(item.get("dir", 0))
+			var night := float(ch.get("night", 0.0))
+			var head := at + PropArt.arm_dir(dir) * PropArt.num("lamp_reach_m", 1.6) / 0.5
+			# 밤: 등 머리 아래 땅에 옅은 빛 번짐 (기둥보다 먼저) → 기둥 → 불 켜진 등 머리
+			if night > 0.05:
+				var glow := PropArt.color("lamp_glow", Color("ffcf7038"))
+				glow.a *= night
+				var g := 1.4 / 0.5
+				PropArt.add_color(pm.pts, pm.uvs, pm.cols, pm.idx, proj.to_screen(head + Vector2(-g, -g), 0.02),
+					proj.to_screen(head + Vector2(g, -g), 0.02), proj.to_screen(head + Vector2(g, g), 0.02),
+					proj.to_screen(head + Vector2(-g, g), 0.02), glow)
+			PropArt.add(pm.pts, pm.uvs, pm.cols, pm.idx, "street_lamp", dir, proj.turn, proj.to_screen(at, 0.0), 1.0, PropArt.tint_of("street_lamp"))
+			if night > 0.05:
+				var hc := Color(PropArt.color("lamp_head", Color("ffe7a6")), minf(1.0, night))
+				var p := proj.to_screen(head, PropArt.num("lamp_head_m", 5.6))
+				PropArt.add_color(pm.pts, pm.uvs, pm.cols, pm.idx, p + Vector2(-3, -1), p + Vector2(3, -1), p + Vector2(3, 2), p + Vector2(-3, 2), hc)
+	return pm
 
 
 ## 조각 하나의 삼각형 묶음: 보는 쪽 옆면 + 바깥 면의 창 + 지붕 + 지붕 가장자리 선 (화면 방향이 바뀔 때만 만든다)
@@ -134,6 +182,8 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 	var r: Rect2 = ch.rect
 	var item: Dictionary = ch.item
 	var h: float = ch.h
+	if prop(item):
+		return m
 	if flat(item):
 		_flat_mesh(m, proj, ch)
 		return m
@@ -257,9 +307,11 @@ static func _flat_mesh(m: Tris, proj: IsoProjection, ch: Dictionary) -> void:
 		if inner.has_area():
 			_quad(m, proj.to_screen(inner.position, z), proj.to_screen(Vector2(inner.end.x, inner.position.y), z),
 				proj.to_screen(inner.end, z), proj.to_screen(Vector2(inner.position.x, inner.end.y), z), base)
+		# 나무: 구운 그림이 있으면 prop_mesh 가 그린다 (외부 화면). 없거나 내부 화면이면 예전 도형 나무
+		var sprite_trees := bool(ch.get("exterior", true)) and PropArt.ready()
 		for t: Array in item.get("trees", []):
 			var at := Vector2(float(t[0]), float(t[1]))
-			if r.has_point(at):
+			if r.has_point(at) and not sprite_trees:
 				_tree(m, proj, at)
 	else:
 		# 주차 칸 줄: 긴 변을 따라 stall_m 마다 짧은 흰 줄 (칸 길이의 절반)
@@ -406,7 +458,7 @@ static func draw_zone_labels(ci: CanvasItem, proj: IsoProjection, b: BuildingDat
 static func shadow_masses(b: BuildingData, proj: IsoProjection, exterior: bool) -> Array:
 	var out: Array = []
 	for item: Dictionary in b.surroundings:
-		if item.kind == "zone" or flat(item):
+		if item.kind == "zone" or flat(item) or prop(item):
 			continue
 		out.append([Rect2(item.rect), height_of(b, proj, item, exterior)])
 	return out

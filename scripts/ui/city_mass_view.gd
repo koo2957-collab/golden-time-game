@@ -23,6 +23,8 @@ var placement: Callable
 var quad_count := 0
 var window_count := 0
 var lamp_count := 0
+## 나무·가로등 그림 수 (PropArt, 2026-12-12)
+var prop_count := 0
 ## 출동 중 화면(소방차·연기 기둥·이름표)을 그리는 겹
 var _icons: Node2D
 var _overlay_drawn := false
@@ -35,12 +37,17 @@ var _batches: Array[Dictionary] = []
 var _points := PackedVector2Array()
 var _colors := PackedColorArray()
 var _indices := PackedInt32Array()
+## 텍스처 좌표 — 소품 그림(PropArt)이 있으면 모든 삼각형을 그 텍스처 한 장으로 그린다 (색 상자는 흰 칸)
+var _uvs := PackedVector2Array()
+var _white := Vector2.ZERO
 var _batch_limit := 2400
 
 
 func setup(building: BuildingData, p_proj: IsoProjection, p_seed: int, p_sim: SimWorld = null) -> void:
 	proj = p_proj
 	_sim = p_sim
+	# 소품 그림은 멀리서 작게 보이므로 밉맵으로 (번쩍임 없이)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if _icons == null:
 		_icons = Node2D.new()
 		# 현장 그림(건물·바닥)보다 위에 그린다 — 소방차가 현장 지도 가장자리에 닿아도 가려지지 않게
@@ -72,9 +79,12 @@ func build_mesh() -> void:
 	_points = PackedVector2Array()
 	_colors = PackedColorArray()
 	_indices = PackedInt32Array()
+	_uvs = PackedVector2Array()
+	_white = PropArt.white_uv() if PropArt.ready() else Vector2.ZERO
 	quad_count = 0
 	window_count = 0
 	lamp_count = 0
+	prop_count = 0
 	_batch_limit = maxi(200, int(plan.num("quads_per_batch", 2400)))
 	var road := _color("road", Color("313a45"))
 	var lane := _color("lane", Color("d9cf9c"))
@@ -92,8 +102,9 @@ func build_mesh() -> void:
 		_rect(Rect2((c.x + c.y) * 0.5 - 0.15, bounds.position.y, 0.3, bounds.size.y), 0.0, Color(lane, 0.6))
 	_crosswalks()
 	var lit := night > 0.05 and not DisplaySettings.low_spec
+	var props := street_props() if PropArt.ready() and not DisplaySettings.low_spec else []
 	if lit:
-		_lamps()
+		_lamps(props)
 	var floor_m := plan.num("floor_m", 3.0)
 	# 건물 땅 그림자 (입체감 1단계, 2026-11-22 — ShadowDraw): 건물보다 먼저 모두 깔아, 건물이 제 자리와 뒤 건물 그림자를 덮는다.
 	# 한 번 만들어 두는 그림에 사각형만 더할 뿐이다 (실시간 그림자 아님). 저사양 모드에서는 넣지 않는다
@@ -104,12 +115,24 @@ func build_mesh() -> void:
 			for q in ShadowDraw.sweep_quads(ShadowDraw.rect_points(Rect2(lot.rect as Rect2i)), off):
 				_quad(proj.to_screen(q[0]), proj.to_screen(q[1]), proj.to_screen(q[2]), proj.to_screen(q[3]), shade)
 	# 건물 (뒤에서 앞으로 — 외부 화면을 돌렸으면 돌린 방향의 깊이로 다시 줄 세운다, 2026-12-11)
+	# 가로수·가로등(구운 그림, 2026-12-12)도 같은 줄에 세워 건물과 앞뒤가 맞게 그린다
 	var lots: Array = plan.lots
-	if proj.turn != 0:
+	if proj.turn != 0 or not props.is_empty():
 		lots = plan.lots.duplicate()
+		lots.append_array(props)
 		lots.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
-			return proj.depth(Rect2(a.rect as Rect2i).get_center()) < proj.depth(Rect2(c.rect as Rect2i).get_center()))
+			return _depth_of(a) < _depth_of(c))
 	for lot: Dictionary in lots:
+		if lot.has("prop"):
+			var feet := proj.to_screen(lot.at as Vector2, 0.0)
+			if PropArt.add(_points, _uvs, _colors, _indices, str(lot.prop), int(lot.dir), proj.turn, feet, 1.0,
+					PropArt.tint_of(str(lot.prop))):
+				prop_count += 1
+				if lit and lot.prop == "street_lamp":
+					_lamp_head(lot)
+				if _points.size() >= _batch_limit * 4:
+					_flush()
+			continue
 		var rect := Rect2(lot.rect as Rect2i)
 		var h := float(lot.floors) * floor_m
 		var shade := float(lot.shade)
@@ -124,6 +147,51 @@ func build_mesh() -> void:
 		if roof.size.x > 0 and not DisplaySettings.low_spec:
 			_box(Rect2(roof), h, h + plan.num("roof_m", 2.5), top, south, east)
 	_flush()
+
+
+func _depth_of(item: Dictionary) -> float:
+	if item.has("prop"):
+		return proj.depth(item.at as Vector2)
+	return proj.depth(Rect2(item.rect as Rect2i).get_center())
+
+
+## 가로수·가로등 자리 [{prop, at(칸), dir}] — 현장 가까운 블록 보도에. 가로등 팔은 길 쪽 (dir 0 −y, 1 −x, 2 +y, 3 +x).
+## 현장 지도에 닿는 변·교차로 모서리는 비운다
+func street_props() -> Array:
+	var out: Array = []
+	var tree_gap := maxf(4.0, PropArt.num("city_tree_spacing_cells", 16))
+	var lamp_gap := maxf(8.0, PropArt.num("city_lamp_spacing_cells", 40))
+	var corner := PropArt.num("city_corner_gap_cells", 6)
+	var reach := PropArt.num("city_reach_cells", 220)
+	var site := Rect2(plan.map_rect).grow(1.0)
+	for pad: Rect2i in plan.pads:
+		var r := Rect2(pad)
+		if r.grow(reach).has_point(plan.site_center) == false:
+			continue
+		# 변: [시작, 끝, 길 쪽 법선, 가로등 방향]
+		for e: Array in [[r.position, Vector2(r.end.x, r.position.y), Vector2(0, -1), 0],
+				[Vector2(r.position.x, r.end.y), r.end, Vector2(0, 1), 2],
+				[r.position, Vector2(r.position.x, r.end.y), Vector2(-1, 0), 1],
+				[Vector2(r.end.x, r.position.y), r.end, Vector2(1, 0), 3]]:
+			var a: Vector2 = e[0]
+			var b: Vector2 = e[1]
+			var n: Vector2 = e[2]
+			var length := a.distance_to(b)
+			var along := (b - a) / maxf(0.001, length)
+			for kind in 2:
+				var gap := tree_gap if kind == 0 else lamp_gap
+				var inset := 1.0 if kind == 0 else 0.4
+				var t := corner + (0.0 if kind == 0 else 4.0)
+				while t <= length - corner:
+					var at := a + along * t - n * inset
+					t += gap
+					if site.has_point(at) or at.distance_to(plan.site_center) > reach:
+						continue
+					if kind == 0:
+						out.append({"prop": PropArt.tree_at(at), "at": at, "dir": 0})
+					else:
+						out.append({"prop": "street_lamp", "at": at, "dir": int(e[3])})
+	return out
 
 
 static func _shade(c: Color, amount: float) -> Color:
@@ -151,8 +219,22 @@ func _crosswalks() -> void:
 					x += 2.0
 
 
-## 가로등 (밤): 길가에 따뜻한 점 + 옅은 빛 번짐. 화면에 들어오는 곳만
-func _lamps() -> void:
+## 가로등 (밤): 길가에 따뜻한 점 + 옅은 빛 번짐. 화면에 들어오는 곳만.
+## 가로등 그림이 있으면(props) 그 등 머리 아래 땅에 빛 번짐만 — 불 켜진 머리는 그림 위에 _lamp_head 로
+func _lamps(props: Array = []) -> void:
+	var any_prop := false
+	for pr: Dictionary in props:
+		if pr.prop == "street_lamp":
+			any_prop = true
+			var glow := _color("lamp_glow", Color("ffcf7040"))
+			glow.a *= night
+			var size := plan.num("lamp_m", 0.8) / CityPlan.CELL_M
+			var head := _head_cell(pr)
+			if plan.in_view(head):
+				_rect(Rect2(head - Vector2(size, size) * 2.5, Vector2(size, size) * 5.0), 0.0, glow)
+				lamp_count += 1
+	if any_prop:
+		return
 	var gap := maxf(8.0, plan.num("lamp_spacing_cells", 40))
 	var size := plan.num("lamp_m", 0.8) / CityPlan.CELL_M
 	var lamp := Color(_color("lamp", Color("ffcf70")), minf(1.0, night))
@@ -169,6 +251,18 @@ func _lamps() -> void:
 		while y < b.end.y:
 			_lamp(Vector2(c.x + 0.5, y), size, lamp, glow)
 			y += gap
+
+
+## 가로등 그림의 등 머리 아래 칸 (기둥에서 팔 방향으로 lamp_reach_m)
+func _head_cell(pr: Dictionary) -> Vector2:
+	return (pr.at as Vector2) + PropArt.arm_dir(int(pr.dir)) * PropArt.num("lamp_reach_m", 1.6) / CityPlan.CELL_M
+
+
+## 밤에 불 켜진 등 머리 (그림 위에 작은 따뜻한 점)
+func _lamp_head(pr: Dictionary) -> void:
+	var c := Color(PropArt.color("lamp_head", Color("ffe7a6")), minf(1.0, night))
+	var p := proj.to_screen(_head_cell(pr), PropArt.num("lamp_head_m", 5.6))
+	_quad(p + Vector2(-3, -1), p + Vector2(3, -1), p + Vector2(3, 2), p + Vector2(-3, 2), c)
 
 
 func _lamp(at: Vector2, size: float, lamp: Color, glow: Color) -> void:
@@ -238,6 +332,7 @@ func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void
 	_points.append_array(PackedVector2Array([a, b, c, d]))
 	_colors.append_array(PackedColorArray([color, color, color, color]))
 	_indices.append_array(PackedInt32Array([at, at + 1, at + 2, at, at + 2, at + 3]))
+	_uvs.append_array(PackedVector2Array([_white, _white, _white, _white]))
 	quad_count += 1
 	if _points.size() >= _batch_limit * 4:
 		_flush()
@@ -246,15 +341,21 @@ func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void
 func _flush() -> void:
 	if _points.is_empty():
 		return
-	_batches.append({"points": _points, "colors": _colors, "indices": _indices})
+	_batches.append({"points": _points, "colors": _colors, "indices": _indices, "uvs": _uvs})
 	_points = PackedVector2Array()
 	_colors = PackedColorArray()
 	_indices = PackedInt32Array()
+	_uvs = PackedVector2Array()
 
 
 func _draw() -> void:
+	var tex := PropArt.texture() if PropArt.ready() else null
 	for b: Dictionary in _batches:
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), b.indices, b.points, b.colors)
+		if tex:
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), b.indices, b.points, b.colors, b.uvs,
+				PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
+		else:
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), b.indices, b.points, b.colors)
 
 
 func _process(delta: float) -> void:

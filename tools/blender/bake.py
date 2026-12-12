@@ -1,6 +1,6 @@
 # P15: Kenney 3D 팩을 게임 입체 화면과 같은 카메라로 찍어 2D 프레임으로 굽는다 (기획안 9-4-1).
 # 실행: blender -b --factory-startup -P tools/blender/bake.py -- tools/blender/bake_config.json [종류] [이름]
-#   종류: characters | vehicles | furniture | scenes (생략하면 모두), 이름: 그 항목만 (예: firefighter)
+#   종류: characters | vehicles | furniture | props | scenes (생략하면 모두), 이름: 그 항목만 (예: firefighter)
 #   scenes = 사용자가 블렌더에서 확인한 장면(여러 사람 + 소품, 키프레임)을 그대로 굽는다 (2026-11-15, docs/motions.md)
 # 출력: <out_dir>/<종류>/<이름>/<동작>_<방향0~7>_<프레임>.png (+ 헬멧 띠 _stripe.png), 같은 폴더에 meta.json
 #   방향 k = 게임 칸 좌표에서 각도 k×45° (0 = +x, 화면 오른쪽 아래 / 2 = +y, 왼쪽 아래)
@@ -1028,6 +1028,79 @@ def bake_furniture(spec, scale):
     log("furniture", spec["name"], "done")
 
 
+def _recolor_orange(objs, to):
+    """모델이 쓰는 그림(색표)에서 주황빛 화소(빨강 > 초록 > 파랑, 빨강 - 파랑 큼)를 to 색으로 — 밝기 차이는 남긴다"""
+    import numpy as np
+    h = to.lstrip("#")
+    to = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]  # 그림 화소는 sRGB 값 그대로
+    done = set()
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        for slot in o.material_slots:
+            m = slot.material
+            if m is None or not m.use_nodes:
+                continue
+            for n in m.node_tree.nodes:
+                if n.type != "TEX_IMAGE" or n.image is None or n.image.name in done:
+                    continue
+                img = n.image
+                done.add(img.name)
+                px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+                r, g, b = px[:, 0], px[:, 1], px[:, 2]
+                mask = (r > g) & (g > b) & (r - b > 0.3) & (r > 0.5)
+                lum = 0.3 * r + 0.59 * g + 0.11 * b
+                ref = float(np.median(lum[mask])) if mask.any() else 1.0
+                k = np.clip(lum / max(ref, 0.01), 0.6, 1.3)
+                for c in range(3):
+                    px[mask, c] = np.clip(to[c] * k[mask], 0.0, 1.0)
+                img.pixels[:] = px.ravel()
+                img.update()
+                log("recolor", img.name, int(mask.sum()), "px")
+
+
+def bake_prop(spec, scale):
+    """바깥 소품 (2026-12-12 — 나무·가로등): Kenney 모델 하나를 높이 h_m 에 맞춰 (가로·세로 비율은 그대로) 1방향 또는 4방향으로 굽는다.
+    spec: name, pack(art_source/kenney 아래 폴더), model, h_m, dirs(1|4), rot(처음 돌림, 도)"""
+    sc = reset()
+    path = os.path.join(PACKS, spec["pack"], "Models", "GLB format", spec["model"] + ".glb")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in set(bpy.data.objects) - before]
+    root = bpy.data.objects.new("prop", None)
+    sc.collection.objects.link(root)
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+    # 색 바꾸기: Kenney 색표(colormap) 그림에서 주황빛 칸을 다른 색으로 (나무 줄기 — 게임 밤 화면은 따뜻한 색을 불처럼 밝게 하므로 갈색으로)
+    if spec.get("orange_to"):
+        _recolor_orange(new, spec["orange_to"])
+    upd()
+    mn, mx = bbox_world(new)
+    H = float(spec["h_m"])
+    s = H / max(0.01, mx.z - mn.z)
+    rot0 = mathutils.Matrix.Rotation(math.radians(float(spec.get("rot", 0.0))), 4, "Z")
+    base = rot0 @ mathutils.Matrix.Scale(s, 4) @ mathutils.Matrix.Translation((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z))
+    k = K * scale
+    # 둘레: 수평으로 가장 먼 점(돌려도 들어가게 대각선)으로 틀 크기
+    reach = max(mx.x - mn.x, mx.y - mn.y) * s * 0.75
+    span = reach * 2.0 * k + 8
+    frame = [int(math.ceil(span / 8.0) * 8), int(math.ceil((span * 0.75 + H * k * math.cos(ELEV) + 8) / 8.0) * 8)]
+    anchor = [frame[0] // 2, int(frame[1] - span * 0.375 - 4)]
+    setup_camera(sc, frame, anchor, scale, 0)
+    folder = os.path.join(OUT, "props", spec["name"])
+    dirs = int(spec.get("dirs", 4))
+    # 4방향: k = 0 처음 모습, k 마다 칸 좌표에서 시계 반대로 90° (가구와 같은 약속)
+    for kdir in range(dirs):
+        rz = mathutils.Matrix.Rotation(math.radians(90.0 * kdir), 4, "Z")
+        root.matrix_world = rz @ base
+        upd()
+        render_to(os.path.join(folder, "idle_%d_0.png" % kdir), frame)
+    write_meta(folder, {"kind": "props", "name": spec["name"], "frame": frame, "anchor": anchor, "scale": scale, "directions": dirs,
+                        "anims": {"idle": {"frames": 1}}, "h_m": H})
+    log("props", spec["name"], "done")
+
+
 # --- 확인한 장면 굽기 (2026-11-15) ---
 
 def bake_scene(spec):
@@ -1183,6 +1256,10 @@ def main():
         for spec in CFG["furniture"]["list"]:
             if ONLY_NAME in ("", spec["name"]):
                 bake_furniture(spec, CFG["furniture"]["scale"])
+    if ONLY_KIND in ("", "props"):
+        for spec in CFG.get("props", {}).get("list", []):
+            if ONLY_NAME in ("", spec["name"]):
+                bake_prop(spec, CFG["props"]["scale"])
     log("all done")
 
 

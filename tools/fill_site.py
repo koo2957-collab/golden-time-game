@@ -33,6 +33,8 @@ FILLS = {
         ],
         # 후착대 대기 줄 y69·y75 (차 폭 2.4m) 아래까지
         "cut_h": 80,
+        # 길 건너 보도 차도 쪽 끝에 가로등 (팔은 길 쪽 = 북 −y, dir 0)
+        "lamps": [[6, 66, 0], [26, 66, 0], [46, 66, 0]],
     },
 }
 
@@ -55,7 +57,10 @@ STANDARD = {
 
 def _standard(cfg: dict) -> dict:
     x0 = int(cfg["x0"])
-    out = {"void": [], "pave": [[0, 56, 60, 10]], "items": [], "cut_h": 66}
+    out = {"void": [], "pave": [[0, 56, 60, 10]], "items": [], "cut_h": 66,
+           # 가로등 (2026-12-12 사용자: Kenney 나무·가로등): 길 건너 보도(52줄) 차도 쪽 끝, 20m 마다, 팔은 길 쪽(북 −y, dir 0).
+           # 건물 쪽 보도는 차·대원이 일하는 곳이라 비운다
+           "lamps": [[6, 52, 0], [26, 52, 0], [46, 52, 0]]}
     if x0 > 0:
         w = 100 - x0
         out["void"].append([x0, 0, w, 38])
@@ -100,7 +105,14 @@ def fill(bid: str, dry: bool) -> None:
     paved = _paint(rows, spec.get("pave", []), ",", "-")
     data["floors"][0]["grid"] = ["".join(r) for r in rows]
     added = 0
-    for it in spec.get("items", []):
+    items = list(spec.get("items", []))
+    for x, y, d in spec.get("lamps", []):
+        # 보도('-') 칸에만 (지도마다 길 모양이 조금 다르다)
+        if 0 <= y < len(rows) and 0 <= x < len(rows[y]) and rows[y][x] == "-":
+            items.append({"kind": "lamp", "name": "가로등", "rect": [x, y, 1, 1], "dir": d})
+        else:
+            print("  %s: lamp (%d, %d) not sidewalk '%s'" % (bid, x, y, rows[y][x] if 0 <= y < len(rows) else "?"))
+    for it in items:
         if any(o.get("kind") == it["kind"] and o.get("rect") == it["rect"] for o in sur["items"]):
             continue
         it = dict(it)

@@ -228,6 +228,8 @@ func _parse(data: Dictionary) -> void:
 			"rect": Rect2i(int(sr[0]), int(sr[1]), int(sr[2]), int(sr[3])), "floors": int(it.get("floors", 1)),
 			# 그림 전용 (2026-12-12 빈 땅 채우기): 옥상 꾸밈(stair·units)·잔디의 나무 자리 [[x, y], …]
 			"roof": str(it.get("roof", "")), "trees": it.get("trees", []),
+			# 가로등(kind lamp, 2026-12-12): 팔 방향 (0 −y, 1 −x, 2 +y, 3 +x)
+			"dir": int(it.get("dir", 0)),
 		})
 	facade_style = data.get("facade_style", {})
 	for k in data.get("floor_numbers", {}):

@@ -242,9 +242,9 @@ func _run() -> void:
 	cui.open_info_dialog()
 	_check("현장 정보 버튼 → 현장 정보 창", cui.info_visible(), true)
 	cui._close(cui._info)
-	# 지휘관 명령 칸 (G3): 조를 안 고르면 명령 카드는 숨고, 지휘관 명령 칸은 늘 보인다. 보고 ▸ 지휘권 선언·보고 → 양식
+	# 지휘관 명령 칸 (G3): 지휘관만 고르면 명령 카드 칸에 지휘관 판(2026-12-12 a17b767 — Q 둘러보기·W 선언·보고 …), 지휘관 명령 칸은 늘 보인다. 보고 ▸ 지휘권 선언·보고 → 양식
 	var hud_board: Dictionary = world.hud.board_buttons
-	_check("지휘관 선택 → 명령 카드 숨김 · 지휘관 명령 칸 보임", [world.hud.card.set_name, world.hud._command_panel.visible, world.hud.board_groups["report"].is_visible_in_tree()], ["", false, true])
+	_check("지휘관 선택 → 지휘관 판 · 지휘관 명령 칸 보임", [world.hud.card.set_name, world.hud._command_panel.visible, world.hud.board_groups["report"].is_visible_in_tree()], ["commander", true, true])
 	_key(KEY_Q)
 	_check("고른 조가 없으면 Q 키는 아무 일도 하지 않는다", cui.any_dialog_open(), false)
 	hud_board["declare"].pressed.emit()

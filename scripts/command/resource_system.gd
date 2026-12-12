@@ -68,6 +68,9 @@ var alighting: Array[Dictionary] = []
 var commander: Firefighter
 const COMMANDER_ID := -1
 var _commander_dest := Vector2.ZERO
+## 선착대장이 내릴 때 설 자리를 다시 고르는 함수 (() -> Vector2, (-1,-1) = 그대로). CommandSystem 이 넣는다 —
+## 차가 다 자리를 잡은 뒤라 지휘관을 가리는 차를 피한다 (2026-12-12 사용자 결정, SiteSurvey.front_post)
+var commander_post_fn: Callable
 
 const DISMOUNT_PATH := "res://data/units/dismount.json"
 static var _dismount_cfg: Dictionary = {}
@@ -587,6 +590,10 @@ func _start_dismount(v: Vehicle, crews: Array[Crew], spots: Dictionary, tick: in
 	# 타고 온 사람 [{ff, id, dest}]
 	var riders: Array[Dictionary] = []
 	if with_commander:
+		if commander_post_fn.is_valid():
+			var p: Vector2 = commander_post_fn.call()
+			if p.x >= 0.0:
+				_commander_dest = p
 		riders.append({"ff": commander, "id": COMMANDER_ID, "dest": _commander_dest})
 	for c in crews:
 		var members := c.members()

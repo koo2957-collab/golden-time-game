@@ -327,6 +327,8 @@ func apply_scenario(data: Dictionary) -> void:
 			commander.prev_pos = post
 			commander.level = survey.building.levels()[0]
 			commander.prev_level = commander.level
+		# 내릴 때 차에 가리지 않는 자리로 다시 고른다 (2026-12-12 사용자 결정)
+		resources.commander_post_fn = func() -> Vector2: return survey.front_post(true)
 	entry_order_required = bool(data.get("entry_order_required", true))
 	resources.apply_scenario(data)
 	survey.apply_scenario(data)

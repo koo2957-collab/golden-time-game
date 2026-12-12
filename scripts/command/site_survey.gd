@@ -42,6 +42,12 @@ var _face_view: float
 var _post_min_m := 6.0
 var _post_max_m := 15.0
 var _post_bias := 0.5
+## 내릴 때 차에 가리지 않는 자리 (2026-12-12): 보는 사람 쪽 땅 방향(칸), 시선 기울기, 보일 몸 높이, 차체 여유, 펌프차에서 최대 거리 (칸)
+var _view_dir := Vector2(1, 1).normalized()
+var _view_rise := 1.165
+var _body_m := 0.9
+var _veh_margin := 0.8
+var _near_pump := 28.0
 var _min_tan: float
 var _ask_range: float
 var _ask_s: float
@@ -85,6 +91,13 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_res
 		_post_min_m = params.value("post_front_min_m")
 		_post_max_m = params.value("post_front_max_m")
 		_post_bias = params.value("post_front_bias")
+	if params.params.has("post_view_dir"):
+		var d: Array = params.params["post_view_dir"].get("value", [1, 1])
+		_view_dir = Vector2(float(d[0]), float(d[1])).normalized()
+		_view_rise = params.value("post_view_rise")
+		_body_m = params.value("post_body_m")
+		_veh_margin = params.value("post_vehicle_margin_m") / cell_m
+		_near_pump = params.value("post_near_pump_m") / cell_m
 
 
 ## 시나리오 site: faces(면 정보), lights(실내등), shoes(현관 신발), witnesses(관계인)
@@ -415,7 +428,9 @@ func evaluate_post(p: Vector2, level: int) -> Dictionary:
 ## A면 바깥으로 건물 높이 × caution_ratio(SOP 205-1.3) 만큼 — [post_front_min_m, post_front_max_m]로 자름(게임 설정값) —
 ## 면 가운데에서 B면 모퉁이 쪽으로 post_front_bias 만큼 비킨 곳 (면 폭 안 — A면 하나만 확인한 것이 된다, 둘러보기는 그대로 남는다).
 ## 그 칸이 못 서는 곳(벽·빈 칸)이거나 차도이면 가까운 바깥 칸을 찾는다. 못 찾으면 (-1, -1)
-func front_post() -> Vector2:
+## avoid_vehicles = true (선착 펌프차에서 내릴 때, 2026-12-12 사용자 결정): 현장에 선(설) 차가 기본 화면에서
+## 지휘관을 가리는 칸(hidden_by_vehicle)과 선착 펌프차에서 post_near_pump_m 밖인 칸은 뺀다
+func front_post(avoid_vehicles := false) -> Vector2:
 	var dirs := {"south": Vector2(0, 1), "north": Vector2(0, -1), "east": Vector2(1, 0), "west": Vector2(-1, 0)}
 	var fa := str(building.faces.get("A", "south"))
 	var fb := str(building.faces.get("B", ""))
@@ -437,6 +452,15 @@ func front_post() -> Vector2:
 	var best := Vector2(-1, -1)
 	var best_d := INF
 	var reach := 12
+	var bodies: Array[Dictionary] = []
+	if avoid_vehicles:
+		bodies = vehicle_bodies()
+	var pump: Vehicle = resources.first_pump() if avoid_vehicles and resources != null else null
+	var pump_at := Vector2.ZERO
+	if pump != null:
+		pump_at = pump.final_goal() if pump.moving else pump.pos
+	if avoid_vehicles:
+		reach = 24
 	for dy in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
 			var x := floori(want.x) + dx
@@ -450,11 +474,50 @@ func front_post() -> Vector2:
 			var p := Vector2(x + 0.5, y + 0.5)
 			if (p - edge).dot(n) < _post_min_m / building.cell_size_m * 0.5:
 				continue
+			if pump != null and p.distance_to(pump_at) > _near_pump:
+				continue
+			if not bodies.is_empty() and hidden_by_vehicle(p, bodies):
+				continue
 			var d := p.distance_squared_to(want)
 			if d < best_d:
 				best_d = d
 				best = p
 	return best
+
+
+## 현장에 있는 차(가는 중이면 설 자리)의 차체 바닥 [{poly: 여유만큼 키운 네 모서리, h: 높이 m}]
+func vehicle_bodies() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for v in units.vehicles:
+		if v.away:
+			continue
+		var at := v.final_goal() if v.moving else v.pos
+		var hd := v.heading
+		if v.moving and v.end_heading != Vector2.ZERO:
+			hd = v.end_heading.normalized()
+		var f := hd * (v.length_cells * 0.5 + _veh_margin)
+		var s := Vector2(-hd.y, hd.x) * (v.width_cells * 0.5 + _veh_margin)
+		out.append({"poly": PackedVector2Array([at - f - s, at + f - s, at + f + s, at - f + s]), "h": v.height_m})
+	return out
+
+
+## 기본 화면 방향에서 p에 선 사람의 가슴(post_body_m)이 차에 가리는가: 가슴에서 보는 사람 쪽으로 가는 시선
+## (땅 1m마다 post_view_rise m 올라감)이 차 높이보다 낮은 동안 차체 바닥을 지나면 가린다. 몸 폭은 양옆 두 줄을 더 본다
+func hidden_by_vehicle(p: Vector2, bodies: Array[Dictionary]) -> bool:
+	var cell_m := building.cell_size_m
+	var side := Vector2(-_view_dir.y, _view_dir.x) * (0.25 / cell_m)
+	for b in bodies:
+		var reach_m: float = (float(b.h) - _body_m) / _view_rise
+		if reach_m <= 0.0:
+			continue
+		var poly: PackedVector2Array = b.poly
+		var steps := ceili(reach_m / 0.2)
+		for o: Vector2 in [Vector2.ZERO, side, -side]:
+			for i in steps + 1:
+				var q: Vector2 = p + o + _view_dir * (reach_m * float(i) / float(steps) / cell_m)
+				if Geometry2D.is_point_in_polygon(q, poly):
+					return true
+	return false
 
 
 ## 발화층: 불이 난 구획 중 가장 높은 층 (불이 없으면 1층)

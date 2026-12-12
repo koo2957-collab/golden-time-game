@@ -40,3 +40,40 @@ func test_dev_scenario_keeps_spawn() -> void:
 	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH, false)
 	var p: Vector2 = sim.command.resources._commander_dest if sim.command.commander.aboard else sim.command.commander.pos
 	assert_eq(p, Vector2(6.5, 38.5), "개발 시나리오는 stand: spawn — 예전 자리")
+
+
+## 2026-12-12 사용자 결정: 선착 펌프차에서 내릴 때 현장에 선 차가 기본 화면에서 지휘관을 가리지 않는 자리로 다시 고른다
+## (선착 펌프차 인근 — SOP 104-1.1 ①, 가림·거리는 게임 설정값)
+func test_commander_not_hidden_by_vehicles_when_alighting() -> void:
+	for name in ["sop214_1_day_living", "sop213_1_apartment_3f", "stage3_3_warehouse"]:
+		var sim := SimWorld.from_scenario(DIR + name + ".json")
+		var res := sim.command.resources
+		res.clear_schedule()
+		res.arrival_drive = true
+		sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 3.0}))
+		var c := sim.command.commander
+		var picked := false
+		for i in roundi(150.0 / SimClock.TICK_DT):
+			sim.step_ticks(1)
+			if not c.aboard or res.alighting.any(func(a: Dictionary) -> bool: return int(a.ff) == ResourceSystem.COMMANDER_ID):
+				picked = true
+				break
+		assert_true(picked, name + " 선착대장이 내린다")
+		var dest: Vector2 = res._commander_dest
+		var survey := sim.command.survey
+		assert_true(not survey.hidden_by_vehicle(dest, survey.vehicle_bodies()), name + " 내릴 자리 %s 를 차가 가리지 않는다" % [dest])
+		var pump := res.first_pump()
+		var at := pump.final_goal() if pump.moving else pump.pos
+		assert_true(dest.distance_to(at) * sim.building.cell_size_m <= 14.0 + 0.01, name + " 선착 펌프차 인근")
+		assert_true("A" in survey.faces_visible_from(dest), name + " A면이 보인다")
+
+
+## 가림 판정: 차 바로 앞(보는 사람 쪽)은 보이고, 차 바로 뒤는 가린다
+func test_hidden_by_vehicle_geometry() -> void:
+	var sim := SimWorld.from_scenario(DIR + "sop214_1_day_living.json", false)
+	var survey := sim.command.survey
+	var poly := PackedVector2Array([Vector2(40, 40), Vector2(54, 40), Vector2(54, 45), Vector2(40, 45)])
+	var bodies: Array[Dictionary] = [{"poly": poly, "h": 3.0}]
+	assert_true(survey.hidden_by_vehicle(Vector2(47, 38.5), bodies), "차 뒤 0.75m 는 가린다")
+	assert_true(not survey.hidden_by_vehicle(Vector2(47, 47), bodies), "차 앞은 보인다")
+	assert_true(not survey.hidden_by_vehicle(Vector2(47, 30), bodies), "차 뒤 5m 는 머리 위로 보인다")

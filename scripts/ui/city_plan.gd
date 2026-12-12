@@ -34,6 +34,8 @@ var col_streets: Array[Vector2i] = []
 var pads: Array[Rect2i] = []
 ## 빈터·주차장
 var yards: Array[Rect2i] = []
+## 주차장 (2026-12-12): 현장·출동 경로를 가리지 않으려고 1층 이하로 낮춰야 했던 필지 — 넓고 평평한 상자 대신
+var parking: Array[Rect2i] = []
 ## 건물 [{rect: Rect2i, floors: int, shade: float, roof: Rect2i(없으면 크기 0), kind: "building"·"station", seed: int}] — 뒤(북서)에서 앞 순서
 var lots: Array[Dictionary] = []
 ## 안전센터 {rect, floors} (lots에도 들어 있다)
@@ -119,6 +121,7 @@ func generate(map_size: Vector2i, road_rows: Vector2i, p_seed: int, lane_y := -1
 	# 블록마다 필지·건물
 	pads.clear()
 	yards.clear()
+	parking.clear()
 	lots.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed
@@ -226,6 +229,9 @@ func _add_lot(r: Rect2i, rng: RandomNumberGenerator) -> void:
 		return
 	var cap := max_floors(rect)
 	var roof := Rect2i()
+	if floors > cap and cap <= int(num("parking_cap_floors", 1)):
+		parking.append(rect)
+		return
 	if floors > cap:
 		floors = cap
 	elif floors >= 3 and want_roof:

@@ -717,6 +717,23 @@
    }
   ]
  },
+ "buildings": {
+  "note": "현장 둘레 집 (2026-12-12 사용자: 그림 바꾸기 2단계 — 현장 옆 건물을 Kenney 상가 건물로, 크림색). 목록은 data/buildings/*.json 의 surroundings kind house 에서 크기(칸)·층수마다 자동으로. 긴 쪽 piece_m 마다 한 채, 층수에 맞는 모델을 칸·높이에 맞춰 늘린다",
+  "pack": "kenney_city-kit-commercial_2.1",
+  "scale": 0.6,
+  "floor_m": 3.0,
+  "fit": 0.94,
+  "piece_m": 8.0,
+  "roof_extra_m": 3.0,
+  "light_to": "#efe5cf",
+  "models_by_floors": {
+   "1": ["building-e", "building-c"],
+   "2": ["building-c", "building-e"],
+   "3": ["building-a", "building-b", "building-h"],
+   "4": ["building-f", "building-i", "building-g"],
+   "5": ["building-l", "building-j"]
+  }
+ },
  "props": {
   "note": "바깥 소품 (2026-12-12 사용자: Kenney 로 나무·가로등부터). 높이 h_m 에 맞춰 비율 그대로. 나무는 둥글어 1방향, 가로등은 팔 방향이 있어 4방향",
   "scale": 1.0,

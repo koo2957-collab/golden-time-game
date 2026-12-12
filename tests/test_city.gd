@@ -282,7 +282,12 @@ func test_ground_below_site_is_city() -> void:
 		assert_true(not r.intersects(Rect2i(Vector2i.ZERO, map)), "건물이 현장 지도와 안 겹친다 %s" % r)
 		if r.intersects(below):
 			lot_found = true
-	assert_true(lot_found, "지도 아래 땅에 건물")
+	# 현장 바로 아래는 높이면 현장을 가리므로 주차장이 될 수 있다 (2026-12-12)
+	for r: Rect2i in plan.parking:
+		assert_true(not r.intersects(Rect2i(Vector2i.ZERO, map)), "주차장이 현장 지도와 안 겹친다 %s" % r)
+		if r.intersects(below):
+			lot_found = true
+	assert_true(lot_found, "지도 아래 땅에 건물이나 주차장")
 
 
 ## 건물 둘레 그림(surroundings)은 지도 안에만 — 지도 밖은 도시 배경의 길(서쪽·북쪽 6m)이라 그 위에 집이 서면 안 된다 (2026-12-12 사용자: 주택 서쪽 옆집이 길 위에)
@@ -296,3 +301,15 @@ func test_surroundings_stay_inside_map() -> void:
 			var a: Array = item.rect
 			var r := Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))
 			assert_true(site.encloses(r), "%s %s %s 가 지도 안" % [path, item.get("name", item.get("kind")), r])
+
+
+## 낮춰야 1층이 되는 필지는 넓고 평평한 상자 대신 주차장으로 (2026-12-12 그림 바꾸기 2단계) — 건물과 겹치지 않고, 그 자리 높이 제한은 1층
+func test_low_lots_become_parking() -> void:
+	var plan := _plan()
+	assert_true(not plan.parking.is_empty(), "주차장이 있다 (%d)" % plan.parking.size())
+	for r: Rect2i in plan.parking:
+		assert_true(plan.max_floors(r) <= int(plan.num("parking_cap_floors", 1)), "주차장 자리는 높이 제한이 1층 %s" % r)
+		for lot: Dictionary in plan.lots:
+			assert_true(not r.intersects(lot.rect as Rect2i), "주차장과 건물이 겹치지 않는다 %s" % r)
+	var again := _plan()
+	assert_eq(again.parking, plan.parking, "같은 씨앗이면 같은 주차장")

@@ -42,6 +42,12 @@ func _run() -> void:
 	cam.zoom = Vector2(0.5, 0.5)
 	var b: Rect2 = cam.bounds
 	var spots := {"c": b.get_center(), "l": Vector2(b.position.x, b.get_center().y), "r": Vector2(b.end.x, b.get_center().y), "t": Vector2(b.get_center().x, b.position.y), "b": Vector2(b.get_center().x, b.end.y)}
+	# 둘레 집마다 (Kenney 건물 그림 점검, 2026-12-12)
+	var hi := 0
+	for it: Dictionary in sim.building.surroundings:
+		if it.kind == "house":
+			spots["h%d" % hi] = (world.projections[0] as IsoProjection).to_screen(Rect2(it.rect).get_center(), 6.0)
+			hi += 1
 	for k: String in spots:
 		cam.position = spots[k]
 		for i in 6:

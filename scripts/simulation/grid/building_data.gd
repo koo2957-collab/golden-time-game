@@ -230,6 +230,8 @@ func _parse(data: Dictionary) -> void:
 			"roof": str(it.get("roof", "")), "trees": it.get("trees", []),
 			# 가로등(kind lamp, 2026-12-12): 팔 방향 (0 −y, 1 −x, 2 +y, 3 +x)
 			"dir": int(it.get("dir", 0)),
+			# 집 그림의 정면(가게·출입구) 쪽: s(남, 기본) | n(북) — 길 쪽을 보게 (2026-12-12)
+			"front": str(it.get("front", "s")),
 		})
 	facade_style = data.get("facade_style", {})
 	for k in data.get("floor_numbers", {}):

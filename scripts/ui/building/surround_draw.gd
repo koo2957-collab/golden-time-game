@@ -103,6 +103,8 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night :
 		if prop(item) and (not exterior or not PropArt.ready()):
 			continue
 		var h := height_of(b, proj, item, exterior)
+		# Kenney 건물 그림 (2026-12-12 그림 바꾸기 2단계): 외부 화면이고 다 높이로 그릴 때만 — 낮춰 그려야 하면(현장을 가림) 상자
+		var art := building_art(item) if exterior and item.kind == "house" and h >= float(item.floors) * num("floor_m", 3.0) - num("art_cap_tolerance_m", 0.5) else null
 		var v := view_rect(proj, Rect2(item.rect))
 		var s := minf(v.size.x, v.size.y)
 		if s <= 0.0:
@@ -124,8 +126,12 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night :
 			var w1 := proj.world_cell(cv.end)
 			var wr := Rect2(Vector2(minf(w0.x, w1.x), minf(w0.y, w1.y)), (w0 - w1).abs())
 			var ch := {"rect": wr, "item": item, "index": i, "h": h, "d": d, "night": night, "exterior": exterior}
-			ch["mesh"] = build_mesh(proj, ch)
-			ch["props"] = prop_mesh(proj, ch)
+			if art:
+				ch["mesh"] = Tris.new()
+				ch["props"] = building_piece(proj, ch, art)
+			else:
+				ch["mesh"] = build_mesh(proj, ch)
+				ch["props"] = prop_mesh(proj, ch)
 			out.append(ch)
 	return out
 
@@ -137,8 +143,51 @@ static func draw_chunk(ci: CanvasItem, ch: Dictionary) -> void:
 		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), m.idx, m.pts, m.cols)
 	var pm: Dictionary = ch.get("props", {})
 	if not pm.is_empty() and not (pm.idx as PackedInt32Array).is_empty():
+		var tex: Texture2D = pm.get("tex", PropArt.texture())
 		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), pm.idx, pm.pts, pm.cols, pm.uvs,
-			PackedInt32Array(), PackedFloat32Array(), PropArt.texture().get_rid())
+			PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
+
+
+## 둘레 집의 구운 그림 묶음 (tools/blender/bake.py buildings — 크기·층수마다 하나, 이름 buildings_<가로>x<세로>_<층>). 없으면 null
+static func building_art(item: Dictionary) -> SpriteArt.SpriteSet:
+	var r: Rect2i = item.rect
+	var front := "_n" if str(item.get("front", "s")) == "n" else ""
+	return SpriteArt.get_set("buildings_%dx%d_%d%s" % [r.size.x, r.size.y, int(item.floors), front])
+
+
+## 건물 그림에서 이 조각(땅 띠 ch.rect)에 속하는 부분: 띠를 높이까지 세운 상자의 화면 모양으로 잘라 그린다.
+## 사람·차와 앞뒤 순서를 지금 상자 조각과 같게 맞추려고 (그림 하나를 통째로 그리면 옆을 지나는 대원이 잘못 가려진다)
+static func building_piece(proj: IsoProjection, ch: Dictionary, art: SpriteArt.SpriteSet) -> Dictionary:
+	var item: Dictionary = ch.item
+	var cell: Array = (art.anims.idle.cells as Dictionary).get("%d_0" % posmod(proj.turn, 4), [])
+	if cell.is_empty():
+		return {}
+	var tex: Texture2D = art.pages[int(cell[0])]
+	var k := 1.0 / art.scale
+	var feet := proj.to_screen(Rect2(item.rect).get_center(), 0.0)
+	var tl := feet + Vector2(float(cell[5]), float(cell[6])) * k
+	var size := Vector2(float(cell[3]), float(cell[4])) * k
+	var src := Vector2(float(cell[1]), float(cell[2]))
+	var ts := Vector2(tex.get_width(), tex.get_height())
+	var r: Rect2 = ch.rect
+	var top := float(item.floors) * num("floor_m", 3.0) + num("art_roof_m", 3.5)
+	var ground: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	var hull := PackedVector2Array()
+	for g: Vector2 in ground:
+		hull.append(proj.to_screen(g, 0.0))
+		hull.append(proj.to_screen(g, top))
+	hull = Geometry2D.convex_hull(hull)
+	var box := PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + size, tl + Vector2(0, size.y)])
+	var pm := {"pts": PackedVector2Array(), "uvs": PackedVector2Array(), "cols": PackedColorArray(), "idx": PackedInt32Array(), "tex": tex}
+	for poly: PackedVector2Array in Geometry2D.intersect_polygons(hull, box):
+		var at: int = (pm.pts as PackedVector2Array).size()
+		for p: Vector2 in poly:
+			pm.pts.append(p)
+			pm.uvs.append(((p - tl) / k + src) / ts)
+			pm.cols.append(Color.WHITE)
+		for t in range(1, poly.size() - 1):
+			pm.idx.append_array(PackedInt32Array([at, at + t, at + t + 1]))
+	return pm
 
 
 ## 조각 안의 구운 그림 (잔디의 나무·가로등 — PropArt, 2026-12-12). 외부 화면이고 그림이 있을 때만 — 없으면 빈 것 (나무는 build_mesh 가 도형으로)

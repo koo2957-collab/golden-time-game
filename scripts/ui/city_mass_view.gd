@@ -95,6 +95,8 @@ func build_mesh() -> void:
 		_rect(Rect2(pad), 0.0, _color("pad", Color("d4d6d1")))
 	for yard in plan.yards:
 		_rect(Rect2(yard), 0.0, _color("yard", Color("c3c6c1")))
+	for lot in plan.parking:
+		_parking(Rect2(lot))
 	# 중앙선: 길마다 한 줄
 	for r in plan.row_streets:
 		_rect(Rect2(bounds.position.x, (r.x + r.y) * 0.5 - 0.15, bounds.size.x, 0.3), 0.0, Color(lane, 0.6))
@@ -115,37 +117,15 @@ func build_mesh() -> void:
 			for q in ShadowDraw.sweep_quads(ShadowDraw.rect_points(Rect2(lot.rect as Rect2i)), off):
 				_quad(proj.to_screen(q[0]), proj.to_screen(q[1]), proj.to_screen(q[2]), proj.to_screen(q[3]), shade)
 	# 건물 (뒤에서 앞으로 — 외부 화면을 돌렸으면 돌린 방향의 깊이로 다시 줄 세운다, 2026-12-11)
-	# 가로수·가로등(구운 그림, 2026-12-12)도 같은 줄에 세워 건물과 앞뒤가 맞게 그린다
-	var lots: Array = plan.lots
-	if proj.turn != 0 or not props.is_empty():
-		lots = plan.lots.duplicate()
-		lots.append_array(props)
-		lots.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
-			return _depth_of(a) < _depth_of(c))
-	for lot: Dictionary in lots:
-		if lot.has("prop"):
-			var feet := proj.to_screen(lot.at as Vector2, 0.0)
-			if PropArt.add(_points, _uvs, _colors, _indices, str(lot.prop), int(lot.dir), proj.turn, feet, 1.0,
-					PropArt.tint_of(str(lot.prop))):
-				prop_count += 1
-				if lit and lot.prop == "street_lamp":
-					_lamp_head(lot)
-				if _points.size() >= _batch_limit * 4:
-					_flush()
-			continue
-		var rect := Rect2(lot.rect as Rect2i)
-		var h := float(lot.floors) * floor_m
-		var shade := float(lot.shade)
-		var station: bool = lot.kind == "station"
-		var top := _color("station_top", Color("c0392b")) if station else _shade(_color("top", Color("f5f5f2")), shade)
-		var south := _color("station_south", Color("e7d9d6")) if station else _shade(_color("south", Color("dbdee0")), shade)
-		var east := _color("station_east", Color("cdbcb9")) if station else _shade(_color("east", Color("c2c5c9")), shade)
-		_box(rect, 0.0, h, top, south, east)
-		if lit:
-			_windows(lot, rect, floor_m, 0.9 if station else plan.num("window_lit_ratio", 0.3) * night)
-		var roof: Rect2i = lot.roof
-		if roof.size.x > 0 and not DisplaySettings.low_spec:
-			_box(Rect2(roof), h, h + plan.num("roof_m", 2.5), top, south, east)
+	# 가로수·가로등(구운 그림, 2026-12-12): 블록마다 [안 보이는 쪽(뒤) 보도 소품 → 블록 건물 → 보이는 쪽(앞) 보도 소품],
+	# 블록은 깊이 순. 큰 건물은 가운데 깊이 하나로는 옆 보도의 나무와 앞뒤가 틀린다
+	for g: Dictionary in _draw_groups(props):
+		for pr: Dictionary in g.back:
+			_draw_prop(pr, lit)
+		for lot: Dictionary in g.lots:
+			_draw_lot(lot, lit, floor_m)
+		for pr: Dictionary in g.front:
+			_draw_prop(pr, lit)
 	_flush()
 
 
@@ -153,6 +133,65 @@ func _depth_of(item: Dictionary) -> float:
 	if item.has("prop"):
 		return proj.depth(item.at as Vector2)
 	return proj.depth(Rect2(item.rect as Rect2i).get_center())
+
+
+## 그리는 묶음 [{back, lots, front}] — 블록(plan.pads)마다, 블록 가운데 깊이 순. 블록 밖 건물은 따로 한 묶음씩
+func _draw_groups(props: Array) -> Array:
+	var groups: Array = []
+	var by_pad := {}
+	for i in plan.pads.size():
+		var g := {"key": proj.depth(Rect2(plan.pads[i]).get_center()), "back": [], "lots": [], "front": []}
+		by_pad[i] = g
+		groups.append(g)
+	for lot: Dictionary in plan.lots:
+		var c := Rect2(lot.rect as Rect2i).get_center()
+		var home := -1
+		for i in plan.pads.size():
+			if Rect2(plan.pads[i]).has_point(c):
+				home = i
+				break
+		if home >= 0:
+			by_pad[home].lots.append(lot)
+		else:
+			groups.append({"key": proj.depth(c), "back": [], "lots": [lot], "front": []})
+	for pr: Dictionary in props:
+		var g: Dictionary = by_pad.get(int(pr.get("pad", -1)), {})
+		if g.is_empty():
+			continue
+		# 길 쪽 법선이 화면 앞(보는 사람 쪽)을 보면 앞 보도
+		(g.front if proj.front(pr.n as Vector2) else g.back).append(pr)
+	for g: Dictionary in groups:
+		(g.lots as Array).sort_custom(func(a: Dictionary, c: Dictionary) -> bool: return _depth_of(a) < _depth_of(c))
+		(g.back as Array).sort_custom(func(a: Dictionary, c: Dictionary) -> bool: return _depth_of(a) < _depth_of(c))
+		(g.front as Array).sort_custom(func(a: Dictionary, c: Dictionary) -> bool: return _depth_of(a) < _depth_of(c))
+	groups.sort_custom(func(a: Dictionary, c: Dictionary) -> bool: return float(a.key) < float(c.key))
+	return groups
+
+
+func _draw_prop(pr: Dictionary, lit: bool) -> void:
+	var feet := proj.to_screen(pr.at as Vector2, 0.0)
+	if PropArt.add(_points, _uvs, _colors, _indices, str(pr.prop), int(pr.dir), proj.turn, feet, 1.0, PropArt.tint_of(str(pr.prop))):
+		prop_count += 1
+		if lit and pr.prop == "street_lamp":
+			_lamp_head(pr)
+		if _points.size() >= _batch_limit * 4:
+			_flush()
+
+
+func _draw_lot(lot: Dictionary, lit: bool, floor_m: float) -> void:
+	var rect := Rect2(lot.rect as Rect2i)
+	var h := float(lot.floors) * floor_m
+	var shade := float(lot.shade)
+	var station: bool = lot.kind == "station"
+	var top := _color("station_top", Color("c0392b")) if station else _shade(_color("top", Color("f5f5f2")), shade)
+	var south := _color("station_south", Color("e7d9d6")) if station else _shade(_color("south", Color("dbdee0")), shade)
+	var east := _color("station_east", Color("cdbcb9")) if station else _shade(_color("east", Color("c2c5c9")), shade)
+	_box(rect, 0.0, h, top, south, east)
+	if lit:
+		_windows(lot, rect, floor_m, 0.9 if station else plan.num("window_lit_ratio", 0.3) * night)
+	var roof: Rect2i = lot.roof
+	if roof.size.x > 0 and not DisplaySettings.low_spec:
+		_box(Rect2(roof), h, h + plan.num("roof_m", 2.5), top, south, east)
 
 
 ## 가로수·가로등 자리 [{prop, at(칸), dir}] — 현장 가까운 블록 보도에. 가로등 팔은 길 쪽 (dir 0 −y, 1 −x, 2 +y, 3 +x).
@@ -163,9 +202,10 @@ func street_props() -> Array:
 	var lamp_gap := maxf(8.0, PropArt.num("city_lamp_spacing_cells", 40))
 	var corner := PropArt.num("city_corner_gap_cells", 6)
 	var reach := PropArt.num("city_reach_cells", 220)
-	var site := Rect2(plan.map_rect).grow(1.0)
-	for pad: Rect2i in plan.pads:
-		var r := Rect2(pad)
+	# 현장 지도 가장자리에서 3칸(1.5m) 안은 비운다 — 지도 끝에 선 둘레 집 밑에 나무가 끼지 않게
+	var site := Rect2(plan.map_rect).grow(3.0)
+	for pi in plan.pads.size():
+		var r := Rect2(plan.pads[pi])
 		if r.grow(reach).has_point(plan.site_center) == false:
 			continue
 		# 변: [시작, 끝, 길 쪽 법선, 가로등 방향]
@@ -188,9 +228,9 @@ func street_props() -> Array:
 					if site.has_point(at) or at.distance_to(plan.site_center) > reach:
 						continue
 					if kind == 0:
-						out.append({"prop": PropArt.tree_at(at), "at": at, "dir": 0})
+						out.append({"prop": PropArt.tree_at(at), "at": at, "dir": 0, "pad": pi, "n": n})
 					else:
-						out.append({"prop": "street_lamp", "at": at, "dir": int(e[3])})
+						out.append({"prop": "street_lamp", "at": at, "dir": int(e[3]), "pad": pi, "n": n})
 	return out
 
 
@@ -217,6 +257,27 @@ func _crosswalks() -> void:
 				while x + 1.0 <= c.y - 1.0:
 					_rect(Rect2(x, y0, 1.0, 4.0), 0.0, white)
 					x += 2.0
+
+
+## 주차장: 아스팔트 + 긴 변을 따라 두 줄 주차 칸 선
+func _parking(r: Rect2) -> void:
+	_rect(r, 0.0, _color("parking", Color("4a525c")))
+	var line := _color("stall_line", Color("d9dde1"))
+	var along_x := r.size.x >= r.size.y
+	var step := maxf(2.0, plan.num("parking_stall_cells", 5))
+	var depth := (r.size.y if along_x else r.size.x) * 0.38
+	var t := (r.position.x if along_x else r.position.y) + step
+	var end := r.end.x if along_x else r.end.y
+	while t < end - 1.0:
+		for side in 2:
+			var a: Vector2
+			if along_x:
+				a = Vector2(t - 0.1, r.position.y + 0.5 if side == 0 else r.end.y - 0.5 - depth)
+				_rect(Rect2(a, Vector2(0.2, depth)), 0.0, line)
+			else:
+				a = Vector2(r.position.x + 0.5 if side == 0 else r.end.x - 0.5 - depth, t - 0.1)
+				_rect(Rect2(a, Vector2(depth, 0.2)), 0.0, line)
+		t += step
 
 
 ## 가로등 (밤): 길가에 따뜻한 점 + 옅은 빛 번짐. 화면에 들어오는 곳만.

@@ -1,6 +1,6 @@
 # P15: Kenney 3D 팩을 게임 입체 화면과 같은 카메라로 찍어 2D 프레임으로 굽는다 (기획안 9-4-1).
 # 실행: blender -b --factory-startup -P tools/blender/bake.py -- tools/blender/bake_config.json [종류] [이름]
-#   종류: characters | vehicles | furniture | props | scenes (생략하면 모두), 이름: 그 항목만 (예: firefighter)
+#   종류: characters | vehicles | furniture | props | buildings | scenes (생략하면 모두), 이름: 그 항목만 (예: firefighter)
 #   scenes = 사용자가 블렌더에서 확인한 장면(여러 사람 + 소품, 키프레임)을 그대로 굽는다 (2026-11-15, docs/motions.md)
 # 출력: <out_dir>/<종류>/<이름>/<동작>_<방향0~7>_<프레임>.png (+ 헬멧 띠 _stripe.png), 같은 폴더에 meta.json
 #   방향 k = 게임 칸 좌표에서 각도 k×45° (0 = +x, 화면 오른쪽 아래 / 2 = +y, 왼쪽 아래)
@@ -1059,6 +1059,118 @@ def _recolor_orange(objs, to):
                 log("recolor", img.name, int(mask.sum()), "px")
 
 
+def _recolor_light(objs, to):
+    """색표에서 거의 흰 칸(밝고 색이 옅은 화소 — Kenney 건물 벽)을 to 색으로 (밝기 차이는 남긴다)"""
+    import numpy as np
+    h = to.lstrip("#")
+    to = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    done = set()
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        for slot in o.material_slots:
+            m = slot.material
+            if m is None or not m.use_nodes:
+                continue
+            for n in m.node_tree.nodes:
+                if n.type != "TEX_IMAGE" or n.image is None or n.image.name in done:
+                    continue
+                img = n.image
+                done.add(img.name)
+                px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+                mx = px[:, :3].max(axis=1)
+                mn = px[:, :3].min(axis=1)
+                mask = (mn > 0.7) & (mx - mn < 0.14)
+                lum = 0.3 * px[:, 0] + 0.59 * px[:, 1] + 0.11 * px[:, 2]
+                k = np.clip(lum / max(float(np.median(lum[mask])) if mask.any() else 1.0, 0.01), 0.7, 1.15)
+                for c in range(3):
+                    px[mask, c] = np.clip(to[c] * k[mask], 0.0, 1.0)
+                img.pixels[:] = px.ravel()
+                img.update()
+                log("recolor light", img.name, int(mask.sum()), "px")
+
+
+def building_specs():
+    """현장 지도 둘레의 집(surroundings kind house)마다 크기(칸)·층수 → 구울 목록 (같은 크기는 한 번). 이름 = <가로>x<세로>_<층>"""
+    import glob
+    out = {}
+    for path in sorted(glob.glob(os.path.join(PROJECT, "data", "buildings", "*.json"))):
+        data = json.load(open(path, encoding="utf-8"))
+        for it in data.get("surroundings", {}).get("items", []):
+            if it.get("kind", "house") != "house":
+                continue
+            w, h = int(it["rect"][2]), int(it["rect"][3])
+            floors = int(it.get("floors", 1))
+            front = it.get("front", "s")
+            name = "%dx%d_%d%s" % (w, h, floors, "_n" if front == "n" else "")
+            out[name] = {"name": name, "cells": [w, h], "floors": floors, "front": front}
+    return list(out.values())
+
+
+def bake_building(spec, cfg):
+    """둘레 집 하나 (2026-12-12 그림 바꾸기 2단계): 칸 크기 안에 Kenney 상가 건물을 긴 쪽으로 piece_m 마다 한 채씩 나란히,
+    층수에 맞는 모델을 골라 그 칸·높이에 맞춰 늘린다. 흰 벽은 크림색. 정면(Kenney 앞)은 +y(남, 길 쪽). 4방향 (가구와 같은 약속)"""
+    sc = reset()
+    cell = CAM["cell_m"]
+    L, W = spec["cells"][0] * cell, spec["cells"][1] * cell
+    floors = int(spec["floors"])
+    H = floors * float(cfg.get("floor_m", 3.0))
+    fit = float(cfg.get("fit", 0.94))
+    models = cfg["models_by_floors"].get(str(min(floors, max(int(k) for k in cfg["models_by_floors"]))), [])
+    along_x = L >= W
+    long_m = L if along_x else W
+    n = max(1, int(round(long_m / float(cfg.get("piece_m", 8.0)))))
+    root = bpy.data.objects.new("building", None)
+    sc.collection.objects.link(root)
+    pack = os.path.join(PACKS, cfg["pack"], "Models", "GLB format")
+    seed = sum(ord(ch) for ch in spec["name"])
+    every = []
+    for i in range(n):
+        model = models[(i + seed) % len(models)]
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(pack, model + ".glb"))
+        new = [o for o in set(bpy.data.objects) - before]
+        every += new
+        mn, mx = bbox_world(new)
+        holder = bpy.data.objects.new(model, None)
+        sc.collection.objects.link(holder)
+        for o in new:
+            if o.parent is None:
+                o.parent = holder
+        # 이 채의 칸: 긴 쪽 n 등분 (틈은 fit 만큼)
+        pl = (long_m / n) * fit
+        pw = (W if along_x else L) * fit
+        sx, sy = (pl, pw) if along_x else (pw, pl)
+        c = -long_m / 2 + long_m / n * (i + 0.5)
+        # 칸 좌표 → Blender: X = x, Y = -y. along_x 면 x 로, 아니면 y 로 늘어놓는다 (북쪽(−y)이 i=0)
+        off = (c, 0.0) if along_x else (0.0, -c)
+        holder.matrix_world = mathutils.Matrix.Translation((off[0], off[1], 0.0)) \
+            @ mathutils.Matrix.Diagonal((sx / (mx.x - mn.x), sy / (mx.y - mn.y), H / max(0.01, mx.z - mn.z), 1.0)) \
+            @ mathutils.Matrix.Rotation(0.0 if spec.get("front") == "n" else math.pi, 4, "Z") \
+            @ mathutils.Matrix.Translation((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z))
+        # (위 돌림 — Kenney 건물 앞(가게·출입구)은 Blender +Y(칸 −y, 북). 정면 남(기본)이면 180° 돌려 길 쪽으로. 가운데 기준이라 크기는 그대로)
+        holder.parent = root
+    if cfg.get("light_to"):
+        _recolor_light(every, cfg["light_to"])
+    upd()
+    k = K * float(cfg["scale"])
+    # 땅 마름모 반폭(px) = (L+W)/2 × 칸 반폭 비율 — 화면 1m(시선 수직) = K px, 땅 대각선 방향 1m = K/√2 px
+    half = (L + W) / 2.0 * K / math.sqrt(2.0) * float(cfg["scale"])
+    ground_h = half * CAM["half_h_px"] / CAM["half_w_px"]
+    frame = [int(math.ceil((half * 2 + 16) / 8.0) * 8),
+             int(math.ceil((ground_h * 2 + (H + float(cfg.get("roof_extra_m", 3.0))) * k * math.cos(ELEV) + 16) / 8.0) * 8)]
+    anchor = [frame[0] // 2, int(frame[1] - ground_h - 8)]
+    setup_camera(sc, frame, anchor, float(cfg["scale"]), 0)
+    folder = os.path.join(OUT, "buildings", spec["name"])
+    for kdir in range(4):
+        root.matrix_world = mathutils.Matrix.Rotation(math.radians(90.0 * kdir), 4, "Z")
+        upd()
+        render_to(os.path.join(folder, "idle_%d_0.png" % kdir), frame)
+    write_meta(folder, {"kind": "buildings", "name": spec["name"], "frame": frame, "anchor": anchor, "scale": float(cfg["scale"]),
+                        "directions": 4, "anims": {"idle": {"frames": 1}}, "cells": spec["cells"], "floors": floors, "h_m": H})
+    log("building", spec["name"], n, "pieces done")
+
+
 def bake_prop(spec, scale):
     """바깥 소품 (2026-12-12 — 나무·가로등): Kenney 모델 하나를 높이 h_m 에 맞춰 (가로·세로 비율은 그대로) 1방향 또는 4방향으로 굽는다.
     spec: name, pack(art_source/kenney 아래 폴더), model, h_m, dirs(1|4), rot(처음 돌림, 도)"""
@@ -1260,6 +1372,10 @@ def main():
         for spec in CFG.get("props", {}).get("list", []):
             if ONLY_NAME in ("", spec["name"]):
                 bake_prop(spec, CFG["props"]["scale"])
+    if ONLY_KIND in ("", "buildings") and "buildings" in CFG:
+        for spec in building_specs():
+            if ONLY_NAME in ("", spec["name"]):
+                bake_building(spec, CFG["buildings"])
     log("all done")
 
 

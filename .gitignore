@@ -34,3 +34,4 @@ __pycache__/
 /*.lnk
 /docs/references/art/*.webp
 /docs/references/old/
+/art_source/ambientcg/

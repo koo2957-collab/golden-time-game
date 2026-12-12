@@ -1,0 +1,142 @@
+{
+ "note": "tools/prep_surfaces.py 가 만든다 — 직접 고치지 않는다",
+ "source": "ambientCG (ambientcg.com), CC0",
+ "white": [
+  16,
+  16,
+  256,
+  256
+ ],
+ "entries": {
+  "wall:brick": {
+   "rect": [
+    304,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Bricks059"
+  },
+  "roof:brick": {
+   "rect": [
+    592,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "wall:concrete": {
+   "rect": [
+    880,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "roof:concrete": {
+   "rect": [
+    592,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "wall:dryvit": {
+   "rect": [
+    1168,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Plaster003"
+  },
+  "roof:dryvit": {
+   "rect": [
+    592,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "wall:panel": {
+   "rect": [
+    1456,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.5,
+   "src": "CorrugatedSteel005"
+  },
+  "roof:panel": {
+   "rect": [
+    1744,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.5,
+   "src": "CorrugatedSteel005"
+  },
+  "surround:0": {
+   "rect": [
+    2032,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Plaster003"
+  },
+  "surround:1": {
+   "rect": [
+    2320,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "surround:2": {
+   "rect": [
+    2608,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Plaster003"
+  },
+  "surround:3": {
+   "rect": [
+    2896,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 3.0,
+   "src": "Concrete034"
+  },
+  "surround:4": {
+   "rect": [
+    3184,
+    16,
+    256,
+    256
+   ],
+   "tile_m": 2.0,
+   "src": "Plaster003"
+  }
+ }
+}

@@ -116,7 +116,7 @@
     },
     {
      "path": "scripts/ui/building/floor_layer.gd",
-     "lines": 8280,
+     "lines": 8373,
      "class": "FloorLayer",
      "doc": "입체(아이소메트릭) 화면의 층 하나 (R17: IsoView가 층마다 하나씩 둔다). 시뮬레이션 상태를 읽어 매 프레임 그린다. 그리는 순서 (뒤 → 앞): 1) 바닥 타일, 방 이름, 선택한 조의 경로 2) 대각선(x + y) 순서로 벽·문·창·가구·화염·대원 (앞에 있는 것이 나중에 그려져 뒤를 가린다) 3) 연기층: 천장에서 계산된 깊이만큼 내려온 반"
     },
@@ -139,8 +139,14 @@
      "doc": "헤드랜턴 빛 (2026-12-08 사용자: 빛이 평평한 회색 삼각형 같다 → 입체적으로). FloorLayer 의 자식. 덧칠(가산)로 그려 겹치면 밝아지고 연기·벽을 밝힌다 — 회색 막이 아니라 빛으로 보인다. 불빛 번짐(FireGlowLayer)과 같은 방식. FloorLayer 가 대원마다 다각형 [점들, 색들]을 모아 polys 에 넣고 다시 그리게"
     },
     {
+     "path": "scripts/ui/building/surface_art.gd",
+     "lines": 133,
+     "class": "SurfaceArt",
+     "doc": "외장재 사진 텍스처 (2026-12-12 사용자 결정: 실사 느낌, ambientCG CC0). tools/prep_surfaces.py 가 만든 art/textures/surfaces.png 한 장(맨 앞 흰 칸 + 재질 칸)을 쓴다. 텍스처 반복(repeat) 없이 면을 그림 한 장 크기(tile_m)로 잘라 칸마다 붙이므로, 다른 그림과 같은 캔버스에"
+    },
+    {
      "path": "scripts/ui/building/surround_draw.gd",
-     "lines": 465,
+     "lines": 482,
      "class": "SurroundDraw",
      "doc": "건물 둘레 그림 (2026-12-11 사용자 결정 — 지도 ③안): 뒷집·옆집·길 건너 집·담장은 상자로, 현장지휘소·구급 자리는 바닥 표시로. 집·담장 칸은 격자에서 빈 칸이라 지나가지 못하고, 그림만 여기서 그린다 (BuildingData.surroundings). 깊이 순서: 상자를 보는 방향의 정사각형 조각으로 나눠, 조각마다 그 대각선 차례에 사람"
     },
@@ -158,13 +164,13 @@
     },
     {
      "path": "scripts/ui/city_mass_view.gd",
-     "lines": 588,
+     "lines": 649,
      "class": "CityMassView",
      "doc": "전체 지도의 도시 배경 (기획안 4-4, 결정 ①): 화재 건물·도로·소화전·차량 등 활동에 영향을 주는 것만 색을 넣고, 나머지 건물은 흰색 매스 모형(아이소 박스, 윗면 밝게·옆면 조금 어둡게)으로만 그린다. 2026-11-14 (사용자 결정): 화면을 꽉 채우는 도시 — 배치는 CityPlan(격자 도로망·필지·안전센터·출동 경로)이 만들고 여기서는 "
     },
     {
      "path": "scripts/ui/city_plan.gd",
-     "lines": 314,
+     "lines": 320,
      "class": "CityPlan",
      "doc": "출동 단계에 보는 도시의 배치 (기획안 4-4, 2026-11-14). 그리기(CityMassView)와 따로 두어 화면 없이 점검할 수 있다. 현장 앞 도로를 큰길로 이어 격자 도로망을 만들고, 블록을 필지로 나눠 건물(흰 덩어리)을 세운다. - 화면을 꽉 채운다: 원경 배율에서 화면에 들어오는 땅(화면 축으로 가로 overview_width_m)을 모두"
     },
@@ -277,7 +283,7 @@
      "doc": "구역 지정 그리기 (P10-2 ⓑ): 입체 화면·평면 화면·미니맵이 같이 쓴다. to_screen: 칸 좌표(Vector2) → 그 화면 좌표. 글자는 font_size가 0이면 쓰지 않는다 (미니맵) 입체 화면은 땅(면·선)을 먼저, 표시(십자·이름)는 차량·대원에 가리지 않게 맨 위에 따로 그린다 안전구역 면·테두리, 진입통제선 이름·환자 집결지·분류소"
     }
    ],
-   "lines": 14797,
+   "lines": 15107,
    "data": [
     "data/art.json",
     "data/ui/city.json",
@@ -312,6 +318,7 @@
     "test_shadow_draw.gd",
     "test_smoke_look.gd",
     "test_split_view.gd",
+    "test_surfaces.gd",
     "test_tank_gauge.gd",
     "test_thermal_art.gd",
     "test_three_d.gd",
@@ -325,7 +332,7 @@
    "uses": [
     {
      "id": "M0",
-     "refs": 20
+     "refs": 21
     },
     {
      "id": "S2",
@@ -2651,7 +2658,7 @@
     },
     {
      "id": "S1",
-     "refs": 20
+     "refs": 21
     },
     {
      "id": "M4",

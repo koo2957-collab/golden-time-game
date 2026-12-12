@@ -15,6 +15,9 @@ class Tris extends RefCounted:
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
+	## 사진 텍스처 벽이 있으면 (SurfaceArt, 2026-12-12) 모든 꼭짓점에 텍스처 좌표 — 색만 칠하는 것은 흰 칸
+	var uvs := PackedVector2Array()
+	var textured := false
 
 static var _cfg: Dictionary = {}
 
@@ -133,7 +136,10 @@ static func chunks(b: BuildingData, proj: IsoProjection, exterior: bool, night :
 ## 조각 하나를 그린다: 미리 만든 삼각형 묶음을 한 번에 (2026-12-11 성능 — 다각형을 하나씩 그리면 외부 화면이 약 15ms 느렸다)
 static func draw_chunk(ci: CanvasItem, ch: Dictionary) -> void:
 	var m: Tris = ch.mesh
-	if not m.idx.is_empty():
+	if not m.idx.is_empty() and m.textured:
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), m.idx, m.pts, m.cols, m.uvs,
+			PackedInt32Array(), PackedFloat32Array(), SurfaceArt.texture().get_rid())
+	elif not m.idx.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), m.idx, m.pts, m.cols)
 	var pm: Dictionary = ch.get("props", {})
 	if not pm.is_empty() and not (pm.idx as PackedInt32Array).is_empty():
@@ -201,6 +207,10 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 	var full := not fence and h >= float(item.floors) * num("floor_m", 3.0) - 0.01
 	var south := num("south_shade", 0.18)
 	var east := num("east_shade", 0.34)
+	# 벽 사진 텍스처 (2026-12-12): 집만 — 담장은 색 그대로
+	var tex := "" if fence else "surround:%d" % posmod(int(ch.index), maxi(1, ((cfg().get("colors", {}) as Dictionary).get("walls", []) as Array).size()))
+	if tex != "" and SurfaceArt.has(tex):
+		m.textured = true
 	for f: Array in faces:
 		var n: Vector2 = f[0]
 		if not proj.front(n):
@@ -208,7 +218,9 @@ static func build_mesh(proj: IsoProjection, ch: Dictionary) -> Tris:
 		var v := proj.view_vec(n)
 		var a: Vector2 = f[1]
 		var e: Vector2 = f[2]
-		_quad(m, proj.to_screen(a, 0.0), proj.to_screen(e, 0.0), proj.to_screen(e, h), proj.to_screen(a, h), wall.darkened(south if v.y > 0.5 else east))
+		var shade := south if v.y > 0.5 else east
+		if not (m.textured and SurfaceArt.add_wall(m.pts, m.uvs, m.cols, m.idx, tex, proj, a, e, a.x if n.y != 0.0 else a.y, 0.5, 0.0, h, Color.WHITE.darkened(shade))):
+			_quad(m, proj.to_screen(a, 0.0), proj.to_screen(e, 0.0), proj.to_screen(e, h), proj.to_screen(a, h), wall.darkened(shade))
 		if full and _outer(n, r, whole):
 			_windows(m, proj, item, a, e, n, whole, float(ch.get("night", 0.0)), int(ch.index))
 	var roof := [proj.to_screen(r.position, h), proj.to_screen(Vector2(r.end.x, r.position.y), h),
@@ -358,12 +370,15 @@ static func _tree(m: Tris, proj: IsoProjection, at: Vector2) -> void:
 static func _disc(m: Tris, c: Vector2, r: float, color: Color) -> void:
 	var n := 12
 	var base := m.pts.size()
+	var w := SurfaceArt.white_uv()
 	m.pts.append(c)
 	m.cols.append(color)
+	m.uvs.append(w)
 	for k in n:
 		var ang := TAU * k / n
 		m.pts.append(c + Vector2(cos(ang), sin(ang)) * r)
 		m.cols.append(color)
+		m.uvs.append(w)
 	for k in n:
 		m.idx.append_array([base, base + 1 + k, base + 1 + (k + 1) % n])
 
@@ -372,6 +387,8 @@ static func _quad(m: Tris, a: Vector2, b: Vector2, c: Vector2, d: Vector2, color
 	var base := m.pts.size()
 	m.pts.append_array([a, b, c, d])
 	m.cols.append_array([color, color, color, color])
+	var w := SurfaceArt.white_uv()
+	m.uvs.append_array([w, w, w, w])
 	m.idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 
 

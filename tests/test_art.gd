@@ -6,7 +6,8 @@ const CREW_ANIMS := ["idle", "walk", "crouch_walk", "spray", "search", "down", "
 ## 프레임 수는 나중에 줄인다 (docs/motions.md) — 그때까지 넉넉히 둔다.
 ## 2026-11-22: 호스 꺼내기·끼고 걷기·정리 동작(E1~E3, 약 12.7MB)이 들어가 131.7MB가 되어 128 → 160으로 올림 (같은 결정에 따름 — 사용자에게 알림.
 ## 상한을 그대로 두려면 hose_tidy 16장·hose_fetch 12장을 절반으로 줄여야 한다)
-const TEXTURE_BUDGET_MB := 160.0
+## 2026-12-13: 새 지휘차 그림(약 1.5MB)으로 161MB → 160 → 170 (같은 결정 — 사용자에게 알림)
+const TEXTURE_BUDGET_MB := 170.0
 
 
 func _sets_in_config() -> Array[String]:

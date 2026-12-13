@@ -352,7 +352,11 @@
    {
     "type": "구급차",
     "name": "ambulance",
-    "model": "ambulance"
+    "build": "ambulance_van",
+    "body": "#F2F3F1",
+    "bands": [[-1.0, 0.34, "#3A3D42"], [0.34, 1.13, "#CFD82B"], [1.13, 1.22, "#C8282C"]],
+    "roof_color": "#8E1F24",
+    "note": "119 구급차 — tools/blender/build_vehicles.py (2026-12-13 사용자 참고 사진: 높은 지붕 원박스, 아래 연두·노랑 / 위 흰색 / 빨간 줄, 지붕 짙은 빨강·작은 경광등. 상표·글자·엠블럼 없음). 예전 Kenney 구급차(model ambulance) 대신"
    },
    {
     "type": "지휘차",

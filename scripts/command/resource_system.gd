@@ -1296,6 +1296,9 @@ func _dismount(squad: Squad, tick: int) -> void:
 		var spawn := Vector2i(roundi(vehicles[0].pos.x) - 3 + i * 3, 0) if not vehicles.is_empty() else Vector2i.ZERO
 		if not vehicles.is_empty():
 			spawn.y = floori(vehicles[0].pos.y - vehicles[0].width_cells * 0.5) - 1
+			# 바닥 표시 자리에 선 차(동쪽을 봄)는 조수석 쪽(남쪽 — 화면 앞쪽)에 모인다 (2026-12-13)
+			if zone_parked.has(vehicles[0].id):
+				spawn.y = floori(vehicles[0].pos.y + vehicles[0].width_cells * 0.5) + 1
 		spawn = _free_cell(level, spawn)
 		var crew := units.add_crew(squad, crews[i], spawn, level)
 		for ff in crew.members():

@@ -61,18 +61,24 @@ def _paint_mat(spec):
         nt.links.new(b.outputs[0], mul.inputs[1])
         return mul.outputs[0]
 
-    s0, s1 = spec.get("stripe_z", [0.86, 1.1])
-    mix1 = nt.nodes.new("ShaderNodeMix")
-    mix1.data_type = "RGBA"
-    mix1.inputs[6].default_value = _lin(spec.get("body", "#E8531C"))
-    nt.links.new(chk.outputs["Color"], mix1.inputs[7])
-    nt.links.new(band(s0, s1), mix1.inputs["Factor"])
-    mix2 = nt.nodes.new("ShaderNodeMix")
-    mix2.data_type = "RGBA"
-    nt.links.new(mix1.outputs[2], mix2.inputs[6])
-    mix2.inputs[7].default_value = _lin(spec.get("lower", "#1C1D20"))
-    nt.links.new(band(-1.0, float(spec.get("lower_z", 0.62))), mix2.inputs["Factor"])
-    nt.links.new(mix2.outputs[2], p.inputs["Base Color"])
+    # 높이 띠 [[아래 z, 위 z, 색 또는 "checker"], …] — 뒤에 적은 띠가 위에 칠해진다. 없으면 지휘차 띠 (아래 검은 띠 + 바둑판)
+    bands = spec.get("bands", [[-1.0, float(spec.get("lower_z", 0.62)), spec.get("lower", "#1C1D20")],
+                               list(spec.get("stripe_z", [0.86, 1.1])) + ["checker"]])
+    color_out = None
+    for z0, z1, col in bands:
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        if color_out is None:
+            mix.inputs[6].default_value = _lin(spec.get("body", "#E8531C"))
+        else:
+            nt.links.new(color_out, mix.inputs[6])
+        if col == "checker":
+            nt.links.new(chk.outputs["Color"], mix.inputs[7])
+        else:
+            mix.inputs[7].default_value = _lin(col)
+        nt.links.new(band(float(z0), float(z1)), mix.inputs["Factor"])
+        color_out = mix.outputs[2]
+    nt.links.new(color_out, p.inputs["Base Color"])
     return m
 
 
@@ -141,76 +147,94 @@ def _wheel(name, x, y, r, w, tire, rim):
     return [t, h]
 
 
+def _bez(p0, c, p1, n):
+    """2차 베지에 곡선 점 n개 (p0 제외)"""
+    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
+             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]) for t in [i / n for i in range(1, n + 1)]]
+
+
+def _round_body(prof, hx, mat, round_m):
+    """옆 모양을 밀어 만든 차체 + 큰 둥근 모서리·부드러운 면"""
+    body = _prism("body", prof, -hx, hx, mat)
+    for f in body.data.polygons:
+        f.use_smooth = True
+    bev = body.modifiers.new("bevel", "BEVEL")
+    bev.width = round_m
+    bev.segments = 6
+    bev.limit_method = "ANGLE"
+    bev.harden_normals = True
+    return body
+
+
+def _slant_glass(name, a, b, hx_g, t0, t1, mat, e=0.02):
+    """옆 모양의 곧은 구간 a→b 바깥에 붙이는 유리 (앞유리)"""
+    nrm = (-(b[1] - a[1]), (b[0] - a[0]))
+    ln = math.hypot(*nrm)
+    oy, oz = -nrm[0] / ln * e, nrm[1] / ln * e
+    p0 = (a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
+    p1 = (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
+    return _quad(name, [(-hx_g, p0[0] - oy, p0[1] + oz), (hx_g, p0[0] - oy, p0[1] + oz),
+                        (hx_g, p1[0] - oy, p1[1] + oz), (-hx_g, p1[0] - oy, p1[1] + oz)], mat)
+
+
 def build_command_van(spec, L, W, H):
-    """높은 지붕 승합 지휘차. L·W·H = 차량 제원(경광등 포함 높이). 앞 = −Y"""
+    """높은 지붕 승합 지휘차 (2026-12-13 사용자 참고 사진 — "너무 각지고 실제 차 같지 않다" → 둥글게 다시):
+    짧고 기운 보닛, 크게 누운 앞유리, 앞으로 둥글게 나온 높은 지붕, 둥근 모서리, 모서리 둥근 옆창 넷,
+    지붕 앞 둥근 상자 + 빨간 경광등 막대, 아래 검은 띠, 허리·보닛 앞 바둑판 띠. 상표·글자 없음. 앞 = −Y"""
     hy = L * 0.5
     hx = W * 0.5 - 0.04
     paint = _paint_mat(spec)
-    glass = _mat("glass", "#16202B", rough=0.08, metal=0.3)
+    glass = _mat("glass", "#121A22", rough=0.22, metal=0.0)
     black = _mat("trim", "#141517", rough=0.6)
     tire = _mat("tire", "#1A1A1A", rough=0.9)
     rim = _mat("rim", "#9AA1A8", rough=0.35, metal=0.8)
     lamp = _mat("lamp", "#F4F6F8", rough=0.2, emit=0.3)
     red = _mat("redlens", "#E0221B", rough=0.25, emit=0.6)
-    roof_z = H - float(spec.get("roofbox_h", 0.26)) - 0.12  # 차체 지붕 높이
-    # 옆 모양 (앞 −Y → 뒤 +Y): 범퍼 아래 → 범퍼 → 보닛 → 앞유리 → 높은 지붕 → 뒤
-    prof = [
-        (-hy, 0.30), (-hy, 0.62), (-hy + 0.06, 0.92), (-hy + 0.62, 1.10),  # 범퍼·보닛 앞 끝
-        (-hy + 1.00, 1.20),                                                 # 보닛 뒤 (앞유리 아래)
-        (-hy + 1.62, 2.05),                                                 # 앞유리 위
-        (-hy + 1.85, roof_z), (hy - 0.05, roof_z), (hy, roof_z - 0.08),     # 높은 지붕
-        (hy, 0.30),
-    ]
-    parts = [_prism("body", prof, -hx, hx, paint)]
-    bev = parts[0].modifiers.new("bevel", "BEVEL")
-    bev.width = 0.05
-    bev.segments = 2
-    bev.limit_method = "ANGLE"
-    # 앞유리 (기운 면 바로 바깥)
-    e = 0.012
-    a = (-hy + 1.00, 1.20)
-    b = (-hy + 1.62, 2.05)
-    nrm = (-(b[1] - a[1]), (b[0] - a[0]))
-    ln = math.hypot(*nrm)
-    oy, oz = nrm[0] / ln * e * -1.0, nrm[1] / ln * e * -1.0
-    inset = 0.12
-    def lerp(p, q, t):
-        return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
-    a2 = lerp(a, b, 0.06)
-    b2 = lerp(a, b, 0.95)
-    parts.append(_quad("windshield", [(-hx + inset, a2[0] - oy, a2[1] + oz), (hx - inset, a2[0] - oy, a2[1] + oz),
-                                      (hx - inset, b2[0] - oy, b2[1] + oz), (-hx + inset, b2[0] - oy, b2[1] + oz)], glass))
-    # 옆 유리창: 앞문 창 + 뒤로 창 셋 (양쪽)
-    win_z0, win_z1 = 1.42, roof_z - 0.38
+    rb_h = float(spec.get("roofbox_h", 0.24))
+    roof_z = H - rb_h - 0.14  # 차체 지붕 높이
+    hood_front = (-hy + 0.42, 1.08)
+    hood_back = (-hy + 1.02, 1.27)
+    glass_top = (-hy + 1.72, 2.12)
+    prof = [(-hy + 0.04, 0.32)]
+    prof += _bez(prof[-1], (-hy - 0.04, 0.62), (-hy + 0.08, 0.92), 5)     # 범퍼·그릴 (조금 볼록)
+    prof += _bez(prof[-1], (-hy + 0.12, 1.07), hood_front, 4)             # 보닛 앞 끝 둥글게
+    prof.append(hood_back)                                                # 보닛 (조금 오르막)
+    prof.append(glass_top)                                                # 앞유리 (곧게, 많이 누움)
+    prof += _bez(glass_top, (-hy + 1.86, roof_z + 0.02), (-hy + 2.30, roof_z), 6)  # 높은 지붕 앞 둥글게
+    prof.append((hy - 0.24, roof_z))
+    prof += _bez(prof[-1], (hy, roof_z), (hy, roof_z - 0.24), 4)          # 지붕 뒤
+    prof.append((hy, 0.32))
+    parts = [_round_body(prof, hx, paint, float(spec.get("round_m", 0.2)))]
+    parts.append(_slant_glass("windshield", hood_back, glass_top, hx - 0.14, 0.06, 0.93, glass))
+    # 옆 유리창: 앞문 창(사다리꼴) + 뒤로 모서리 둥근 창 셋 (양쪽)
+    win_z0, win_z1 = 1.45, roof_z - 0.36
     for side in (-1.0, 1.0):
-        x = side * (hx + e)
-        spans = [(-hy + 1.25, -hy + 1.95, 1.30, 1.98)]  # 앞문 창 (앞이 기울어 낮다)
-        y = -hy + 2.25
-        for w_len in (1.05, 1.05, 0.95):
-            spans.append((y, y + w_len, win_z0, win_z1))
-            y += w_len + 0.12
-        for i, (y0, y1, z0, z1) in enumerate(spans):
-            pts = [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]
-            if side < 0:
-                pts.reverse()
-            parts.append(_quad("win_%d_%d" % (int(side), i), pts, glass))
+        x = side * (hx + 0.02)
+        pts = [(x, -hy + 1.30, 1.36), (x, -hy + 2.05, 1.36), (x, -hy + 2.05, 2.06), (x, -hy + 1.78, 2.06)]
+        if side < 0:
+            pts.reverse()
+        parts.append(_quad("win_front_%d" % int(side), pts, glass))
+        y = -hy + 2.35
+        for w_len in (1.0, 1.0, 0.92):
+            parts.append(_box("win", (side * (hx + 0.005), y + w_len * 0.5, (win_z0 + win_z1) * 0.5), (0.03, w_len, win_z1 - win_z0), glass, bevel=0.06))
+            y += w_len + 0.14
+        # 사이드 미러 (검은 팔 + 거울)
+        parts.append(_box("mirror", (side * (hx + 0.17), -hy + 1.22, 1.58), (0.07, 0.14, 0.28), black, bevel=0.03))
+        # 전조등: 보닛 앞 모서리에 비스듬한 큰 등 (참고 사진)
+        parts.append(_box("headlamp_house", (side * (hx - 0.30), -hy + 0.16, 0.99), (0.46, 0.16, 0.15), black, bevel=0.03))
+        parts.append(_box("headlamp", (side * (hx - 0.30), -hy + 0.075, 0.99), (0.40, 0.03, 0.09), lamp, bevel=0.012))
+        parts.append(_box("taillamp", (side * (hx - 0.26), hy + 0.005, 1.15), (0.14, 0.03, 0.5), red, bevel=0.01))
     # 뒤 유리
-    parts.append(_quad("rear_win", [(-hx + 0.2, hy + e, 1.45), (hx - 0.2, hy + e, 1.45), (hx - 0.2, hy + e, roof_z - 0.4), (-hx + 0.2, hy + e, roof_z - 0.4)], glass))
-    # 앞: 검은 그릴·전조등
-    parts.append(_box("grille", (0, -hy - 0.005, 0.80), (W * 0.48, 0.03, 0.24), black))
-    for side in (-1.0, 1.0):
-        parts.append(_box("headlamp", (side * (hx - 0.22), -hy + 0.05, 0.93), (0.36, 0.06, 0.12), lamp))
-        parts.append(_box("taillamp", (side * (hx - 0.06), hy + 0.005, 1.0), (0.12, 0.03, 0.42), red))
-        # 사이드 미러
-        parts.append(_box("mirror", (side * (hx + 0.16), -hy + 1.05, 1.62), (0.08, 0.12, 0.26), black))
-    # 지붕 앞쪽 올린 상자 + 빨간 경광등 막대 (참고 사진)
-    rb_h = float(spec.get("roofbox_h", 0.26))
-    rb_y0, rb_y1 = -hy + 1.95, -hy + 3.4
-    parts.append(_box("roofbox", (0, (rb_y0 + rb_y1) * 0.5, roof_z + rb_h * 0.5), (W * 0.86, rb_y1 - rb_y0, rb_h), paint, bevel=0.03))
-    parts.append(_box("lightbar", (0, rb_y0 + 0.14, roof_z + rb_h + 0.05), (W * 0.78, 0.22, 0.1), black))
+    parts.append(_box("rear_win", (0, hy + 0.005, (1.5 + roof_z - 0.42) * 0.5), (W * 0.7, 0.03, roof_z - 0.42 - 1.5), glass, bevel=0.06))
+    # 앞 그릴: 검은 가로 판 (범퍼 위)
+    parts.append(_box("grille", (0, -hy + 0.02, 0.76), (W * 0.56, 0.03, 0.22), black, bevel=0.03))
+    # 지붕 앞쪽 둥근 상자 + 빨간 경광등 막대 (참고 사진)
+    rb_y0, rb_y1 = -hy + 2.05, -hy + 3.55
+    parts.append(_box("roofbox", (0, (rb_y0 + rb_y1) * 0.5, roof_z + rb_h * 0.5 - 0.02), (W * 0.84, rb_y1 - rb_y0, rb_h), paint, bevel=0.08))
+    parts.append(_box("lightbar", (0, rb_y0 + 0.16, roof_z + rb_h + 0.03), (W * 0.76, 0.24, 0.09), black, bevel=0.03))
     for i in range(6):
         x = (i - 2.5) * W * 0.12
-        parts.append(_box("bar_lens", (x, rb_y0 + 0.02, roof_z + rb_h + 0.06), (W * 0.09, 0.03, 0.07), red))
+        parts.append(_box("bar_lens", (x, rb_y0 + 0.04, roof_z + rb_h + 0.04), (W * 0.09, 0.03, 0.06), red))
     # 바퀴 (앞 오버행 약 0.95m, 축간 3.67m)
     r = 0.36
     for side in (-1.0, 1.0):
@@ -219,4 +243,83 @@ def build_command_van(spec, L, W, H):
     return parts
 
 
-BUILDERS = {"command_van": build_command_van}
+def build_ambulance_van(spec, L, W, H):
+    """119 구급차 (2026-12-13 사용자 참고 사진): 높은 지붕 원박스 승합 — 짧고 둥근 앞코, 넓은 앞유리,
+    아래 연두·노랑 / 위 흰색 / 사이 빨간 줄, 지붕 위 짙은 빨강 면과 작은 경광등. 상표·글자·엠블럼은 넣지 않는다. 앞 = −Y"""
+    hy = L * 0.5
+    hx = W * 0.5 - 0.04
+    paint = _paint_mat(spec)
+    glass = _mat("glass", "#121A22", rough=0.22, metal=0.0)
+    black = _mat("trim", "#25272B", rough=0.6)
+    white = _mat("white", "#EEF0EE", rough=0.4)
+    roofred = _mat("roofred", spec.get("roof_color", "#8E1F24"), rough=0.4)
+    tire = _mat("tire", "#1A1A1A", rough=0.9)
+    rim = _mat("rim", "#B5BBC1", rough=0.3, metal=0.8)
+    lamp = _mat("lamp", "#F4F6F8", rough=0.2, emit=0.3)
+    red = _mat("redlens", "#E0221B", rough=0.25, emit=0.6)
+    roof_z = H - 0.12
+    # 둥근 옆 모양 (2026-12-13 사용자: "너무 각진데 좀 둥글게 그림처럼"): 앞코·지붕 앞뒤를 곡선으로
+    def bez(p0, c, p1, n):
+        return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
+                 (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]) for t in [i / n for i in range(1, n + 1)]]
+    nose_top = (-hy + 0.50, 1.24)
+    glass_top = (-hy + 1.36, 2.04)
+    prof = [(-hy + 0.04, 0.30)]
+    prof += bez(prof[-1], (-hy - 0.05, 0.95), nose_top, 8)                            # 둥근 앞코
+    prof.append(glass_top)                                                             # 앞유리 (곧게)
+    prof += bez(glass_top, (-hy + 1.62, roof_z), (-hy + 2.15, roof_z), 6)             # 지붕 앞 둥글게
+    prof.append((hy - 0.28, roof_z))
+    prof += bez(prof[-1], (hy, roof_z), (hy, roof_z - 0.28), 4)                       # 지붕 뒤 둥글게
+    prof.append((hy, 0.30))
+    parts = [_prism("body", prof, -hx, hx, paint)]
+    for f in parts[0].data.polygons:
+        f.use_smooth = True
+    bev = parts[0].modifiers.new("bevel", "BEVEL")
+    bev.width = float(spec.get("round_m", 0.22))
+    bev.segments = 6
+    bev.limit_method = "ANGLE"
+    bev.harden_normals = True
+    # 앞유리 (넓게) — 곧은 앞유리 구간 안쪽
+    e = 0.02
+    a = nose_top
+    b = glass_top
+    nrm = (-(b[1] - a[1]), (b[0] - a[0]))
+    ln = math.hypot(*nrm)
+    oy, oz = -nrm[0] / ln * e, nrm[1] / ln * e
+
+    def lerp(p, q, t):
+        return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+    a2 = lerp(a, b, 0.10)
+    b2 = lerp(a, b, 0.90)
+    hx_g = hx - 0.16
+    parts.append(_quad("windshield", [(-hx_g, a2[0] - oy, a2[1] + oz), (hx_g, a2[0] - oy, a2[1] + oz),
+                                      (hx_g, b2[0] - oy, b2[1] + oz), (-hx_g, b2[0] - oy, b2[1] + oz)], glass))
+    # 옆: 앞문 창만 (뒤 환자실은 창 없이 흰 면 — 참고 사진)
+    for side in (-1.0, 1.0):
+        x = side * (hx + e)
+        pts = [(x, -hy + 1.05, 1.36), (x, -hy + 1.95, 1.36), (x, -hy + 1.95, 2.0), (x, -hy + 1.42, 2.0)]
+        if side < 0:
+            pts.reverse()
+        parts.append(_quad("win_%d" % int(side), pts, glass))
+        parts.append(_box("mirror", (side * (hx + 0.15), -hy + 1.0, 1.55), (0.08, 0.14, 0.22), white, bevel=0.03))
+        parts.append(_box("headlamp", (side * (hx - 0.30), -hy + 0.09, 0.86), (0.30, 0.05, 0.13), lamp, bevel=0.02))
+        parts.append(_box("taillamp", (side * (hx - 0.3), hy + 0.005, 1.3), (0.14, 0.03, 0.6), red))
+    # 앞 그릴: 흰 바탕에 검은 가로 줄 (넓은 판 하나 + 줄 셋)
+    parts.append(_box("grille", (0, -hy + 0.035, 0.60), (W * 0.58, 0.02, 0.34), white))
+    for i in range(3):
+        parts.append(_box("slat", (0, -hy + 0.027, 0.49 + i * 0.11), (W * 0.54, 0.02, 0.04), black))
+    # 뒤 유리 (작게) — 뒷문 위쪽
+    parts.append(_quad("rear_win", [(-hx + 0.3, hy + e, 1.6), (hx - 0.3, hy + e, 1.6), (hx - 0.3, hy + e, 2.05), (-hx + 0.3, hy + e, 2.05)], glass))
+    # 지붕: 짙은 빨강 면 + 앞쪽 작은 경광등
+    parts.append(_box("roofpanel", (0, (-hy + 2.25 + hy - 0.35) * 0.5, roof_z + 0.012), (W * 0.62, hy - 0.35 + hy - 2.25, 0.03), roofred, bevel=0.012))
+    parts.append(_box("rooflamp_base", (0, -hy + 2.35, roof_z + 0.06), (0.42, 0.22, 0.08), black))
+    parts.append(_box("rooflamp", (0, -hy + 2.26, roof_z + 0.08), (0.36, 0.03, 0.06), lamp))
+    # 바퀴 (앞 오버행 약 0.85m, 축간 3.27m)
+    r = 0.34
+    for side in (-1.0, 1.0):
+        for y in (-hy + 0.85, -hy + 0.85 + 3.27):
+            parts += _wheel("tire", side * (hx - 0.12), y, r, 0.23, tire, rim)
+    return parts
+
+
+BUILDERS = {"command_van": build_command_van, "ambulance_van": build_ambulance_van}

@@ -1024,6 +1024,8 @@ var board_group_open := ""
 var board_buttons: Dictionary = {}
 ## 이미 한 일이라 흐리게 둘 것인가 (명령 id -> bool). World가 넣는다
 var board_done_fn: Callable
+## 튜토리얼이 잠근 단추인가 (묶음·명령·확인 단추 id -> bool). World 가 넣는다 (2026-12-13)
+var board_lock_fn: Callable
 ## 지휘관 명령 칸 상태 (명령 id -> CmdButton.STATE_*): 대상(구역·지휘소 자리)을 고르는 중이면 깜빡임 (2026-11-27)
 var board_state_fn: Callable
 
@@ -1129,6 +1131,32 @@ func _make_board_button(item: Dictionary) -> CmdButton:
 	return b
 
 
+func _locked(id: String) -> bool:
+	return board_lock_fn.is_valid() and bool(board_lock_fn.call(id))
+
+
+## 튜토리얼 단계가 바뀌면 바로 (잠금을 다시 칠한다)
+func refresh_board() -> void:
+	if sim != null:
+		_refresh_board()
+
+
+## 튜토리얼 화살표가 가리킬 단추 (묶음·명령·확인 단추 id, commander·board·radio·help) — 없으면 null
+func tutorial_target(id: String) -> Control:
+	if board_groups.has(id):
+		return board_groups[id]
+	if board_buttons.has(id):
+		return board_buttons[id]
+	match id:
+		"commander":
+			return commander_button
+		"board":
+			return _board_button
+		"radio":
+			return radio_button
+	return null
+
+
 ## 이미 한 일(선언·지원 요청·완진 선언·이양)과 보기 전용에서는 흐리게
 func _refresh_board() -> void:
 	var targeting := {}
@@ -1136,7 +1164,7 @@ func _refresh_board() -> void:
 		var b: CmdButton = board_buttons[id]
 		var was_done: bool = board_done_fn.is_valid() and board_done_fn.call(id)
 		b.done = was_done
-		b.disabled = sim.view_only or was_done
+		b.disabled = sim.view_only or was_done or _locked(id)
 		b.state = int(board_state_fn.call(id)) if board_state_fn.is_valid() else CmdButton.STATE_NONE
 		b.tooltip_text = "%s\n%s%s" % [b.label_text, str(b.get_meta("hint", "")), "\n\n이미 했습니다" if was_done else ""]
 		if b.state == CmdButton.STATE_TARGET:
@@ -1148,6 +1176,10 @@ func _refresh_board() -> void:
 			if targeting.has(str(it.id)):
 				on = true
 		(board_groups[str(g.id)] as CmdButton).state = CmdButton.STATE_TARGET if on else CmdButton.STATE_NONE
+		var gb := board_groups[str(g.id)] as CmdButton
+		gb.disabled = _locked(str(g.id))
+		if gb.disabled and board_group_open == str(g.id):
+			open_board_group("")
 	if _commander_ring:
 		_commander_ring.queue_redraw()
 

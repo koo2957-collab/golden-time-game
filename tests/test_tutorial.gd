@@ -86,3 +86,66 @@ func test_place_and_bottom() -> void:
 	assert_eq(ui.bottom(), 0.0, "숨기면 자리를 차지하지 않음")
 	ui.selection.free()
 	ui.free()
+
+
+## 2026-12-13 사용자 결정: focus·allow 는 있는 단추 id 만 (지휘관 명령 묶음·세부·확인 단추 · 지휘관 초상·상황판·무전)
+func test_focus_ids_exist() -> void:
+	var data: Dictionary = JsonData.load_file("res://data/tutorial/basics.json")
+	var known := {"commander": true, "board": true, "radio": true}
+	for g: Dictionary in CommandCard.load_board():
+		known[str(g.id)] = true
+		for it: Dictionary in g.get("items", []):
+			known[str(it.id)] = true
+	for it: Dictionary in CommandCard.load_tools():
+		known[str(it.id)] = true
+	var focused := 0
+	for s: Dictionary in data.steps:
+		for id: Variant in (s.get("focus", []) as Array) + (s.get("allow", []) as Array):
+			assert_true(known.has(str(id)), "%s: 없는 단추 '%s'" % [s.title, id])
+		if not (s.get("focus", []) as Array).is_empty():
+			focused += 1
+	assert_true(focused >= 5, "화살표가 가리키는 단계 %d개" % focused)
+
+
+## 지휘관 명령 잠금: 지금 단계의 focus·allow(와 그 묶음)만 열고, 대원 명령·현장 정보는 잠그지 않는다. 끄면 모두 연다
+func test_locks_follow_step() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var ui := _ui(sim)
+	sim.step_ticks(40)
+	ui.check()
+	assert_eq(str(ui.current().check), "declared", "지휘권 선언 단계")
+	assert_true(not ui.locks("report") and not ui.locks("declare"), "보고 ▸ 지휘권 선언은 열림")
+	assert_true(ui.locks("safety") and ui.locks("rit") and ui.locks("support_more") and ui.locks("survey"), "다른 지휘관 명령은 잠김")
+	assert_true(not ui.locks("info"), "현장 정보는 늘 열림")
+	assert_true(not ui.locks("attack") and not ui.locks("move"), "대원 명령은 잠그지 않음")
+	assert_true(ui.lock_notice().contains("지휘권 선언"), "잠긴 단추 알림에 지금 단계")
+	ui.turn_off()
+	assert_true(not ui.locks("safety") and not ui.active(), "끄면 잠금 없음")
+	ui.selection.free()
+	ui.free()
+
+
+## 새 단계: 가운데 카드가 뜨면 현장 시계를 멈추고, 확인하면 다시 흐른다. 단계 넘기기는 다음 단계로
+func test_center_card_pauses_and_skip() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var ui := _ui(sim)
+	var changed := {"n": 0}
+	ui.step_changed.connect(func() -> void: changed.n += 1)
+	sim.clock.paused = false
+	ui._show_card()
+	assert_true(ui.card_open and sim.clock.paused, "카드가 떠 있는 동안 멈춤")
+	assert_true(ui._card_label.text.contains("왜?") or not ui.current().has("why"), "카드에 이유")
+	ui.confirm()
+	assert_true(not ui.card_open and not sim.clock.paused, "확인하면 다시 흐름")
+	var before := ui.index
+	ui.skip_step()
+	assert_eq(ui.index, before + 1, "단계 넘기기")
+	assert_eq(changed.n, 1, "단계가 바뀌었다고 알림")
+	assert_eq(ui._card_for, ui.index, "다음 단계 카드를 띄울 차례")
+	# 이미 멈춰 있던 시계는 확인 뒤에도 멈춘 채
+	sim.clock.paused = true
+	ui._show_card()
+	ui.confirm()
+	assert_true(sim.clock.paused, "멈춰 있던 시계는 그대로")
+	ui.selection.free()
+	ui.free()

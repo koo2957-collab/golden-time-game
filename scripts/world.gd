@@ -189,6 +189,14 @@ func _ready() -> void:
 	hud.add_child(hud.card_ui)
 	hud.card_ui.setup(sim)
 	hud.card_ui.order_issued.connect(sim.issue)
+	if hud.tutorial_ui:
+		# 튜토리얼 (2026-12-13 사용자 결정 — 가운데 카드·화살표·단추 잠금): 무전 장면보다 위에 그리고, 무전 장면·대화창이 떠 있으면 가운데 카드를 미룬다
+		hud.move_child(hud.tutorial_ui, -1)
+		hud.tutorial_ui.target_fn = hud.tutorial_target
+		hud.tutorial_ui.busy_fn = func() -> bool:
+			return hud.card_ui.current() != null or (hud.command_ui.any_dialog_open() and not hud.command_ui.dispatch.active)
+		hud.board_lock_fn = hud.tutorial_ui.locks
+		hud.tutorial_ui.step_changed.connect(hud.refresh_board)
 	# 무전 장면: 떠 있는 동안 현장 시간이 멈춘다 (2026-11-15: 훈련·실전 — 판단은 지휘관의 시간). 악조건은 멈추지 않는다.
 	# 고른 직후 등급을 알려 주는 것은 훈련만
 	hud.card_ui.pauses = func() -> bool: return not realtime()
@@ -1233,6 +1241,10 @@ func _selected_squads() -> Array[int]:
 ## 지휘관 명령 (지휘관 명령 칸 — data/commands.json commander_board·commander_tools). 처리했으면 true.
 ## 때가 아니어도 막지 않는다. 할 수 없는 일(이양받을 지휘대가 없음 등)만 알림으로 답한다
 func _commander_command(id: String) -> bool:
+	# 튜토리얼이 잠근 지휘관 명령 (단추·글쇠 모두 — 2026-12-13)
+	if hud.tutorial_ui and hud.tutorial_ui.locks(id):
+		hud.show_notice(hud.tutorial_ui.lock_notice())
+		return true
 	var ui := hud.command_ui
 	match id:
 		"declare":

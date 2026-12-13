@@ -512,6 +512,9 @@ func route_along(c: Crew, lead_path: Array[Vector3i], pathfinder: Pathfinder, ou
 		var end := lead_path.size() - 1 - k * line_gap_cells
 		if end < 0:
 			break
+		# 줄 끝이 조장이 닿는 층과 다르면 (계단 바로 앞에서 멈춘 길) 그 층의 첫 칸까지 들어온다 — 다른 층 계단에 남지 않게 (2026-12-14)
+		while end < lead_path.size() - 1 and lead_path[end].z != lead_path[-1].z:
+			end += 1
 		# 줄에 끼는 칸: 보통은 조장이 선 칸. 조장이 돌아서 조원 쪽으로 오는 길이면(되돌아 걷기) 조원 곁의 길 칸에서 바로 낀다
 		# — 조원이 조장 자리까지 갔다가 돌아 나오는 U턴을 없앤다 (2026-12-08 대원 움직임)
 		var join := _join_index(ff, lead_path, end)

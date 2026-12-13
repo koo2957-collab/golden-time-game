@@ -322,6 +322,11 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, size: float, col: Col
 			_dashed_box(ci, c, r, w, col)
 			ci.draw_line(p.call(0.0, -0.42), p.call(0.0, 0.42), col, w * 1.8)
 			ci.draw_line(p.call(-0.42, 0.0), p.call(0.42, 0.0), col, w * 1.8)
+		"zone_staging":
+			# 공기 용기 두 개 (예비 용기)
+			for x in [-0.4, 0.4]:
+				ci.draw_rect(Rect2(p.call(x - 0.25, -0.45), Vector2(r * 0.5, r * 1.3)), col, false, w)
+				ci.draw_line(p.call(x, -0.45), p.call(x, -0.75), col, w * 1.4)
 		"zone_chief":
 			# 사람(머리·어깨) + 십자 완장 (임시의료소장)
 			ci.draw_arc(p.call(-0.25, -0.45), r * 0.3, 0.0, TAU, 16, col, w, true)

@@ -47,6 +47,16 @@ var activity_of := Callable()
 var emergency := Callable()
 ## 출구 칸 목록 (출구까지 필요 공기). SimWorld가 넣는다
 var exits := Callable()
+## 화재층 (면체를 쓰는 가장 낮은 층) -> int. SimWorld가 시나리오 첫 발화층을 넣는다. 비었으면 건물 안 어디서나 면체
+var fire_level := Callable()
+var _mask_smoke_m := 0.2
+## 자원대기소 (SOP 223-2.8, 2026-12-14 사용자 결정): 화점 직하층 계단 앞 칸에 예비 용기를 모아 두고 그 곁에서 바꾼다.
+## staging.x < 0 = 없음 · staging_ready = 용기를 다 올려 쓸 수 있음 · staging_cylinders = 남은 용기
+var staging := Vector3i(-1, -1, -1)
+var staging_ready := false
+var staging_cylinders := 0
+var staging_capacity := 10
+var staging_setup_s := 90.0
 ## 엄호 주수 안인가 (level, pos) -> bool. SimWorld가 넣는다 (R11)
 var covered := Callable()
 ## 열기에 막히거나 밀려난 조가 하던 임무를 멈춘다 (crew, tick, 종류 "blocked"·"retreat") -> 멈춘 임무가 있었는가. SimWorld가 넣는다
@@ -113,6 +123,11 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, stats
 	_air_tension = stats.value("air_tension_factor")
 	_air_control = stats.value("air_control_factor")
 	_detour = stats.value("exit_detour_factor")
+	if stats.params.has("mask_smoke_depth_m"):
+		_mask_smoke_m = stats.value("mask_smoke_depth_m")
+	if stats.params.has("staging_cylinders"):
+		staging_capacity = int(stats.value("staging_cylinders"))
+		staging_setup_s = stats.value("staging_setup_s")
 	_cover_factor = stats.value("cover_heat_factor")
 	_stress_retreat = stats.value("heat_stress_retreat_ratio")
 	# (_cell_m은 위에서 읽었다)
@@ -340,7 +355,8 @@ func after_move(dt: float, tick: int) -> void:
 		_update_heat_stress(ff, dt)
 		# 공기: 건물 안에서만 줄어든다. 바깥으로 난 문 칸(문턱)은 바깥 — 입구에서 진입 허가·구조자 인계를 기다리는 동안
 		# 공기가 닳지 않게 (2026-12-13 사용자 결정)
-		var on_air := room != null and not _outer_door(ff.level, cell)
+		# 면체 (2026-12-14 사용자 결정): 연기가 있는 칸이거나 화재층·그 위층이면 쓴다 — 깨끗한 계단·아래층에서는 벗고 다닌다
+		var on_air := room != null and not _outer_door(ff.level, cell) and masked(ff.level, ff.pos, room)
 		_update_air(ff, on_air, dt, tick)
 		if ff.heat_stress >= 1.0:
 			_down(ff, "열 스트레스", tick)
@@ -369,7 +385,9 @@ func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 	# 바깥: 출구 공기 계산을 끄고, 자기 출동대 차 옆에 멈춰 있으면 용기 교체 (예비용기는 자기 차에 실려 있다 — 2026-12-13 사용자 결정)
 	ff.exit_air_l = 0.0
 	ff.exit_air_logged = false
-	if ff.air_ratio() >= 0.95 or ff.is_moving() or not near_own_vehicle(ff.squad_id, ff.level, ff.pos):
+	var by_car := near_own_vehicle(ff.squad_id, ff.level, ff.pos)
+	var at_staging := not by_car and near_staging(ff.level, ff.pos)
+	if ff.air_ratio() >= 0.95 or ff.is_moving() or not (by_car or at_staging):
 		ff.swap_timer = 0.0
 		return
 	ff.swap_timer += dt
@@ -378,6 +396,10 @@ func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 		ff.air_alarm_logged = false
 		ff.swap_timer = 0.0
 		events.add(tick, "scba_swapped", {"crew": _ff_name(ff)})
+		if at_staging:
+			staging_cylinders -= 1
+			if staging_cylinders <= 0:
+				events.add(tick, "staging_empty", {"level": fire.building.floor_name(staging.z)})
 
 
 ## 용기를 바꿀 수 있는 자리인가: 그 출동대 차(현장에 있는 것) 옆. 출동대 차가 현장에 하나도 없으면(떠났거나 없는 출동대) 아무 차 옆
@@ -396,6 +418,26 @@ func own_vehicles(squad_id: int) -> Array[Vehicle]:
 		if v.squad_id == squad_id and not v.away:
 			out.append(v)
 	return out
+
+
+## 자원대기소에서 바꿀 수 있는가: 정했고, 용기를 다 올렸고, 남았고, 그 자리가 연기 속이 아니다
+func staging_usable() -> bool:
+	if staging.x < 0 or not staging_ready or staging_cylinders <= 0:
+		return false
+	var room := _room_for(staging.z, Vector2i(staging.x, staging.y))
+	return room == null or not masked(staging.z, Vector2(staging.x, staging.y) + Vector2(0.5, 0.5), room)
+
+
+## 자원대기소 곁인가 (차 옆 교체와 같은 거리)
+func near_staging(level: int, p: Vector2) -> bool:
+	return staging_usable() and level == staging.z and p.distance_to(Vector2(staging.x, staging.y) + Vector2(0.5, 0.5)) <= _swap_range
+
+
+## 면체를 쓰고 있어야 하는 자리인가: 화재층 이상이거나, 연기층이 mask_smoke_depth_m 이상이고 연기 선두가 닿은 칸
+func masked(level: int, p: Vector2, room: Compartment) -> bool:
+	if not fire_level.is_valid() or level >= int(fire_level.call()):
+		return true
+	return room.layer_depth >= _mask_smoke_m and room.smoke_reaches(p)
 
 
 ## 바깥으로 난 문 칸 (문턱 — 공기 계산에서는 바깥)

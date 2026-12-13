@@ -578,7 +578,7 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 	# 조가 없어도 되는 행동 (차량·대피 방송·안전구역·RIT 등)
 	const NO_CREW := ["entry_grant", "entry_wait", "entry_deny", "force_entry", "force_hold", "dropoff_wait", "dropoff_ambulance", "dropoff_entrance",
 		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed", "shuttle", "clear_zone", "shelter", "evacuate_now", "evac_zone", "foam_inject", "staging2", "hospital_split", "note", "hold", "", "connect_fdc", "supply_pump", "rit_deploy", "air_mat",
-		"tanker_supply", "tanker_hydrant", "tanker_idle", "evac_fire_first", "evac_bottom_up", "rit_help", "monitor_now", "aerial_rescue", "post_move_safe"]
+		"tanker_supply", "tanker_hydrant", "tanker_idle", "staging_floor", "evac_fire_first", "evac_bottom_up", "rit_help", "monitor_now", "aerial_rescue", "post_move_safe"]
 	if crew == null and not effect in NO_CREW:
 		return
 	var here := crew.leader.pos if crew else Vector2(fire.building.footprint(1).get_center())
@@ -608,6 +608,10 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 		"dropoff_wait", "dropoff_ambulance", "dropoff_entrance":
 			if sim:
 				sim.rescue.set_dropoff_policy(effect.trim_prefix("dropoff_"), tick)
+		"staging_floor":
+			# 자원대기소 = 신고된 화점층 바로 아래층 (SOP 223-2.8, 2026-12-14)
+			if sim:
+				sim.command.order_staging(sim.fire_floor_reported() - 1, tick)
 		"medical_chief":
 			if sim:
 				sim.zones.appoint_chief(c.crew_id, tick)

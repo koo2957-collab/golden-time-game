@@ -103,6 +103,8 @@ func execute(sim: SimWorld) -> void:
 			cmd.order_par(tick)
 		"medical_chief":
 			sim.zones.appoint_chief(value, tick)
+		"staging":
+			cmd.order_staging(value, tick)
 		"role":
 			for id in squad_ids:
 				cmd.order_role(id, value, tick)

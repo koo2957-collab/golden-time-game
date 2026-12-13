@@ -73,7 +73,7 @@ static func describe_text(e: Dictionary) -> String:
 		"air_swap_out":
 			text = "공기호흡기 교체 — 관창 놓고 호스 따라 탈출 — %s" % e.crew
 		"air_refill_go":
-			text = "공기 부족 — 공기호흡기 교체하러 차로 — %s" % e.crew
+			text = "공기 부족 — 공기호흡기 교체하러 %s로 — %s" % [e.get("where", "차"), e.crew]
 		"air_swap_done":
 			text = "공기호흡기 교체 완료, %s — %s" % [e.text, e.crew]
 		"hose_fetch_cancel":
@@ -385,6 +385,12 @@ static func describe_text(e: Dictionary) -> String:
 			text = ("구급대 현장 도착 — 응급처치·이송 장비 꺼내는 중 (%s)" if bool(e.get("unloading", true)) else "구급대 현장 도착 (%s)") % e.crew
 		"ems_ready":
 			text = "장비 갖춤 — %s에서 대기 (%s)" % [e.where, e.crew]
+		"staging_set":
+			text = "자원대기소 %s 지정 — 예비 용기 %d개 올리는 중 (%d초)" % [e.level, int(e.cylinders), int(e.ready_s)]
+		"staging_ready":
+			text = "자원대기소 %s 준비 — 예비 용기 %d개, 공기호흡기 교체 가능" % [e.level, int(e.cylinders)]
+		"staging_empty":
+			text = "자원대기소 %s 예비 용기 소진 — 차 옆에서 교체" % e.level
 		"medical_chief_set":
 			text = "임시의료소장 지정 — %s (분류·처치·이송 지휘, 사상자 현황 보고)" % e.crew
 		"medical_status":

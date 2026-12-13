@@ -62,6 +62,8 @@ const REPORT_PRIORITY := {
 	"below_checked": Radio.Priority.TACTICS,
 	"estimate_differs": Radio.Priority.KEY_FACTOR,
 	"victim_state": Radio.Priority.VICTIM,
+	"staging_ready": Radio.Priority.TACTICS,
+	"staging_empty": Radio.Priority.SAFETY,
 	"medical_status": Radio.Priority.VICTIM,
 	"rescue_pickup": Radio.Priority.VICTIM,
 	"victim_rescued": Radio.Priority.VICTIM,
@@ -205,6 +207,9 @@ var floor_overhaul: Callable
 var floor_watch: Callable
 ## 계단실 (SimWorld가 만든다)
 var stairs: StairCores
+## 자원대기소 예비 용기 (2026-12-14) — SimWorld가 넣는다
+var conditions: CrewConditionSystem
+var _staging_ready_tick := -1
 var exposure: ExposureSystem
 var _floor_routed: Dictionary = {}  # crew id -> 계단 답을 보낸 틱 (무전 가는 중), -1 = 계단으로 가는 중
 ## 진입구로 가는 조 {crew id: 진입구 index} (P4-5)
@@ -583,6 +588,7 @@ func step(dt: float, tick: int) -> void:
 			if rc != null and _indoor(rc.leader.level, rc.leader.pos):
 				safety.withdraw_crew(rc, tick)
 	safety.step(tick)
+	_step_staging(tick)
 	_step_air_swaps(tick)
 	safety.step_air_refill(tick)
 	_step_hose_first(tick)
@@ -1690,6 +1696,43 @@ func can_take_hose(crew_id: int) -> bool:
 ## 공기호흡기 교체로 관창을 놓고 나온 조 (2026-11-24 사용자 결정): 교체가 끝나면 "교체 완료, 재진입" 보고 후 호스를 따라
 ## 관창으로 다시 들어가 잡고 하던 임무를 잇는다. 진입 금지 요소(방어 전략·특수현상·붕괴 징후)가 있으면 들어가지 않고 지시를 기다린다.
 ## 그 사이 교대조가 관창을 이어받았으면 밖에서 대기
+## 자원대기소 지정 (SOP 223-2.8, 2026-12-14 사용자 결정): 그 층 첫 계단 앞에 예비 용기를 올린다 (staging_setup_s 뒤 쓸 수 있음).
+## 1층(지상)이면 차 옆에서 바꾸면 되므로 정하지 않는다. 정했으면 true
+func order_staging(level: int, tick: int) -> bool:
+	if conditions == null or stairs == null or level <= 1 or not fire.building.has_level(level) or stairs.cores(level).is_empty():
+		return false
+	# 계단 칸이 아닌 계단 앞 바닥 칸 (계단 칸에 세우면 뒤따르는 조원이 위층 같은 자리에서 멈춘다)
+	var mid := stairs.center(level, 0)
+	var b := fire.building
+	var cell := Vector2i(-1, -1)
+	var best := INF
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			var p := Vector2i(mid.floor()) + Vector2i(dx, dy)
+			if not b.is_walkable(level, p.x, p.y) or b.cell(level, p.x, p.y) == BuildingData.Cell.STAIRS:
+				continue
+			var d := (Vector2(p) + Vector2(0.5, 0.5)).distance_to(mid)
+			if d < best:
+				best = d
+				cell = p
+	if cell.x < 0:
+		return false
+	conditions.staging = Vector3i(cell.x, cell.y, level)
+	conditions.staging_ready = false
+	conditions.staging_cylinders = conditions.staging_capacity
+	_staging_ready_tick = tick + roundi(conditions.staging_setup_s / SimClock.TICK_DT)
+	events.add(tick, "staging_set", {"level": fire.building.floor_name(level), "cylinders": conditions.staging_capacity,
+		"ready_s": roundi(conditions.staging_setup_s)})
+	return true
+
+
+func _step_staging(tick: int) -> void:
+	if conditions == null or conditions.staging.x < 0 or conditions.staging_ready or tick < _staging_ready_tick:
+		return
+	conditions.staging_ready = true
+	events.add(tick, "staging_ready", {"level": fire.building.floor_name(conditions.staging.z), "cylinders": conditions.staging_cylinders})
+
+
 func _step_air_swaps(tick: int) -> void:
 	if safety.air_swaps.is_empty() or water == null:
 		return
@@ -1701,7 +1744,9 @@ func _step_air_swaps(tick: int) -> void:
 			continue
 		var h := water.hose_of_crew(id)
 		if str(s.state) == "out":
-			if c.leader.is_moving() or _indoor(c.leader.level, c.leader.pos):
+			# 자원대기소(건물 안)에서 바꾸는 조는 그 곁에 서 있으면 된다 (2026-12-14)
+			var at_staging := conditions != null and conditions.near_staging(c.leader.level, c.leader.pos)
+			if c.leader.is_moving() or (_indoor(c.leader.level, c.leader.pos) and not at_staging):
 				continue
 			var full := true
 			for ff in c.members():

@@ -38,6 +38,8 @@
     "estimate_differs": "상황 다름",
     "victim_state": "요구조자 상태",
     "medical_status": "사상자 현황",
+    "staging_ready": "자원대기소",
+    "staging_empty": "예비 용기 없음",
     "rescue_pickup": "요구조자 확보",
     "victim_rescued": "구조 완료",
     "victim_recovered": "구조 완료",

@@ -101,6 +101,10 @@ func _orders(sim: SimWorld, fire_lv: int) -> void:
 			continue
 		if sim.command.safety.role_of(c.id) != SafetySystem.Role.NONE or sim.command.post.busy(c.id):
 			continue
+		# 공기호흡기를 바꾸러 가는(가야 하는) 조에게는 새 임무를 주지 않는다 (2026-12-14 — 교체하러 가던 진압조를 다시 화점으로 보내 쓰러졌다)
+		var sf := sim.command.safety
+		if sf.refilling.has(c.id) or sf.air_swaps.has(c.id) or sf.withdrawing.has(c.id) or sf._needs_air(c):
+			continue
 		var ids: Array[int] = [c.id]
 		if n == 0:
 			sim.issue(TacticalCommand.make("attack_floor", ids, Vector3i(0, 0, fire_lv)))

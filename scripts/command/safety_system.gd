@@ -78,6 +78,8 @@ var way_reopened := Callable()
 var note_blocked := Callable()
 ## 그 조가 철수 말고 다른 일을 받았는가 (crew id) -> bool — 임무·층 이동·진입구 접근·방수 등. SimWorld가 넣는다
 var other_duty := Callable()
+## 자원대기소 예비 용기 (CrewConditionSystem — 2026-12-14). SimWorld가 넣는다
+var conditions: CrewConditionSystem
 var _heat_cut := false
 
 
@@ -242,6 +244,15 @@ func withdraw_crew(c: Crew, tick: int, reason := "withdraw", resume: Dictionary 
 			return
 	if not _indoor(c.leader.level, c.leader.pos):
 		return
+	# 공기가 모자라 물러나는 조는 자원대기소로 (2026-12-14): 거기서 바꾸고 지시를 기다린다
+	if reason == "withdraw" and _needs_air(c):
+		var st := staging_spot(c)
+		if st.x >= 0:
+			units.order_move([c.id], st, pathfinder)
+			_mark_withdraw(c, tick, "air_swap", st)
+			refilling[c.id] = st
+			events.add(tick, "air_refill_go", {"crew": _crew_name(c), "crew_id": c.id, "where": "자원대기소"})
+			return
 	var exits := rescue.exit_cells()
 	var best := Vector3i(-1, -1, -1)
 	var best_d := INF
@@ -299,6 +310,11 @@ func step_withdrawing(tick: int) -> void:
 		if leader.is_moving() or (h != null and h.recovering):
 			continue
 		var goal: Vector3i = w.goal
+		# 자원대기소(건물 안)로 교체하러 온 조: 닿으면 철수를 마친다 (거기서 바꾼다)
+		if str(w.reason) == "air_swap" and _indoor(goal.z, Vector2(goal.x, goal.y)) and leader.level == goal.z \
+				and leader.pos.distance_to(Vector2(goal.x, goal.y) + Vector2(0.5, 0.5)) <= 2.5:
+			withdrawing.erase(id)
+			continue
 		if not _indoor(leader.level, leader.pos):
 			# 밖으로 나왔다. 공기호흡기 교체는 다른 문으로 나왔어도 펌프차 옆까지 간다 (거기서 교체한다)
 			withdrawing.erase(id)
@@ -362,7 +378,10 @@ func _needs_air(c: Crew) -> bool:
 ## 공기호흡기를 바꾸러 가는 자리: 그 수관을 대 준 펌프차 옆 (펌프차 수관은 호스 시작점 = 차 후면).
 ## 방수구(건물 안)에서 깐 수관이면 가장 가까운 펌프차 옆
 func _swap_spot(c: Crew, h: HoseLine) -> Vector3i:
-	# 자기 출동대 차 옆 먼저 (2026-12-13 사용자 결정 — 예비용기는 자기 차에)
+	# 자원대기소가 있으면 거기서 (2026-12-14 — 고층에서 차까지 내려가지 않게), 아니면 자기 출동대 차 옆 (2026-12-13)
+	var st := staging_spot(c)
+	if st.x >= 0:
+		return st
 	var own := _own_spot(c)
 	if own.x >= 0:
 		return own
@@ -379,6 +398,14 @@ func _swap_spot(c: Crew, h: HoseLine) -> Vector3i:
 		return Vector3i(-1, -1, -1)
 	var near := pathfinder.nearest_walkable(best.level, Vector2i(best.closest_body_point(c.leader.pos).floor()))
 	return Vector3i(near.x, near.y, best.level) if near != Pathfinder.NO_CELL else Vector3i(-1, -1, -1)
+
+
+## 자원대기소 칸 (쓸 수 있고 그 조가 건물 안 그 층이나 위층에 있을 때). 아니면 (-1, -1, -1)
+func staging_spot(c: Crew) -> Vector3i:
+	if conditions == null or not conditions.staging_usable() or not _indoor(c.leader.level, c.leader.pos) \
+			or c.leader.level < conditions.staging.z:
+		return Vector3i(-1, -1, -1)
+	return conditions.staging
 
 
 ## 그 조 출동대 차(현장에 있는 것 가운데 조장에게 가까운 것) 옆 걸을 수 있는 칸. 없으면 (-1, -1, -1)
@@ -416,11 +443,16 @@ func step_air_refill(tick: int) -> void:
 			elif not lead.is_moving() and lead.cell3().distance_to(refilling[c.id]) > 2.0:
 				units.order_move([c.id] as Array[int], refilling[c.id], pathfinder)
 			continue
-		if lead.is_moving() or _indoor(lead.level, lead.pos) or not _needs_air(c):
+		if lead.is_moving() or not _needs_air(c):
+			continue
+		# 건물 안에서 할 일 없이 선 조는 자원대기소가 있을 때만 (없으면 철수 지시를 기다린다)
+		var spot := staging_spot(c)
+		if _indoor(lead.level, lead.pos) and spot.x < 0:
 			continue
 		if other_duty.is_valid() and bool(other_duty.call(c.id)):
 			continue
-		var spot := _own_spot(c)
+		if spot.x < 0:
+			spot = _own_spot(c)
 		if spot.x < 0:
 			continue
 		refilling[c.id] = spot

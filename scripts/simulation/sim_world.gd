@@ -244,12 +244,20 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.conditions.emergency = func() -> bool: return sim.command.safety.emergency()
 	sim.conditions.exits = sim.rescue.exit_cells
 	sim.conditions.covered = sim.water.is_covered
+	# 면체를 쓰는 가장 낮은 층 = 시나리오 발화 지점의 가장 낮은 층 (2026-12-14). 발화 지점이 없으면(시험 판) 어디서나
+	sim.conditions.fire_level = func() -> int:
+		var lv := -999
+		for g: Dictionary in sim.scenario.get("fire", {}).get("ignitions", []):
+			lv = int(g.get("level", 1)) if lv == -999 else mini(lv, int(g.get("level", 1)))
+		return lv
 	sim.conditions.on_heat_stop = sim._on_heat_stop
 	sim.tactical.heat_ok = sim.conditions.safe_to_enter
 	# 열기에 막힌 철수: 길이 열리면 다시 잇는다 (2026-11-25)
 	safety.way_reopened = sim.conditions.way_reopened
 	safety.note_blocked = sim.conditions.note_blocked
 	safety.other_duty = sim._has_other_duty
+	safety.conditions = sim.conditions
+	sim.command.conditions = sim.conditions
 	sim.tactical.exposure_heat = sim.exposure.heat_near
 	sim.monitors =MonitorSystem.new(sim.fire, sim.units, fire_config, sim.events)
 	sim.aerial = AerialSystem.new(sim.fire, sim.units, sim.rescue, sim.falls, sim.events)

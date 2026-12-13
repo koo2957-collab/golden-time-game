@@ -1315,6 +1315,13 @@ func _commander_command(id: String) -> bool:
 				hud.show_notice("안전구역을 먼저 지정하세요 (지휘관 명령 칸 '구역'의 안전구역)")
 			else:
 				selection.begin_mode(SelectionController.Mode.ZONE_CASUALTY)
+		"zone_staging":
+			# 자원대기소 = 신고된 화점층 바로 아래층 (SOP 223-2.8, 2026-12-14)
+			var st_lv: int = sim.fire_floor_reported() - 1
+			if st_lv <= 1:
+				hud.show_notice("화점이 낮은 층입니다 — 공기호흡기는 차 옆에서 바꿉니다")
+			else:
+				sim.issue(CommandOrder.make("staging", [], st_lv))
 		"zone_chief":
 			# 임시의료소장 지정 (2026-12-13 사용자 결정, SOP 402-3.1): 고른 구급대 조, 없으면 먼저 도착한 구급대
 			var chief := -1

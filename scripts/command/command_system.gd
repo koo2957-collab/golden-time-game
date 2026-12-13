@@ -583,6 +583,7 @@ func step(dt: float, tick: int) -> void:
 				safety.withdraw_crew(rc, tick)
 	safety.step(tick)
 	_step_air_swaps(tick)
+	safety.step_air_refill(tick)
 	_step_hose_first(tick)
 	_step_approach(tick)
 	_step_floor_goals(tick)

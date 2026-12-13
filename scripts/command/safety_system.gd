@@ -68,6 +68,8 @@ var air_swaps: Dictionary = {}
 ## 식은 곳에서 기다리다가, 길이 열리면 스스로 다시 나오며 "퇴로 확보, 철수 재개"를 보고한다. 밖에 닿거나 다른 지시를 받으면 지운다.
 ## 전에는 막힌 뒤 철수 지시를 잊어, 길이 열려도 건물 안에 서 있다가 쓰러졌다 (튜토리얼 자동 진행)
 var withdrawing: Dictionary = {}
+## 공기가 모자라 자기 차로 용기를 바꾸러 가는 조 {crew id: 차 옆 칸 Vector3i} (2026-12-13 사용자 결정 — 예비용기는 자기 차에)
+var refilling: Dictionary = {}
 ## 철수한 뒤 모일 바깥 칸 {crew id: Vector3i} (2026-12-09 사용자 결정 — 건물 안 조를 고른 채 바깥 땅 우클릭):
 ## 가까운 출구로 나온 뒤(호스를 거두는 조는 다 거둔 뒤) 그 칸으로 간다. 다른 지시를 받으면 지운다
 var rally: Dictionary = {}
@@ -266,6 +268,7 @@ func _mark_withdraw(c: Crew, tick: int, reason: String, goal: Vector3i) -> void:
 ## 새 지시를 받았다: '교체 뒤 관창으로 돌아가기'와 '막힌 철수 다시 잇기'를 잊는다
 func forget_return(crew_id: int) -> void:
 	air_swaps.erase(crew_id)
+	refilling.erase(crew_id)
 	withdrawing.erase(crew_id)
 	rally.erase(crew_id)
 
@@ -359,6 +362,10 @@ func _needs_air(c: Crew) -> bool:
 ## 공기호흡기를 바꾸러 가는 자리: 그 수관을 대 준 펌프차 옆 (펌프차 수관은 호스 시작점 = 차 후면).
 ## 방수구(건물 안)에서 깐 수관이면 가장 가까운 펌프차 옆
 func _swap_spot(c: Crew, h: HoseLine) -> Vector3i:
+	# 자기 출동대 차 옆 먼저 (2026-12-13 사용자 결정 — 예비용기는 자기 차에)
+	var own := _own_spot(c)
+	if own.x >= 0:
+		return own
 	if h.outlet < 0:
 		return h.points[0]
 	var best: Vehicle = null
@@ -372,6 +379,54 @@ func _swap_spot(c: Crew, h: HoseLine) -> Vector3i:
 		return Vector3i(-1, -1, -1)
 	var near := pathfinder.nearest_walkable(best.level, Vector2i(best.closest_body_point(c.leader.pos).floor()))
 	return Vector3i(near.x, near.y, best.level) if near != Pathfinder.NO_CELL else Vector3i(-1, -1, -1)
+
+
+## 그 조 출동대 차(현장에 있는 것 가운데 조장에게 가까운 것) 옆 걸을 수 있는 칸. 없으면 (-1, -1, -1)
+func _own_spot(c: Crew) -> Vector3i:
+	var best: Vehicle = null
+	var best_d := INF
+	for v in units.vehicles:
+		if v.squad_id == c.squad_id and not v.away and v.distance_to_body(c.leader.pos) < best_d:
+			best_d = v.distance_to_body(c.leader.pos)
+			best = v
+	if best == null:
+		return Vector3i(-1, -1, -1)
+	var near := pathfinder.nearest_walkable(best.level, Vector2i(best.closest_body_point(c.leader.pos).floor()))
+	return Vector3i(near.x, near.y, best.level) if near != Pathfinder.NO_CELL else Vector3i(-1, -1, -1)
+
+
+## 공기가 모자란 채 밖에서 쉬는 조는 자기 차로 가서 용기를 바꾼다 (2026-12-13 사용자 결정). 1초마다:
+## 건물 밖 · 멈춰 있음 · 다른 임무(구조 운반·호스·문·임무 이동) 없음 · 관창 교체 철수(air_swaps)·철수 중 아님 · 공기 부족이면 → 차 옆으로.
+## 다 바꾸면 "공기호흡기 교체 완료 — 지시 대기" 보고. 걷는 동안 다른 지시를 받으면 잊는다 (forget_return)
+func step_air_refill(tick: int) -> void:
+	if tick % roundi(1.0 / SimClock.TICK_DT) != 0:
+		return
+	for c in units.crews:
+		var lead := c.leader
+		if lead == null or lead.incapacitated or lead.aboard or air_swaps.has(c.id) or withdrawing.has(c.id):
+			continue
+		if refilling.has(c.id):
+			var full := true
+			for ff in c.members():
+				if not ff.incapacitated and ff.air_ratio() < air_full_ratio:
+					full = false
+			if full:
+				refilling.erase(c.id)
+				events.add(tick, "air_swap_done", {"crew": _crew_name(c), "crew_id": c.id, "text": "지시 대기"})
+			elif not lead.is_moving() and lead.cell3().distance_to(refilling[c.id]) > 2.0:
+				units.order_move([c.id] as Array[int], refilling[c.id], pathfinder)
+			continue
+		if lead.is_moving() or _indoor(lead.level, lead.pos) or not _needs_air(c):
+			continue
+		if other_duty.is_valid() and bool(other_duty.call(c.id)):
+			continue
+		var spot := _own_spot(c)
+		if spot.x < 0:
+			continue
+		refilling[c.id] = spot
+		events.add(tick, "air_refill_go", {"crew": _crew_name(c), "crew_id": c.id})
+		if lead.cell3().distance_to(spot) > 2.0:
+			units.order_move([c.id] as Array[int], spot, pathfinder)
 
 
 ## 호스를 따라 나가는 출구: 관창 쪽에서 펌프차 쪽으로 호스를 거슬러 가다 처음 만나는 바깥 칸 (진입한 문 바로 밖).

@@ -72,6 +72,8 @@ static func describe_text(e: Dictionary) -> String:
 			text = "%s이(가) 놓고 간 관창 인수 (%s) — %s" % [e.from, e.level, e.crew] if str(e.get("from", "")) != "" else "놓인 관창 인수 (%s) — %s" % [e.level, e.crew]
 		"air_swap_out":
 			text = "공기호흡기 교체 — 관창 놓고 호스 따라 탈출 — %s" % e.crew
+		"air_refill_go":
+			text = "공기 부족 — 공기호흡기 교체하러 차로 — %s" % e.crew
 		"air_swap_done":
 			text = "공기호흡기 교체 완료, %s — %s" % [e.text, e.crew]
 		"hose_fetch_cancel":

@@ -338,10 +338,13 @@ func after_move(dt: float, tick: int) -> void:
 		if covered.is_valid() and ff.heat_flux > 0.0 and bool(covered.call(ff.level, ff.pos)):
 			ff.heat_flux *= _cover_factor
 		_update_heat_stress(ff, dt)
-		_update_air(ff, room != null, dt, tick)
+		# 공기: 건물 안에서만 줄어든다. 바깥으로 난 문 칸(문턱)은 바깥 — 입구에서 진입 허가·구조자 인계를 기다리는 동안
+		# 공기가 닳지 않게 (2026-12-13 사용자 결정)
+		var on_air := room != null and not _outer_door(ff.level, cell)
+		_update_air(ff, on_air, dt, tick)
 		if ff.heat_stress >= 1.0:
 			_down(ff, "열 스트레스", tick)
-		elif room != null and ff.air_l <= 0.0:
+		elif on_air and ff.air_l <= 0.0:
 			_down(ff, "공기 소진", tick)
 
 
@@ -363,10 +366,10 @@ func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 			ff.air_alarm_logged = true
 			events.add(tick, "air_alarm", {"crew": _ff_name(ff), "crew_id": ff.crew_id, "bar": ff.air_bar()})
 		return
-	# 바깥: 출구 공기 계산을 끄고, 차량 근처에 멈춰 있으면 용기 교체
+	# 바깥: 출구 공기 계산을 끄고, 자기 출동대 차 옆에 멈춰 있으면 용기 교체 (예비용기는 자기 차에 실려 있다 — 2026-12-13 사용자 결정)
 	ff.exit_air_l = 0.0
 	ff.exit_air_logged = false
-	if ff.air_ratio() >= 0.95 or ff.is_moving() or not _near_vehicle(ff.pos):
+	if ff.air_ratio() >= 0.95 or ff.is_moving() or not near_own_vehicle(ff.squad_id, ff.level, ff.pos):
 		ff.swap_timer = 0.0
 		return
 	ff.swap_timer += dt
@@ -377,11 +380,30 @@ func _update_air(ff: Firefighter, inside: bool, dt: float, tick: int) -> void:
 		events.add(tick, "scba_swapped", {"crew": _ff_name(ff)})
 
 
-func _near_vehicle(p: Vector2) -> bool:
-	for v in units.vehicles:
-		if v.distance_to_body(p) <= _swap_range:
+## 용기를 바꿀 수 있는 자리인가: 그 출동대 차(현장에 있는 것) 옆. 출동대 차가 현장에 하나도 없으면(떠났거나 없는 출동대) 아무 차 옆
+func near_own_vehicle(squad_id: int, level: int, p: Vector2) -> bool:
+	var own := own_vehicles(squad_id)
+	for v in (own if not own.is_empty() else units.vehicles):
+		if not v.away and v.level == level and v.distance_to_body(p) <= _swap_range:
 			return true
 	return false
+
+
+## 그 출동대의 현장에 있는 차
+func own_vehicles(squad_id: int) -> Array[Vehicle]:
+	var out: Array[Vehicle] = []
+	for v in units.vehicles:
+		if v.squad_id == squad_id and not v.away:
+			out.append(v)
+	return out
+
+
+## 바깥으로 난 문 칸 (문턱 — 공기 계산에서는 바깥)
+func _outer_door(level: int, cell: Vector2i) -> bool:
+	if fire.building.cell(level, cell.x, cell.y) != BuildingData.Cell.DOOR:
+		return false
+	var o := fire.opening_at(Vector3i(cell.x, cell.y, level))
+	return o != null and o.room_b == Opening.OUTSIDE
 
 
 func _down(ff: Firefighter, reason: String, tick: int) -> void:

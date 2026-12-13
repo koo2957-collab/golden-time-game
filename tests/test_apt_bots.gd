@@ -1,7 +1,7 @@
 extends TestSuite
 ## P9: 아파트 스테이지(2-1) 시나리오 3개를 자동 봇으로 끝까지 돌린다.
 ##   최선 봇: 질문 카드에 늘 '최선' 선택지를 고른다 / 무응답 봇: 카드에 답하지 않는다
-##   두 봇 모두 같은 지휘(공격 전략, 안전구역·환자 집결지, 출동대 3개부터 RIT 지정,
+##   두 봇 모두 같은 지휘(공격 전략, 안전구역·임시의료소, 출동대 3개부터 RIT 지정,
 ##   발화층 화점진압·발화층·직상층 인명검색)를 한다. 차이는 질문 카드 답뿐이다.
 ## 확인: 끝까지 진행되는지(오류 없이 제한 시간까지 또는 종료), 최선 봇이 무응답 봇보다 구조 인원이 많은지.
 ## 시드 변형(발화층 무작위)도 같은 봇으로 한 번 돌린다.
@@ -48,7 +48,7 @@ func _play(path: String, answer: bool, seed := -1) -> Dictionary:
 		"fire_floor": fire_lv, "victims": sim.rescue.victims.size()}
 
 
-## 건물에서 떨어진 바깥 6×6 안전구역과 그 가운데 환자 집결지 (무전으로 지정)
+## 건물에서 떨어진 바깥 6×6 안전구역과 그 가운데 임시의료소 (무전으로 지정)
 func _zones(sim: SimWorld) -> void:
 	var b := sim.building
 	var fp := b.footprint(1)
@@ -60,7 +60,7 @@ func _zones(sim: SimWorld) -> void:
 				return
 
 
-## 안전구역이 무전으로 정해지면 그 가운데 환자 집결지 (안전구역이 먼저여야 한다)
+## 안전구역이 무전으로 정해지면 그 가운데 임시의료소 (안전구역이 먼저여야 한다)
 func _casualty(sim: SimWorld) -> void:
 	if sim.zones.has_safe() and sim.zones.casualty.x < 0 and not sim.command.radio.busy():
 		var m := sim.zones.safe.get_center()

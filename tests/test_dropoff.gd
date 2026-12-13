@@ -1,5 +1,5 @@
 extends TestSuite
-## 구조자 운반과 인계 (P10-2 ⓒ): 환자 집결지로 옮겨 인계 → 원래 임무 복귀, 집결지가 없으면 카드,
+## 구조자 운반과 인계 (P10-2 ⓒ): 임시의료소로 옮겨 인계 → 원래 임무 복귀, 집결지가 없으면 카드,
 ## 입구에 두면 연기·동선 방해, 처치 전 악화·관찰, START 분류 카드와 분류표 순서 자동 처치
 
 
@@ -75,7 +75,7 @@ func test_carry_to_casualty_point_and_handover() -> void:
 	var v := _victim_by_door(sim)
 	sim.rescue.order_rescue(0, "victim", v.id, 0)
 	assert_true(_until(sim, func() -> bool: return v.state == Victim.State.RESCUED, 240.0), "인계까지")
-	assert_eq(v.dropoff, "환자 집결지", "집결지에 인계")
+	assert_eq(v.dropoff, "임시의료소", "집결지에 인계")
 	assert_true(v.pos.distance_to(Vector2(point) + Vector2(0.5, 0.5)) <= 3.5, "집결지 자리 (%s)" % v.pos)
 	assert_eq(sim.events.of_type("victim_handover").size(), 1, "인계 사건")
 	assert_eq(sim.units.get_crew(0).leader.carry_factor, 1.0, "인계 뒤 맨몸")
@@ -117,7 +117,7 @@ func test_wait_option_opens_zone_prompt() -> void:
 	assert_eq(v.carried_by, 0, "집결지가 생길 때까지 기다린다")
 	_zones(sim)
 	assert_true(_until(sim, func() -> bool: return v.state == Victim.State.RESCUED, 120.0), "집결지가 생기면 옮겨 인계")
-	assert_eq(v.dropoff, "환자 집결지", "집결지")
+	assert_eq(v.dropoff, "임시의료소", "집결지")
 
 
 func test_floor_search_resumes_after_handover() -> void:
@@ -128,7 +128,7 @@ func test_floor_search_resumes_after_handover() -> void:
 	v.discovered = false
 	sim.tactical.order("search_floor", 0, Vector3i(13, 17, 1), 0)
 	assert_true(_until(sim, func() -> bool: return v.dropoff != "", 400.0), "검색 중 발견 → 구조 → 인계 (%s)" % v.dropoff)
-	assert_eq(v.dropoff, "환자 집결지", "집결지 인계")
+	assert_eq(v.dropoff, "임시의료소", "집결지 인계")
 	assert_true(_until(sim, func() -> bool: return sim.tactical.task_of_crew(0) != null, 30.0), "인계 뒤 원래 층 검색 임무로 복귀")
 
 
@@ -146,7 +146,7 @@ func test_start_card_and_tag_order() -> void:
 		v.state_at_rescue = spec[0]
 		v.state = Victim.State.RESCUED
 		v.rescued_tick = 0
-		v.dropoff = "환자 집결지"
+		v.dropoff = "임시의료소"
 		people.append(v)
 	sim.step_ticks(2)
 	var urgent := sim.ems.patient_of(people[0].id)
@@ -239,7 +239,7 @@ func test_ems_goes_to_patient_and_urgent_transport() -> void:
 	v.state_at_rescue = Victim.State.UNCONSCIOUS
 	v.state = Victim.State.RESCUED
 	v.rescued_tick = 0
-	v.dropoff = "환자 집결지"
+	v.dropoff = "임시의료소"
 	sim.step_ticks(2)
 	var p := sim.ems.patient_of(v.id)
 	assert_true(p != null and p.stage == EmsSystem.Stage.WAITING, "처치 대기")
@@ -328,7 +328,7 @@ func test_ems_stands_by_untagged_patient() -> void:
 	v.state_at_rescue = Victim.State.UNCONSCIOUS
 	v.state = Victim.State.RESCUED
 	v.rescued_tick = 0
-	v.dropoff = "환자 집결지"
+	v.dropoff = "임시의료소"
 	sim.step_ticks(2)
 	var p := sim.ems.patient_of(v.id)
 	assert_true(p.asked and p.tag < 0, "분류 대기")

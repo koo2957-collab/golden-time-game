@@ -113,9 +113,12 @@ func execute(sim: SimWorld) -> void:
 				sim.rescue.order_search(id, target, tick)
 		"rescue", "rescue_ff":
 			for id in crew_ids:
+				# 하던 방 하나 임무는 기억해 두었다가 인계 뒤 돌아간다 (2026-12-13 사용자 결정 ⑤)
+				var info := sim.tactical.resume_info(id) if action == "rescue" else {}
 				sim.doors.cancel(id)
 				sim.tactical.cancel(id)
 				if sim.rescue.order_rescue(id, "victim" if action == "rescue" else "ff", other, tick):
+					sim.tactical.keep_after_carry(id, info, other)
 					break
 		"put_down":
 			for id in crew_ids:

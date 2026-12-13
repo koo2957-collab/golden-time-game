@@ -354,6 +354,9 @@ func _trigger_of(e: Dictionary) -> String:
 			return ""
 		"staging_long":
 			return "staging_long"
+		"ems_on_scene":
+			# 선착 구급대가 내리면 임시의료소장을 묻는다 (2026-12-13 사용자 결정, SOP 402-3.1). 이미 정했으면 묻지 않는다
+			return "ems_chief" if bool(e.get("first", false)) and sim and sim.zones.medical_chief < 0 else ""
 		"ems_depart":
 			# 다수 사상자: 첫 환자를 보낸 뒤 나머지를 같은 병원으로 보낼지 묻는다 (SOP 402-2.3.3, 2026-12-08 B9)
 			if sim and not sim.ems.split and int(e.get("patients", 0)) >= sim.ems.split_patients and sim.events.of_type("ems_depart").size() == 1:
@@ -605,6 +608,9 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 		"dropoff_wait", "dropoff_ambulance", "dropoff_entrance":
 			if sim:
 				sim.rescue.set_dropoff_policy(effect.trim_prefix("dropoff_"), tick)
+		"medical_chief":
+			if sim:
+				sim.zones.appoint_chief(c.crew_id, tick)
 		"tag_urgent", "tag_emergent", "tag_minor", "tag_delayed":
 			if sim:
 				var tags := {"tag_urgent": EmsSystem.Triage.URGENT, "tag_emergent": EmsSystem.Triage.EMERGENT, "tag_minor": EmsSystem.Triage.MINOR, "tag_delayed": EmsSystem.Triage.DELAYED}

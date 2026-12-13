@@ -586,7 +586,7 @@ func _check_triage() -> Dictionary:
 	return {"score": sum / asked.size(), "detail": "; ".join(parts)}
 
 
-## 구조자 인계 장소 (P10-2 ⓒ): 환자 집결지·분류소(·구급차 옆)로 옮겼는가. 입구에 두면 0
+## 구조자 인계 장소 (P10-2 ⓒ): 임시의료소·분류소(·구급차 옆)로 옮겼는가. 입구에 두면 0
 func _check_dropoff() -> Dictionary:
 	var done: Array = sim.rescue.victims.filter(func(v: Victim) -> bool: return v.dropoff != "")
 	if done.is_empty():
@@ -594,10 +594,26 @@ func _check_dropoff() -> Dictionary:
 	var sum := 0.0
 	var parts: PackedStringArray = []
 	for v: Victim in done:
-		var s := {"환자 집결지": 1.0, "분류소": 1.0, "구급차 옆": 0.5}.get(v.dropoff, 0.0) as float
+		var s := {"임시의료소": 1.0, "분류소": 1.0, "구급차 옆": 0.5}.get(v.dropoff, 0.0) as float
 		sum += s
 		parts.append("%s → %s%s" % [v.label(), v.dropoff, "" if s > 0.0 else " (연기·동선 방해)"])
 	return {"score": sum / done.size(), "detail": ", ".join(parts)}
+
+
+## 임시의료소장 지정 (SOP 402-3.1, 2026-12-13 사용자 결정): 환자가 2명 이상인 판만 본다. 구급대가 온 판에서
+## 첫 환자를 이송 보내기 전에 정했으면 1, 늦게 정했으면 0.5, 끝까지 안 정했으면 0
+func _check_medical_chief() -> Dictionary:
+	if sim.rescue.victims.size() < 2 or sim.ems.arrived_order.is_empty():
+		return {}
+	var set_ev := sim.events.of_type("medical_chief_set")
+	if set_ev.is_empty():
+		return {"score": 0.0, "detail": "임시의료소장을 정하지 않음 — 구급대가 각자 처치·이송"}
+	var t := int(set_ev[0].tick)
+	var dep := sim.events.of_type("ems_depart")
+	var crew := str(set_ev[0].get("crew", ""))
+	if dep.is_empty() or t <= int(dep[0].tick):
+		return {"score": 1.0, "detail": "%s를 임시의료소장으로 지정 (첫 이송 전)" % crew}
+	return {"score": 0.5, "detail": "%s를 임시의료소장으로 지정 — 첫 이송 뒤에야 정함" % crew}
 
 
 ## 처치 후 이송 (SOP 400-3.3·3.4): 구조 → 이송 출발 시간

@@ -14,7 +14,7 @@ const LEGEND := {
 	"fire": "화점", "smoke": "연기", "victim": "구조대상자", "rescued": "구조 완료", "search_ordered": "검색 지시", "searched": "검색 완료",
 	"hazard": "위험 징후", "hose_flow": "방수 중", "hose_laid": "수관 연장", "crew": "조 (흐림 = 오래된 보고)", "unseen": "아직 못 본 곳",
 	"estimate": "추정 구조", "vehicle": "차량", "hydrant": "소화전", "supply": "급수", "entry": "진입구", "post": "지휘소",
-	"safe_zone": "안전구역", "control_line": "진입통제선", "casualty": "집결지·분류소",
+	"safe_zone": "안전구역", "control_line": "진입통제선", "casualty": "임시의료소·분류소",
 }
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
@@ -575,9 +575,9 @@ func _draw_zones(font: Font) -> void:
 		draw_dashed_line(to_px(z.line[0]), to_px(z.line[1]), line_col, 3.0, 10.0)
 		draw_string(font, to_px(z.line[0]) + Vector2(-50, -6), "진입통제선", HORIZONTAL_ALIGNMENT_CENTER, 100, lf, line_col)
 	if z.casualty.x >= 0 and z.triage.x < 0:
-		_mark(font, to_px(Vector2(z.casualty) + Vector2(0.5, 0.5)), style.color("casualty"), "환자 집결지")
+		_mark(font, to_px(Vector2(z.casualty) + Vector2(0.5, 0.5)), style.color("casualty"), "임시의료소")
 	if z.triage.x >= 0:
-		_mark(font, to_px(Vector2(z.triage) + Vector2(0.5, 0.5)), style.color("triage"), "분류소")
+		_mark(font, to_px(Vector2(z.triage) + Vector2(0.5, 0.5)), style.color("triage"), z.post_name())
 	var cp := z.post
 	if cp:
 		if cp.has_post():

@@ -21,6 +21,8 @@ var hazards: Array[Dictionary] = []
 var searched: Dictionary = {}
 ## 연기가 있다고 보고된 구획 index → 틱
 var smoky: Dictionary = {}
+## 임시의료소장이 마지막으로 보고한 사상자 현황 {text, crew, tick} (SOP 402-3.2.1, 2026-12-13) — 비었으면 보고 없음
+var medical: Dictionary = {}
 
 const HAZARD_TYPES := {"rollover_sign": "롤오버", "backdraft_sign": "백드래프트 징후", "fgi_warning": "FGI 위험",
 	"collapse_sign": "붕괴 징후", "collapse": "붕괴", "gas_explosion": "가스 폭발", "backdraft": "백드래프트",
@@ -58,6 +60,8 @@ func apply(e: Dictionary, tick: int) -> void:
 			for idx: int in fires.keys():
 				if str(e.get("text", "")).begins_with(fire.comps[idx].display_name()) and str(e.get("text", "")).contains("진압"):
 					fires.erase(idx)
+		"medical_status":
+			medical = {"text": str(e.get("text", "")), "crew": str(e.get("crew", "")), "tick": tick}
 		"victim_found":
 			var v := _victim_named(str(e.get("who", "")))
 			if v:

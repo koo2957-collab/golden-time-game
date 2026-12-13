@@ -944,6 +944,9 @@ func _receo_text() -> String:
 			color = "e2e8f0"
 		lines.append("[color=#%s]%s%s: %s[/color]" % [color, mark, it[1], it[2]])
 	lines.append("[color=#94a3b8]구역: %s[/color]" % zones_text())
+	# 임시의료소장의 사상자 현황 보고 (무전으로 받은 것만, SOP 402-3.2.1)
+	if not sim.knowledge.medical.is_empty():
+		lines.append("[color=#fca5a5]사상자: %s[/color]" % str(sim.knowledge.medical.text))
 	return "\n".join(lines)
 
 
@@ -1018,16 +1021,21 @@ func receo_items() -> Array:
 	return items
 
 
-## 상황판 외부 구역 한 줄 (P10-2 ⓑ): "안전구역 ✓ · 환자 집결지 – · 진입통제선 – · 분류소 설치 중"
+## 상황판 외부 구역 한 줄 (P10-2 ⓑ): "안전구역 ✓ · 임시의료소 – · 진입통제선 – · 분류소 설치 중"
 func zones_text() -> String:
 	var z: ZoneSystem = sim.zones
 	var parts: PackedStringArray = ["안전구역 %s" % ("✓" if z.has_safe() else "–")]
-	if z.triage.x >= 0:
-		parts.append("분류소 ✓ (집결지 대신)")
+	if z.triage.x >= 0 and z.triage != z.casualty:
+		parts.append("분류소 ✓ (임시의료소 대신)")
 	else:
-		parts.append("환자 집결지 %s" % ("✓" if z.casualty.x >= 0 else "–"))
+		# 의료소장이 그 자리에 차렸으면 '운영' (2026-12-13)
+		parts.append("임시의료소 %s" % ("운영" if z.triage.x >= 0 else "✓" if z.casualty.x >= 0 else "–"))
 		if not z.triage_setup.is_empty():
-			parts.append("분류소 설치 중")
+			parts.append("임시의료소 설치 중" if z.triage_setup.cell == z.casualty else "분류소 설치 중")
+	if z.medical_chief >= 0:
+		var mc := sim.units.get_crew(z.medical_chief)
+		if mc:
+			parts.append("의료소장 %s" % sim.units.crew_name(mc))
 	parts.append("진입통제선 %s" % ("✓" if z.line.size() == 2 else "–"))
 	return " · ".join(parts)
 

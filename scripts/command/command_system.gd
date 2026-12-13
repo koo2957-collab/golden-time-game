@@ -62,6 +62,7 @@ const REPORT_PRIORITY := {
 	"below_checked": Radio.Priority.TACTICS,
 	"estimate_differs": Radio.Priority.KEY_FACTOR,
 	"victim_state": Radio.Priority.VICTIM,
+	"medical_status": Radio.Priority.VICTIM,
 	"rescue_pickup": Radio.Priority.VICTIM,
 	"victim_rescued": Radio.Priority.VICTIM,
 	"victim_recovered": Radio.Priority.VICTIM,
@@ -823,7 +824,7 @@ func order_evacuation(tick: int) -> void:
 	safety.order_evacuation(COMMANDER, tick)
 
 
-## 구역 지정 (P10-2 ⓑ): 안전구역·환자 집결지·진입통제선. 확인 → 무전 → 전달되면 적용
+## 구역 지정 (P10-2 ⓑ): 안전구역·임시의료소·진입통제선. 확인 → 무전 → 전달되면 적용
 ##   answers: safe {rect: [x, y, w, h]}, casualty {cell: [x, y]}, line {a: [x, y], b: [x, y]}
 func order_zone(kind: String, answers: Dictionary, tick: int) -> bool:
 	if zones == null:
@@ -888,7 +889,7 @@ func _on_zone_sent(tick: int, kind: String, answers: Dictionary) -> void:
 			if post:
 				post.set_forward(Vector2i(int(answers.cell[0]), int(answers.cell[1])), tick)
 			return
-	# 안전구역·환자 집결지·통제선은 대원이 가서 설치한다 (P4-4). 설치가 끝나면 apply_zone
+	# 안전구역·임시의료소·통제선은 대원이 가서 설치한다 (P4-4). 설치가 끝나면 apply_zone
 	if post:
 		post.install(kind, answers, tick)
 	else:

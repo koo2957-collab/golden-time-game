@@ -29,7 +29,7 @@ var carried_by := -1
 ## 구조될 때의 상태 (의식 있음·의식 잃음)
 var state_at_rescue := State.CONSCIOUS
 var rescued_tick := -1
-## 구조해 내려놓은 곳 (P10-2 ⓒ): "환자 집결지"·"분류소"·"구급차 옆"·"입구"·"" (예전 방식: 출구 밖)
+## 구조해 내려놓은 곳 (P10-2 ⓒ): "임시의료소"·"분류소"·"구급차 옆"·"입구"·"" (예전 방식: 출구 밖)
 var dropoff := ""
 ## 입구에 두고 온 사람: 문으로 나오는 연기를 계속 마신다
 var left_at_entrance := false

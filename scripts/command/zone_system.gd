@@ -1,13 +1,15 @@
 class_name ZoneSystem
 extends RefCounted
-## 구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·환자 집결지·진입통제선과 구급대 분류소.
+## 구역 지정 (기획안 9-1, P10-2 ⓑ): 지휘관이 외부 지도에 찍는 안전구역·임시의료소·진입통제선과 구급대 분류소.
 ##   - 안전구역: 건물 밖 사각형 (칸). 낙하물 위험구역과 겹치면 경고만 한다
-##   - 환자 집결지: 안전구역 안 한 점. 구급대가 분류소를 차리면 분류소가 집결지를 대신한다
+##   - 임시의료소 (2026-12-13 사용자 결정 — 예전 이름 '임시의료소', SOP 402-3): 안전구역 안 한 점. 지휘관이 자리를 찍고
+##     임시의료소장(선착 구급대장)을 지정하면 의료소장 조가 가서 차린다(분류소 설치와 같은 일 — 그 자리가 분류소가 된다).
+##     구급대가 따로 분류소를 차리면 분류소가 의료소를 대신한다
 ##   - 진입통제선: 두 점을 잇는 선 (표시·기록용)
 ## 지휘관 지정은 무전으로 나가고(CommandSystem.order_zone) 전달되면 apply_*로 적용한다.
 ## 화면 코드를 참조하지 않는다.
 
-const KIND_NAMES := {"safe": "안전구역", "casualty": "환자 집결지", "line": "진입통제선", "triage": "분류소"}
+const KIND_NAMES := {"safe": "안전구역", "casualty": "임시의료소", "line": "진입통제선", "triage": "분류소"}
 
 var building: BuildingData
 var units: UnitSystem
@@ -16,14 +18,16 @@ var events: SimEventLog
 
 ## 안전구역 (칸, 1층 바깥). size가 0이면 없음
 var safe := Rect2i()
-## 지시했지만 아직 설치 중인 안전구역 — 그 안에는 환자 집결지를 바로 찍을 수 있다 (설치를 기다리지 않게, 2026-11-17)
+## 지시했지만 아직 설치 중인 안전구역 — 그 안에는 임시의료소를 바로 찍을 수 있다 (설치를 기다리지 않게, 2026-11-17)
 var planned_safe := Rect2i()
-## 환자 집결지 (칸). x < 0이면 없음
+## 임시의료소 (칸). x < 0이면 없음
 var casualty := Vector2i(-1, -1)
 ## 진입통제선 두 끝 (칸 좌표). 비어 있으면 없음
 var line: Array[Vector2] = []
 ## 구급대 분류소 (칸). x < 0이면 없음
 var triage := Vector2i(-1, -1)
+## 임시의료소장 (구급대 조 id, -1 = 지정 안 함) — SOP 402-3.1 선착 구급대원·구급대장
+var medical_chief := -1
 ## 분류소를 차리는 중 {crew, cell, start_tick(도착해 설치를 시작한 틱, -1 = 가는 중)}
 var triage_setup: Dictionary = {}
 ## 지휘소·직전대기 장소·설치 작업 (P4-4, 그리기용으로 연결)
@@ -50,7 +54,7 @@ func has_safe() -> bool:
 	return safe.size.x > 0 and safe.size.y > 0
 
 
-## 안전구역이 있거나 지시해 설치 중인가 (환자 집결지를 찍을 수 있다)
+## 안전구역이 있거나 지시해 설치 중인가 (임시의료소를 찍을 수 있다)
 func safe_ordered() -> bool:
 	return has_safe() or (planned_safe.size.x > 0 and planned_safe.size.y > 0)
 
@@ -59,9 +63,25 @@ func in_safe(cell: Vector2i) -> bool:
 	return has_safe() and safe.has_point(cell)
 
 
-## 구조자를 옮겨 갈 곳: 분류소 > 환자 집결지 (없으면 (-1, -1))
+## 구조자를 옮겨 갈 곳: 분류소 > 임시의료소 (없으면 (-1, -1))
 func destination() -> Vector2i:
 	return triage if triage.x >= 0 else casualty
+
+
+## 구조자를 옮겨 갈 곳의 이름: 임시의료소 자리에 차렸거나 아직 차리지 않았으면 임시의료소, 따로 차린 분류소면 분류소
+func post_name() -> String:
+	return "분류소" if triage.x >= 0 and triage != casualty else "임시의료소"
+
+
+## 임시의료소장 지정 (SOP 402-3.1): 그 조가 의료소를 차리고 분류·처치·이송을 지휘한다 (EmsSystem이 움직인다)
+func appoint_chief(crew_id: int, tick: int) -> bool:
+	var c := units.get_crew(crew_id)
+	if c == null or c.leader.incapacitated or medical_chief == crew_id:
+		return false
+	medical_chief = crew_id
+	_record(tick, "chief", _crew_name(crew_id))
+	events.add(tick, "medical_chief_set", {"crew": _crew_name(crew_id), "crew_id": crew_id})
+	return true
 
 
 # --- 확인 (무전 보내기 전) ---
@@ -133,7 +153,7 @@ func safe_warning(r: Rect2i) -> String:
 	return ""
 
 
-## 환자 집결지·분류소로 쓸 수 없는 이유 ("" = 됨)
+## 임시의료소·분류소로 쓸 수 없는 이유 ("" = 됨)
 func point_reject_reason(cell: Vector2i) -> String:
 	if not safe_ordered():
 		return "안전구역을 먼저 지정하세요"
@@ -184,7 +204,7 @@ func order_triage(crew_id: int, cell: Vector2i, pathfinder: Pathfinder, tick: in
 		return false
 	triage_setup = {"crew": crew_id, "cell": cell, "start_tick": -1}
 	units.order_move([crew_id], Vector3i(cell.x, cell.y, 1), pathfinder)
-	events.add(tick, "triage_post_order", {"crew": _crew_name(crew_id), "where": where_text(Vector2(cell))})
+	events.add(tick, "triage_post_order", {"crew": _crew_name(crew_id), "where": where_text(Vector2(cell)), "name": _post_kind(cell)})
 	return true
 
 
@@ -204,7 +224,12 @@ func step(tick: int) -> void:
 		triage = cell
 		triage_setup = {}
 		_record(tick, "triage", where_text(Vector2(cell)))
-		events.add(tick, "triage_post_set", {"crew": _crew_name(c.id), "where": where_text(Vector2(cell))})
+		events.add(tick, "triage_post_set", {"crew": _crew_name(c.id), "where": where_text(Vector2(cell)), "name": _post_kind(cell)})
+
+
+## 그 자리에 차리는 것의 이름: 임시의료소 자리면 임시의료소, 아니면 분류소
+func _post_kind(cell: Vector2i) -> String:
+	return "임시의료소" if cell == casualty else "분류소"
 
 
 ## 분류소 설치 진행 (0~1, 설치 중이 아니면 -1) — 진행 막대

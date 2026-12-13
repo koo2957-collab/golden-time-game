@@ -139,6 +139,9 @@ var _relief_reach := 1.5
 var _relief_limit_ticks := 6000
 ## 다음 진압 임무에서 놓인 관창을 이어받을지 {조 id: false = 새 수관} (지시 창의 수관 고르기)
 var _new_hose: Dictionary = {}
+## 구조자를 옮기러 빠진 조가 인계 뒤 이어 갈 방 하나 임무 {조 id: {action, target, victim}} (2026-12-13 사용자 결정 ⑤ — 의료소로
+## 자동 운반 + 임무 복귀). 층·세대 임무는 tasks에 남겨 두고 이어 가므로 여기에 넣지 않는다
+var after_carry: Dictionary = {}
 
 
 func _init(p_fire: FireSim, p_units: UnitSystem, p_water: WaterSystem, p_doors: DoorSystem, p_rescue: RescueSystem, p_events: SimEventLog) -> void:
@@ -190,6 +193,7 @@ func task_of_crew(crew_id: int) -> Task:
 
 func cancel(crew_id: int) -> void:
 	tasks = tasks.filter(func(t: Task) -> bool: return t.crew_id != crew_id)
+	after_carry.erase(crew_id)
 	_exterior.erase(crew_id)
 	holding.erase(crew_id)
 	reliefs.erase(crew_id)
@@ -358,6 +362,7 @@ func step(tick: int) -> void:
 	_step_exterior(tick)
 	_step_heat_waits(tick)
 	_step_reliefs(tick)
+	_step_after_carry(tick)
 	if tick % 10 == 0:
 		_check_fire_lost(tick)
 
@@ -400,6 +405,43 @@ func _order_take_hose(c: Crew, hose_id: int, recover: bool, tick: int) -> bool:
 		_attack_since[c.id] = tick
 		_order_floor("attack_floor", c, h.points[-1].z, tick, true)
 	return true
+
+
+## 지금 하던 방 하나 임무 (구조자를 옮기러 빠질 때 기억할 것) — 없거나 층·세대 임무·끝난 임무면 빈 사전
+func resume_info(crew_id: int) -> Dictionary:
+	var t := task_of_crew(crew_id)
+	if t == null or t.phase == Phase.DONE or t.floor >= 0 or not t.unit_check.is_empty() or not t.action in ["search", "attack"]:
+		return {}
+	return {"action": t.action, "target": t.target}
+
+
+## 구조자를 넘긴 뒤 이 임무로 돌아간다 (victim: 옮기는 요구조자 id)
+func keep_after_carry(crew_id: int, info: Dictionary, victim_id: int) -> void:
+	if info.is_empty():
+		return
+	var d := info.duplicate()
+	d["victim"] = victim_id
+	after_carry[crew_id] = d
+
+
+## 운반이 끝났으면 기억해 둔 임무로 돌아간다. 요구조자를 내려놓지 못하고 끝났으면(조원 부상 등) 돌아가지 않는다
+func _step_after_carry(tick: int) -> void:
+	for id: int in after_carry.keys():
+		if rescue.task_of_crew(id) != null:
+			continue
+		var d: Dictionary = after_carry[id]
+		after_carry.erase(id)
+		var c := units.get_crew(id)
+		var vid := int(d.get("victim", -1))
+		if c == null or c.leader.incapacitated or task_of_crew(id) != null or vid < 0 or vid >= rescue.victims.size():
+			continue
+		var v := rescue.victims[vid]
+		if v.carried_by >= 0 or v.state != Victim.State.RESCUED and v.alive():
+			continue
+		if order(str(d.action), id, d.target, tick):
+			var room := fire.compartment_at(d.target.z, d.target.x, d.target.y)
+			events.add(tick, "tactical_done", {"crew": _crew_name(c), "crew_id": id,
+				"text": "인계 완료, %s %s 임무로 복귀" % [room.display_name() if room else "", ACTIONS.get(str(d.action), "")]})
 
 
 ## 관창 교대 진행: 교대조가 관창 곁에 닿으면 넘겨받고 넘겨준 조는 밖으로. 넘겨줄 조가 그 사이 관창을 놓았으면 놓인 수관을 이어받는다
@@ -716,9 +758,11 @@ func _divert_to_victim(t: Task, c: Crew, tick: int) -> void:
 		var seen := perception == null or perception.is_crew_visible(v.level, floori(v.pos.x), floori(v.pos.y))
 		if not seen and c.leader.pos.distance_to(v.pos) > _victim_hear_cells:
 			continue
+		var info := resume_info(t.crew_id)
 		if not rescue.order_rescue(t.crew_id, "victim", v.id, tick):
 			continue
 		t.phase = Phase.DONE
+		keep_after_carry(t.crew_id, info, v.id)
 		var room := fire.compartment_at(v.level, floori(v.pos.x), floori(v.pos.y))
 		events.add(tick, "tactical_done", {"crew": _crew_name(c), "text": "%s 발견 (%s) — 이송 시작" % [v.label(), room.display_name() if room else "내부"]})
 		return

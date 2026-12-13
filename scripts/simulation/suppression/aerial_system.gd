@@ -142,7 +142,7 @@ func step(tick: int) -> void:
 		rescues.erase(r)
 		falls.held.erase(r.victim_id)
 		var v := units.get_vehicle(r.vehicle_id)
-		# 바스켓에서 내려 환자 집결지(있으면)나 차 옆에 둔다
+		# 바스켓에서 내려 임시의료소(있으면)나 차 옆에 둔다
 		var spot := Vector2(zones.casualty) + Vector2(0.5, 0.5) if zones and zones.casualty.x >= 0 else v.pos + Vector2(0.0, v.width_cells * 0.5 + 1.0)
 		vic.pos = spot
 		vic.level = 1

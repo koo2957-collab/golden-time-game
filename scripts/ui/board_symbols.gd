@@ -109,7 +109,7 @@ static func flag(ci: CanvasItem, p: Vector2, h: float, col: Color, ink: Color) -
 	ci.draw_colored_polygon(PackedVector2Array([p - Vector2(0, h), p + Vector2(h * 0.65, -h * 0.78), p - Vector2(0, h * 0.56)]), col)
 
 
-## 십자 표시 (환자 집결지·분류소)
+## 십자 표시 (임시의료소·분류소)
 static func cross_mark(ci: CanvasItem, p: Vector2, r: float, col: Color, ink: Color, board: Color) -> void:
 	var box := Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0)
 	ci.draw_rect(box, board)

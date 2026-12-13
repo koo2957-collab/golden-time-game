@@ -40,7 +40,7 @@ signal floor_clicked(level: int)
 signal squad_menu(squad_id: int, screen_pos: Vector2)
 
 const DRAG_THRESHOLD_PX := 6.0
-## 안전구역을 지정하면 이어서 환자 집결지 찍기로 넘어간다 (구조자 둘 곳 카드에서 시작했을 때 — 지휘관 명령 칸을 다시 찾지 않게)
+## 안전구역을 지정하면 이어서 임시의료소 찍기로 넘어간다 (구조자 둘 곳 카드에서 시작했을 때 — 지휘관 명령 칸을 다시 찾지 않게)
 var casualty_after_safe := false
 ## 마우스를 올린 조 (기획안 9-3: 잡힐 조의 윤곽이 빛나고 이름이 뜬다). 없으면 -1
 var hover_crew := -1
@@ -81,10 +81,10 @@ const MODE_HINTS := {
 	Mode.BASKET: "바스켓 구조: 그 층 단면에서 창가의 요구조자를 클릭 (작업 높이·수평 거리 안, 첫 사용은 전개 시간)",
 	Mode.PPV: "송풍기 양압배연: 놓을 문을 클릭 — 바깥 출입문은 운전원이, 안쪽 문은 고른 조가 차에서 가져온다. 반대편 창(배출구)을 먼저 확보",
 	Mode.ZONE_SAFE: "안전구역: 건물 밖을 끌어서 사각형 (한 번 클릭하면 그 자리에 기본 크기) — 낙하물 위험구역은 피한다",
-	Mode.ZONE_CASUALTY: "환자 집결지: 안전구역 안을 클릭 (구조한 사람을 여기로 옮긴다)",
+	Mode.ZONE_CASUALTY: "임시의료소: 안전구역 안을 클릭 (구조한 사람을 여기로 옮긴다)",
 	Mode.ZONE_LINE: "진입통제선: 선의 두 끝을 차례로 클릭",
 	Mode.OBSERVE: "구조자 관찰: 구조된 사람을 클릭 — 곁에 서 있으면 구급대가 올 때까지 악화가 느려진다",
-	Mode.TRIAGE_POST: "분류소 설치: 안전구역 안을 클릭 — 구급대가 가서 차린다 (환자 집결지를 대신)",
+	Mode.TRIAGE_POST: "분류소 설치: 안전구역 안을 클릭 — 구급대가 가서 차린다 (임시의료소를 대신)",
 	Mode.VEHICLE_CONNECT: "급수 연결: 소화전·송수구(펌프차) 또는 펌프차(물탱크차)를 클릭",
 	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
 	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
@@ -1495,7 +1495,7 @@ func _zone_click(event: InputEventMouseButton, world_pos: Vector2) -> bool:
 			cancel_mode()
 			if chain:
 				begin_mode(Mode.ZONE_CASUALTY)
-				notice.emit("이제 안전구역 안에 환자 집결지를 클릭하세요")
+				notice.emit("이제 안전구역 안에 임시의료소를 클릭하세요")
 		return true
 	# 진입통제선: 첫 클릭은 한 끝, 두 번째 클릭으로 지정
 	if not event.pressed:

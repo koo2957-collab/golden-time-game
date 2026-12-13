@@ -54,7 +54,7 @@ var foam: FoamSystem
 var collapse: CollapseSystem
 var ems: EmsSystem
 var falls: FallSystem
-## 구역 지정: 안전구역·환자 집결지·진입통제선·분류소 (P10-2 ⓑ)
+## 구역 지정: 안전구역·임시의료소·진입통제선·분류소 (P10-2 ⓑ)
 var zones: ZoneSystem
 ## 진입구 (P4-2): 바깥 출입문 목록, 급기측·배기측
 var entries: EntryPoints

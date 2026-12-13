@@ -195,7 +195,7 @@ func test_held_order_released_when_squad_already_committed() -> void:
 	assert_eq(sim.command.held_count(), 0, "기다리지 않고 실행")
 
 
-## 안전구역을 지시하면(설치 전) 그 안에 환자 집결지를 바로 찍을 수 있다 (2026-11-17)
+## 안전구역을 지시하면(설치 전) 그 안에 임시의료소를 바로 찍을 수 있다 (2026-11-17)
 func test_casualty_point_inside_planned_safe_zone() -> void:
 	var sim := SimWorld.from_scenario("res://data/scenarios/tutorial_basics.json", false)
 	var z := sim.zones

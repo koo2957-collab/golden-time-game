@@ -85,7 +85,7 @@ var sent: Dictionary = {}
 var split_patients := 3
 var _capacity := 2
 var _crowded_s := 300.0
-## 분류소·환자 집결지 (P10-2 ⓒ): 분류소 근처에서 쉬는 구급대는 분류표 순서대로 알아서 처치한다
+## 분류소·임시의료소 (P10-2 ⓒ): 분류소 근처에서 쉬는 구급대는 분류표 순서대로 알아서 처치한다
 var zones: ZoneSystem
 ## 사망 판정 노출량 (RescueSystem과 같음 — '지연' 판단)
 var fed_death := 1.0
@@ -110,6 +110,19 @@ var _start_crt := 2.0
 var _urgent_fed := 0.6
 var _delayed_ratio := 0.9
 var _post_cells := 12.0
+## 도착한 구급대 (2026-12-13 사용자 결정 ⑥ — SOP 400-3.1): 내리면 구급차 뒤에서 장비를 갖추고(kit_unload_s) 임시의료소로,
+## 의료소가 없으면 구급차 옆에서 기다린다. {조 id: 장비를 다 꺼내는 틱} 꺼내는 중 / {조 id: true} 다 갖춤
+var unloading: Dictionary = {}
+var equipped: Dictionary = {}
+## 먼저 도착한 순서 (조 id) — 의료소장 지정 단추가 고를 선착 구급대
+var arrived_order: Array[int] = []
+## 차에 탄 것을 본 구급대 조 — 처음부터 땅에 놓인 조(시나리오·시험 판)는 장비를 갖춘 것으로 본다
+var _seen_aboard: Dictionary = {}
+var _kit_unload_s := 20.0
+## 임시의료소장 사상자 현황 보고: 마지막 보고 글·틱
+var _chief_report_ticks := 600
+var _last_status := ""
+var _last_status_tick := -100000
 
 
 func _init(p_units: UnitSystem, p_rescue: RescueSystem, p_pathfinder: Pathfinder, params: ParamTable, p_events: SimEventLog) -> void:
@@ -141,6 +154,10 @@ func _init(p_units: UnitSystem, p_rescue: RescueSystem, p_pathfinder: Pathfinder
 		_cot_unload_s = params.value("cot_unload_s")
 		_cot_transfer_s = params.value("cot_transfer_s")
 		_cot_load_s = params.value("cot_load_s")
+	if params.params.has("kit_unload_s"):
+		_kit_unload_s = params.value("kit_unload_s")
+	if params.params.has("chief_report_s"):
+		_chief_report_ticks = roundi(params.value("chief_report_s") / SimClock.TICK_DT)
 	if params.params.has("hospital_capacity"):
 		_capacity = int(params.value("hospital_capacity"))
 		_crowded_s = params.value("crowded_handover_s")
@@ -212,6 +229,10 @@ func order_treat(crew_id: int, victim_id: int, tick: int) -> bool:
 	if p == null or c == null or not is_ems_crew(crew_id) or not on_scene(p) or p.stage != Stage.WAITING:
 		return false
 	cancel(crew_id)
+	# 지휘관이 직접 처치를 시키면 장비 꺼내기를 마친 것으로 본다
+	if unloading.has(crew_id):
+		unloading.erase(crew_id)
+		equipped[crew_id] = true
 	p.crew_id = crew_id
 	p.stage = Stage.TREATING
 	p.treat_left = _treat_s.get(p.triage, _treat_s[Triage.URGENT])
@@ -264,6 +285,8 @@ func cancel(crew_id: int) -> void:
 
 
 func step(dt: float, tick: int) -> void:
+	_step_arrivals(tick)
+	_step_chief(tick)
 	_admit(tick)
 	_auto_transport(tick)
 	_auto_treat(tick)
@@ -293,7 +316,93 @@ func step(dt: float, tick: int) -> void:
 			returning.erase(vid)
 
 
+## 먼저 도착해 현장에 있는 구급대 조 (없으면 -1) — 의료소장 지정 단추
+func senior_crew() -> int:
+	for id in arrived_order:
+		var c := units.get_crew(id)
+		if c and not c.leader.aboard and not c.leader.incapacitated:
+			return id
+	return -1
+
+
+## 장비를 꺼내는 중인가 (그동안은 처치·이송·넘겨받기를 하지 않는다)
+func is_unloading(crew_id: int) -> bool:
+	return unloading.has(crew_id)
+
+
 # --- 내부 ---
+
+## 도착 (SOP 400-3.1 현장 도착 → 3.1.4 장비구비): 차에서 내린 구급대는 구급차 뒤에서 장비를 꺼내고, 다 갖추면
+## 임시의료소(분류소)로 간다. 의료소가 없으면 구급차 옆에서 기다린다 (환자가 나오면 _idle_ems가 넘겨받으러 간다)
+func _step_arrivals(tick: int) -> void:
+	for c in units.crews:
+		if not is_ems_crew(c.id) or equipped.has(c.id):
+			continue
+		if c.leader.aboard:
+			_seen_aboard[c.id] = true
+			continue
+		if c.leader.incapacitated:
+			continue
+		if not unloading.has(c.id):
+			var first := arrived_order.is_empty()
+			arrived_order.append(c.id)
+			var kit := _seen_aboard.has(c.id)
+			events.add(tick, "ems_on_scene", {"crew": _crew_name(c), "crew_id": c.id, "first": first,
+				"mci": rescue.victims.size() >= 2, "unloading": kit})
+			if not kit:
+				equipped[c.id] = true
+				continue
+			unloading[c.id] = tick + roundi(_kit_unload_s / SimClock.TICK_DT)
+			var amb := _ambulance_of(c.squad_id)
+			if amb:
+				_go_near(c, cot_spot(amb))
+			continue
+		if tick < int(unloading[c.id]) or c.leader.is_moving():
+			continue
+		unloading.erase(c.id)
+		equipped[c.id] = true
+		var where := "구급차 옆"
+		if zones != null and zones.destination().x >= 0:
+			where = zones.post_name()
+			_go_near(c, Vector2(zones.destination()) + Vector2(1.0, 0.5))
+		events.add(tick, "ems_ready", {"crew": _crew_name(c), "crew_id": c.id, "where": where})
+
+
+## 임시의료소장 (SOP 402-3): 지정되면 의료소 자리로 가서 차리고(분류소 설치와 같은 일), 사상자 현황이 바뀌면 보고한다
+func _step_chief(tick: int) -> void:
+	if zones == null or zones.medical_chief < 0:
+		return
+	var c := units.get_crew(zones.medical_chief)
+	if c == null or c.leader.aboard or c.leader.incapacitated:
+		return
+	# 의료소 자리가 정해졌고 아직 차리지 않았으면 간다 (따로 차린 분류소가 있으면 그것을 쓴다)
+	if zones.casualty.x >= 0 and zones.triage.x < 0 and zones.triage_setup.is_empty() and equipped.has(c.id) 			and patient_of_crew(c.id) == null and not c.leader.is_moving():
+		zones.order_triage(c.id, zones.casualty, pathfinder, tick)
+	_report_status(c, tick)
+
+
+## 사상자 현황 보고 (SOP 402-3.2.1): 환자가 있고 현황이 바뀌었을 때만, chief_report_s 마다 한 번까지
+func _report_status(c: Crew, tick: int) -> void:
+	if patients.is_empty() or tick - _last_status_tick < _chief_report_ticks:
+		return
+	var counts := {}
+	var sent_n := 0
+	for p in patients:
+		if p.stage in [Stage.AWAY, Stage.HANDED]:
+			sent_n += 1
+		var name := "미분류" if p.tag < 0 else str(TRIAGE_NAMES[p.tag])
+		counts[name] = int(counts.get(name, 0)) + 1
+	var bits: PackedStringArray = []
+	for k: String in ["긴급", "응급", "비응급", "지연", "미분류"]:
+		if counts.has(k):
+			bits.append("%s %d" % [k, int(counts[k])])
+	var text := "환자 %d명 (%s) · 이송 %d명" % [patients.size(), " · ".join(bits), sent_n]
+	if text == _last_status:
+		return
+	_last_status = text
+	_last_status_tick = tick
+	events.add(tick, "medical_status", {"crew": _crew_name(c), "crew_id": c.id, "text": text})
+
 
 ## 새로 구조된 사람을 환자로 등록하고 중증도를 나눈다 (402 중증도 분류)
 func _admit(tick: int) -> void:
@@ -448,7 +557,7 @@ func flow(v: Victim) -> Dictionary:
 			return {"step": FLOW_STEPS[0], "next": "%s(으)로 옮기는 중" % dest.kind, "index": 0}
 		if t.ems_crew >= 0:
 			return {"step": FLOW_STEPS[0], "next": "구급대가 넘겨받으러 오는 중", "index": 0}
-		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 환자 집결지 지정", "index": 0}
+		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 임시의료소 지정", "index": 0}
 	var p := patient_of(v.id)
 	if p == null:
 		return {"step": FLOW_STEPS[1], "next": "", "index": 1}
@@ -502,7 +611,7 @@ func _asker_name(v: Victim) -> String:
 
 ## 분류소·집결지 근처에서 쉬는 구급대는 분류표 순서(긴급 → 응급 → 미분류 → 비응급, 지연 제외)로 알아서 처치한다
 ## 현장에 내려 할 일 없이 서 있는 구급대는 처치를 기다리는 환자에게 스스로 가서 처치한다 (2026-11-26 사용자: 구급대원이 하는
-## 행동이 없다 — 전에는 환자 집결지 곁에 이미 서 있는 구급대만 처치했다. SOP 400 현장 평가·처치, EMERGENCY 시리즈의 자동 처치).
+## 행동이 없다 — 전에는 임시의료소 곁에 이미 서 있는 구급대만 처치했다. SOP 400 현장 평가·처치, EMERGENCY 시리즈의 자동 처치).
 ## 분류가 급한 환자부터(긴급 → 응급 → 미분류 → 비응급), 같으면 가까운 환자. 지연(사망)은 처치하지 않는다
 func _auto_treat(tick: int) -> void:
 	# 구조자 운반 규칙을 쓰지 않는 판(규칙을 끈 시험 판)은 예전처럼 집결지 곁의 구급대만
@@ -513,7 +622,7 @@ func _auto_treat(tick: int) -> void:
 	# 분류를 기다리는 환자가 있으면 비응급(걷는 환자)은 뒤로 — 더 급한 사람이 있을 수 있다 (START)
 	var tag_pending := patients.any(func(q: Patient) -> bool: return q.stage == Stage.WAITING and q.asked and q.tag < 0)
 	for c in units.crews:
-		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated:
+		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated or unloading.has(c.id):
 			continue
 		# 걷는 중이면 건너뛴다 — 분류를 기다리는 환자 곁으로 가던 조는 분류가 나오면 바로 처치로 바꾼다
 		if c.leader.is_moving() and not standby.has(c.id):
@@ -576,6 +685,11 @@ func _idle_ems(c: Crew, tick: int) -> void:
 				target = p
 				best_d = d
 		if target == null:
+			# 할 일이 없으면 임시의료소(분류소) 곁에서 기다린다 — 의료소가 나중에 정해져도 그리로 (2026-12-13 ⑥)
+			if zones != null and zones.destination().x >= 0 and not c.leader.is_moving():
+				var post := Vector2(zones.destination()) + Vector2(0.5, 0.5)
+				if c.leader.pos.distance_to(post) > _post_cells:
+					_go_near(c, post + Vector2(0.5, 0.0))
 			return
 		standby[c.id] = target.victim_id
 	var vpos := rescue.victims[target.victim_id].pos
@@ -589,7 +703,7 @@ func _idle_ems(c: Crew, tick: int) -> void:
 ## auto_transport(입문)는 예전처럼 처치한 환자를 모두 자동 이송. ems_params auto_transport 0 이면 입문 환자만
 func _auto_transport(tick: int) -> void:
 	for c in units.crews:
-		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated or patient_of_crew(c.id) != null:
+		if not is_ems_crew(c.id) or c.leader.aboard or c.leader.incapacitated or patient_of_crew(c.id) != null or unloading.has(c.id):
 			continue
 		if c.leader.is_moving() and not standby.has(c.id):
 			continue

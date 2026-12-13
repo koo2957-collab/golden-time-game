@@ -101,6 +101,8 @@ func execute(sim: SimWorld) -> void:
 			cmd.resources.begin_arrival(tick, float(answers.get("gap_s", 5.0)))
 		"par":
 			cmd.order_par(tick)
+		"medical_chief":
+			sim.zones.appoint_chief(value, tick)
 		"role":
 			for id in squad_ids:
 				cmd.order_role(id, value, tick)

@@ -118,7 +118,7 @@ func _run() -> void:
 		sim.step_ticks(1)
 	hud._refresh_selection()
 	_check("추가 출동대 요청 → 요청됨 · 단추 흐림", [sim.command.resources.support_level, board["support_more"].disabled, board["response_1"].disabled], ["추가 출동대 요청", true, false])
-	# 구역 (P10-2 ⓑ): 안전구역 → 끌기 → 무전 → 지정, 환자 집결지 클릭
+	# 구역 (P10-2 ⓑ): 안전구역 → 끌기 → 무전 → 지정, 임시의료소 클릭
 	board["zone_safe"].pressed.emit()
 	_check("구역 ▸ 안전구역 → 안전구역 모드", sel.mode, sel.Mode.ZONE_SAFE)
 	var zr := Rect2i()
@@ -142,15 +142,15 @@ func _run() -> void:
 		sim.step_ticks(1)
 	_check("끌기 → 안전구역 지정 (무전·설치 후)", sim.zones.safe, zr)
 	board["zone_casualty"].pressed.emit()
-	_check("구역 ▸ 환자 집결지 → 환자 집결지 모드", sel.mode, sel.Mode.ZONE_CASUALTY)
+	_check("구역 ▸ 임시의료소 → 임시의료소 모드", sel.mode, sel.Mode.ZONE_CASUALTY)
 	sel._complete_mode(proj.to_screen(Vector2(zr.get_center())))
 	sel.cancel_mode()
 	for i in 3000:
 		if sim.zones.casualty.x >= 0:
 			break
 		sim.step_ticks(1)
-	_check("클릭 → 환자 집결지", sim.zones.casualty, zr.get_center())
-	_check("상황판 구역 줄", world.hud.command_ui.zones_text().begins_with("안전구역 ✓ · 환자 집결지 ✓"), true)
+	_check("클릭 → 임시의료소", sim.zones.casualty, zr.get_center())
+	_check("상황판 구역 줄", world.hud.command_ui.zones_text().begins_with("안전구역 ✓ · 임시의료소 ✓"), true)
 	world.camera.retarget(proj.bounds(sim.building), proj.to_screen(Vector2(zr.get_center())))
 	for i in 3:
 		await process_frame

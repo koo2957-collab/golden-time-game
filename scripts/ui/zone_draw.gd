@@ -35,7 +35,7 @@ static func draw_ground(ci: CanvasItem, zones: ZoneSystem, to_screen: Callable, 
 		ci.draw_dashed_line(to_screen.call(zones.line[0]), to_screen.call(zones.line[1]), PlanStyle.CONTROL_LINE, 3.0, 10.0)
 
 
-## 이름·환자 집결지·분류소 표시
+## 이름·임시의료소·분류소 표시
 static func draw_marks(ci: CanvasItem, zones: ZoneSystem, to_screen: Callable, font_size := 13, tick := 0) -> void:
 	if zones == null:
 		return
@@ -46,9 +46,9 @@ static func draw_marks(ci: CanvasItem, zones: ZoneSystem, to_screen: Callable, f
 	if zones.line.size() == 2 and font_size > 0:
 		ci.draw_string(font, to_screen.call(zones.line[0]) + Vector2(-50, -6), "진입통제선", HORIZONTAL_ALIGNMENT_CENTER, 100, font_size, PlanStyle.CONTROL_LINE)
 	if zones.casualty.x >= 0 and zones.triage.x < 0:
-		_marker(ci, to_screen.call(Vector2(zones.casualty) + Vector2(0.5, 0.5)), PlanStyle.CASUALTY_POINT, "환자 집결지" if font_size > 0 else "", font_size)
+		_marker(ci, to_screen.call(Vector2(zones.casualty) + Vector2(0.5, 0.5)), PlanStyle.CASUALTY_POINT, "임시의료소" if font_size > 0 else "", font_size)
 	if zones.triage.x >= 0:
-		_marker(ci, to_screen.call(Vector2(zones.triage) + Vector2(0.5, 0.5)), PlanStyle.TRIAGE_POST, "분류소" if font_size > 0 else "", font_size)
+		_marker(ci, to_screen.call(Vector2(zones.triage) + Vector2(0.5, 0.5)), PlanStyle.TRIAGE_POST, zones.post_name() if font_size > 0 else "", font_size)
 	# 현장지휘소·직전대기 장소 깃발, 구역 설치 중 표시 (P4-4)
 	var cp := zones.post
 	if cp:
@@ -70,7 +70,7 @@ static func draw_marks(ci: CanvasItem, zones: ZoneSystem, to_screen: Callable, f
 		if prog >= 0.0:
 			ci.draw_arc(c, 9.0, -PI / 2.0, -PI / 2.0 + TAU * prog, 20, PlanStyle.TRIAGE_POST, 3.0)
 		if font_size > 0:
-			ci.draw_string(font, c + Vector2(-60, -14), "분류소 설치 중", HORIZONTAL_ALIGNMENT_CENTER, 120, font_size, PlanStyle.TRIAGE_POST)
+			ci.draw_string(font, c + Vector2(-60, -14), "%s 설치 중" % ("임시의료소" if zones.triage_setup.cell == zones.casualty else "분류소"), HORIZONTAL_ALIGNMENT_CENTER, 120, font_size, PlanStyle.TRIAGE_POST)
 
 
 ## 깃발 (지휘소·직전대기)

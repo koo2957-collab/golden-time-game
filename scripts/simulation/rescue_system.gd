@@ -68,7 +68,7 @@ var searches: Array[SearchTask] = []
 var carries: Array[CarryTask] = []
 ## 수관을 든 조는 구조할 수 없다 (WaterSystem으로 확인)
 var water: WaterSystem
-## 구조자 운반 (P10-2 ⓒ): 밖으로 나온 뒤 환자 집결지·분류소로 옮겨 인계한다. 꺼져 있으면 예전처럼 출구 밖에 내려놓는다
+## 구조자 운반 (P10-2 ⓒ): 밖으로 나온 뒤 임시의료소·분류소로 옮겨 인계한다. 꺼져 있으면 예전처럼 출구 밖에 내려놓는다
 var dropoff_enabled := false
 var zones: ZoneSystem
 ## 집결지가 없을 때 (질문 카드 답): "" 묻기 / "wait" 집결지 지정을 기다림 / "ambulance" 구급차 옆 / "entrance" 입구에 두고 복귀
@@ -437,7 +437,7 @@ func _step_carry(t: CarryTask, tick: int) -> void:
 		_go_exit(t, c, tick)
 
 
-## 밖으로 나온 구조자 (P10-2 ⓒ): 지휘관이 고른 곳 > 분류소·환자 집결지(·구급차 옆)로 옮겨 인계한다.
+## 밖으로 나온 구조자 (P10-2 ⓒ): 지휘관이 고른 곳 > 분류소·임시의료소(·구급차 옆)로 옮겨 인계한다.
 ## 갈 곳이 없으면 입구에서 멈추고 무전으로 묻는다 (질문 카드 rescue_no_point). 답한 뒤에도 갈 곳이 없으면
 ## (집결지 지정 대기·구급차 없음) 구급대가 와서 넘겨받고, 구급대도 없으면 dropoff_ask_repeat_s 마다 알린다 (2026-12-07)
 func _step_outdoor(t: CarryTask, c: Crew, tick: int) -> void:
@@ -486,10 +486,10 @@ func _start_lower(t: CarryTask, c: Crew, toward: Vector2, where: String, tick: i
 	events.add(tick, "victim_lowering", {"crew": _crew_name(c), "who": v.label(), "where": where})
 
 
-## 구조자를 옮겨 갈 곳 {cell, kind} (없으면 빈 사전): 분류소 > 환자 집결지 > (카드 답) 구급차 옆
+## 구조자를 옮겨 갈 곳 {cell, kind} (없으면 빈 사전): 분류소 > 임시의료소 > (카드 답) 구급차 옆
 func dropoff_target() -> Dictionary:
 	if zones and zones.destination().x >= 0:
-		return {"cell": zones.destination(), "kind": "분류소" if zones.triage.x >= 0 else "환자 집결지"}
+		return {"cell": zones.destination(), "kind": zones.post_name()}
 	if dropoff_policy == "ambulance":
 		var amb := _ambulance()
 		if amb:
@@ -504,7 +504,7 @@ func set_dropoff_policy(policy: String, tick: int) -> void:
 	dropoff_policy = policy
 	if policy == "wait":
 		zone_prompt = true
-	events.add(tick, "dropoff_policy", {"policy": {"wait": "환자 집결지 지정 대기", "ambulance": "구급차 옆", "entrance": "입구에 두고 복귀"}.get(policy, policy)})
+	events.add(tick, "dropoff_policy", {"policy": {"wait": "임시의료소 지정 대기", "ambulance": "구급차 옆", "entrance": "입구에 두고 복귀"}.get(policy, policy)})
 
 
 func _ambulance() -> Vehicle:

@@ -18,7 +18,7 @@
       {"key": "W", "id": "update_report", "label": "상황 보완 보고", "hint": "둘러보기·진술로 새로 알게 된 구조대상자·위험 요소를 다시 보고 (SOP 101-2.2①)", "need": "declared"},
       {"key": "E", "id": "info", "label": "현장 정보", "hint": "둘러보기·진술·물증으로 지금까지 확인한 것"},
       {"key": "R", "id": "strategy", "label": "전략 변경", "hint": "공격·방어·병행 전략을 바꿔 전 대원에게 무전으로 전파 (SOP 106-2)"},
-      {"key": "A", "id": "zone", "act": false, "label": "구역", "hint": "지도를 눌러 정하는 자리 — 지휘소·안전구역·진입통제선·환자 집결지·직전대기 (SOP 104·103-2.1.3)", "sub": [{"key": "Q", "id": "zone_post", "label": "지휘소", "hint": "지도 클릭 → 현장지휘소를 옮긴다. 지휘소 안에 있으면 고정지휘 (SOP 104·101-3)"}, {"key": "W", "id": "zone_safe", "label": "안전구역", "hint": "끌어서 사각형 → 안전구역 (건물 밖)"}, {"key": "E", "id": "zone_line", "label": "진입통제선", "hint": "두 점 클릭 → 진입통제선"}, {"key": "R", "id": "zone_casualty", "label": "환자 집결지", "hint": "안전구역 안 클릭 → 환자 집결지"}, {"key": "A", "id": "zone_forward", "label": "직전대기 장소", "hint": "지도 클릭 → 후착대가 여기 모여 무전으로 임무를 받는다 (SOP 103-2.1.3)"}]},
+      {"key": "A", "id": "zone", "act": false, "label": "구역", "hint": "지도를 눌러 정하는 자리 — 지휘소·안전구역·진입통제선·임시의료소·직전대기 (SOP 104·103-2.1.3)", "sub": [{"key": "Q", "id": "zone_post", "label": "지휘소", "hint": "지도 클릭 → 현장지휘소를 옮긴다. 지휘소 안에 있으면 고정지휘 (SOP 104·101-3)"}, {"key": "W", "id": "zone_safe", "label": "안전구역", "hint": "끌어서 사각형 → 안전구역 (건물 밖)"}, {"key": "E", "id": "zone_line", "label": "진입통제선", "hint": "두 점 클릭 → 진입통제선"}, {"key": "R", "id": "zone_casualty", "label": "임시의료소", "hint": "안전구역 안 클릭 → 임시의료소"}, {"key": "A", "id": "zone_forward", "label": "직전대기 장소", "hint": "지도 클릭 → 후착대가 여기 모여 무전으로 임무를 받는다 (SOP 103-2.1.3)"}]},
       {"key": "S", "id": "support_menu", "act": false, "label": "지원", "hint": "자원을 늘리고 조직한다 — 추가 출동대·대응 1단계·단위대 지정 (SOP 103·105)", "sub": [{"key": "Q", "id": "support_more", "label": "추가 출동대 요청", "hint": "상황실에 추가 출동대 요청"}, {"key": "W", "id": "response_1", "label": "대응 1단계 발령", "hint": "관할 소방서 전 출동대 + 인접 소방서 지원 (SOP 103)"}, {"key": "E", "id": "org", "label": "단위대 지정", "hint": "출동대장 한 명을 단위지휘관으로 정하고 소속 출동대를 묶는다 (SOP 105)"}]},
       {"key": "D", "id": "safety", "act": false, "label": "안전 지정", "hint": "한 번 정해 두는 안전 임무 — RIT·안전담당 (SSG 9, SOP 108-1.4)", "sub": [{"key": "Q", "id": "rit", "label": "RIT 지정", "hint": "한 조를 신속동료구조팀으로 지정 — 다른 임무를 받지 않고 밖에서 대기 (SSG 9)"}, {"key": "W", "id": "officer", "label": "안전담당 지정", "hint": "한 조를 현장안전담당으로 지정 (SOP 108-1.4)"}]},
       {"key": "F", "id": "withdraw_all", "label": "전원 철수", "hint": "건물 안 모든 조를 가까운 출구로 철수", "danger": true},
@@ -222,7 +222,7 @@
         "key": "Q",
         "id": "triage_post",
         "label": "분류소 설치",
-        "hint": "안전구역 안 클릭 → 분류소. 환자 집결지를 대신한다"
+        "hint": "안전구역 안 클릭 → 분류소. 임시의료소를 대신한다 (의료소장이 있으면 의료소장이 임시의료소 자리에 차린다)"
       },
       {
         "key": "W",
@@ -386,8 +386,13 @@
         },
         {
           "id": "zone_casualty",
-          "label": "환자 집결지",
-          "hint": "안전구역 안 클릭 → 환자 집결지"
+          "label": "임시의료소",
+          "hint": "안전구역 안 클릭 → 임시의료소 자리 (구조한 사람을 여기로 옮긴다. 의료소장이 가서 차린다, SOP 402-3)"
+        },
+        {
+          "id": "zone_chief",
+          "label": "의료소장 지정",
+          "hint": "고른 구급대(없으면 먼저 온 구급대)를 임시의료소장으로 — 의료소를 차리고 분류·처치·이송을 맡아 사상자 현황을 보고한다 (SOP 402-3.1)"
         },
         {
           "id": "zone_line",

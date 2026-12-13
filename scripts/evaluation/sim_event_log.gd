@@ -354,9 +354,9 @@ static func describe_text(e: Dictionary) -> String:
 		"victim_handover":
 			text = "구조자 인계 — %s → %s (%s)" % [e.who, e.where, e.by]
 		"rescue_no_point":
-			text = "환자 집결지 없음 — %s가 %s를 업고 입구에서 대기" % [e.crew, e.who]
+			text = "임시의료소 없음 — %s가 %s를 업고 입구에서 대기" % [e.crew, e.who]
 		"rescue_need_point":
-			text = "내려놓을 곳 지정 필요 — %s가 %s를 업고 대기 (업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 환자 집결지 지정)" % [e.crew, e.who]
+			text = "내려놓을 곳 지정 필요 — %s가 %s를 업고 대기 (업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 임시의료소 지정)" % [e.crew, e.who]
 		"put_down_order":
 			text = "%s 내려놓을 곳 지시 — %s" % [e.who, e.crew]
 		"put_down_rejected":
@@ -378,9 +378,17 @@ static func describe_text(e: Dictionary) -> String:
 		"zone_warning":
 			text = "%s 주의 — %s" % [e.kind, e.reason]
 		"triage_post_order":
-			text = "분류소 설치 지시 — %s (%s)" % [e.crew, e.where]
+			text = "%s 설치하러 감 — %s (%s)" % [e.get("name", "분류소"), e.crew, e.where]
 		"triage_post_set":
-			text = "분류소 설치 — %s (%s)" % [e.crew, e.where]
+			text = "%s 설치 — %s (%s)" % [e.get("name", "분류소"), e.crew, e.where]
+		"ems_on_scene":
+			text = ("구급대 현장 도착 — 응급처치·이송 장비 꺼내는 중 (%s)" if bool(e.get("unloading", true)) else "구급대 현장 도착 (%s)") % e.crew
+		"ems_ready":
+			text = "장비 갖춤 — %s에서 대기 (%s)" % [e.where, e.crew]
+		"medical_chief_set":
+			text = "임시의료소장 지정 — %s (분류·처치·이송 지휘, 사상자 현황 보고)" % e.crew
+		"medical_status":
+			text = "임시의료소장 보고: %s — %s" % [e.text, e.crew]
 		"par_no_response":
 			text = "인원점검 무응답 — %s (%s)" % [e.crew, e.where]
 		"par_done":

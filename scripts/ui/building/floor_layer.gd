@@ -4192,6 +4192,9 @@ func _draw_driver(d: Dictionary) -> void:
 	if dp.is_empty():
 		return
 	_contact_shadow(dp.feet, 10, 5, 0.3)
+	# 고른 차의 운전원: 발밑 고리 (2026-12-13 사용자: 구조·운전·구급대원 모두)
+	if str(d.get("who", "driver")) == "driver" and v.id in selection.selected_vehicles:
+		_select_ring(dp.feet, false)
 	dp.art.draw(self, dp.anim, dp.k, dp.frame, dp.feet, Color.WHITE, dp.helmet)
 	# 누르면 그 차를 고르도록 화면 자리를 남긴다 (2026-12-10 사용자 결정 — SelectionController._driver_at)
 	driver_spots[v.id] = [dp.feet, Engine.get_frames_drawn()]
@@ -8272,7 +8275,8 @@ func _draw_vehicle_marks() -> void:
 			if art != null:
 				art.draw(_mark_select, anim, SpriteArt.dir8(v.heading), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), proj.to_screen(center, 0.0), tint)
 		var dp := _driver_pose(v)
-		if not dp.is_empty():
+		# 고른 차의 운전원은 발밑 고리 — 몸 외곽선은 차·연기에 가렸을 때만. 마우스 올림은 외곽선 그대로
+		if not dp.is_empty() and (not picked or v.id == hover or _select_hidden(dp.pos, false)):
 			var t := tint
 			if not picked:
 				t.a = 0.97 * (0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * 4.0))

@@ -113,7 +113,7 @@ var ghost_body_alpha := 0.25
 var select_outline_px := 0.9
 var select_color := Color("fde047")
 ## 고른 사람 발밑 고리 반지름 (그림 px, 가로) — 세로는 절반 (2026-12-13)
-var select_ring_px := 15.0
+var select_ring_px := 18.0
 var occluded_fill := 0.35
 var occluded_outline_px := 1.5
 ## 가려진(연기 속·다른 층) 대원 표시 방식: "outline" 노란 테두리(지금) · "silhouette" 출동대 색 반투명 실루엣 ·

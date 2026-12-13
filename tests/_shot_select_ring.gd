@@ -77,7 +77,24 @@ func _run() -> void:
 		world.camera.zoom = Vector2(1.8, 1.8)
 		world.camera.position = proj.to_screen(at, 0.0)
 		await process_frame
-	world.selection._set_selection(ids, [] as Array[int])
+	# SHOT_ALL: 내린 대원이 있는 모든 조 + 모든 차 (구조·구급·운전원 고리 보기) — 화면은 구급차 쪽
+	var vids: Array[int] = []
+	if OS.get_environment("SHOT_ALL") != "":
+		ids = []
+		for c: Crew in sim.units.crews:
+			for ff: Firefighter in c.members():
+				if not ff.aboard and not c.id in ids:
+					ids.append(c.id)
+		for v: Vehicle in sim.units.vehicles:
+			if not v.away:
+				vids.append(v.id)
+				if v.type == OS.get_environment("SHOT_ALL"):
+					at = v.pos
+		print("조 ", ids, " 차 ", vids)
+		for f in 10:
+			world.camera.position = proj.to_screen(at, 0.0)
+			await process_frame
+	world.selection._set_selection(ids, vids)
 	for i in 8:
 		await process_frame
 	root.get_texture().get_image().save_png(out + "ring_%s.png" % scen)

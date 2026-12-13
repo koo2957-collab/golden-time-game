@@ -355,6 +355,12 @@
     "model": "ambulance"
    },
    {
+    "type": "지휘차",
+    "name": "command_van",
+    "build": "command_van",
+    "note": "높은 지붕 승합 지휘차 — tools/blender/build_vehicles.py 가 만든다 (2026-12-13 사용자 참고 사진: 주황 차체·바둑판 띠·지붕 상자·경광등, 상표·글자는 넣지 않음)"
+   },
+   {
     "type": "구조공작차",
     "name": "rescue",
     "photo": {

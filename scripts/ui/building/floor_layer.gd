@@ -5407,7 +5407,7 @@ func _vehicle_details(v: Vehicle, fp: PackedVector2Array, h: float) -> void:
 
 ## 구운 차량 그림 위에 경광등 깜빡임만 (P15). 차체·바퀴·유리는 그림에 있다
 func _vehicle_details_sprite(v: Vehicle, center: Vector2) -> void:
-	if not (v.is_pump() or v.is_aerial() or v.type in ["구급차", "구조공작차", "물탱크차"]):
+	if not (v.is_pump() or v.is_aerial() or v.type in ["구급차", "구조공작차", "물탱크차", "지휘차"]):
 		return
 	var t := Time.get_ticks_msec() / 1000.0
 	var on := int(t * 3.0) % 2 == 0

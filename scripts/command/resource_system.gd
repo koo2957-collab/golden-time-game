@@ -58,6 +58,8 @@ var arriving: Array[Dictionary] = []
 ## 현장을 떠났다 돌아오는 차 (2026-12-10 구급차 병원 이송): {vehicle, kind "out"(나감)·"in"(들어옴), target(들어와 설 자리)}.
 ## 처음 도착(arriving)과 따로 둔다 — 도시 화면·출동 소리가 arriving 을 출동 행렬로 본다
 var trips: Array[Dictionary] = []
+## 바닥 표시 자리에 선 차 {차 id: 들어온 큰길 차로 y} (2026-12-13 — 구급차·지휘차. 나갈 때 그 차로로 꺾어 나간다)
+var zone_parked: Dictionary = {}
 ## 차량을 타고 오는 조 {조 id: 내릴 자리 Vector2}
 var _riders: Dictionary = {}
 var _arrive_gap_ticks := 50
@@ -312,6 +314,8 @@ func seconds_since_arrival(squad_id: int, tick: int) -> float:
 
 ## 현장에 도착한 출동대인지 (대기 중 포함)
 func on_scene(squad_id: int) -> bool:
+	if squad_id >= 0 and squad_id < units.squads.size() and units.squads[squad_id].hidden:
+		return false
 	return state_of(squad_id) != State.EN_ROUTE
 
 
@@ -772,6 +776,15 @@ func _reach(v: Vehicle, from: Vector2, target: Vector2) -> float:
 ## 차를 길을 따라 지도 밖으로 내보낸다 (구급차 병원 이송 — EmsSystem.leave_scene): 앞이 트였으면 앞으로, 막혔으면 뒤로 빠진다.
 ## 지도 밖에 닿으면 away. 양쪽 다 막혔으면 그 자리에서 바로 away (예전처럼)
 func drive_off(v: Vehicle, tick: int) -> void:
+	# 바닥 표시 자리에 선 차: 앞으로 비스듬히 큰길 차로로 나가 동쪽 끝으로 (2026-12-13)
+	if zone_parked.has(v.id):
+		var out := _zone_exit(v, float(zone_parked[v.id]))
+		if not out.is_empty():
+			zone_parked.erase(v.id)
+			v.drive_route(out, Vector2.RIGHT)
+			trips.append({"vehicle": v.id, "kind": "out"})
+			events.add(tick, "vehicle_leaving", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label()})
+			return
 	var fwd := _out_distance(v.pos, v.heading, v.length_cells)
 	var back := _out_distance(v.pos, -v.heading, v.length_cells)
 	if _reach(v, v.pos, v.pos + v.heading * fwd) >= fwd - 0.01:
@@ -789,6 +802,12 @@ func drive_off(v: Vehicle, tick: int) -> void:
 ## 떠났던 차를 길 끝에서 들여보내 spot 에 heading 방향으로 세운다 (EmsSystem.return_scene). 서면 탄 대원이 문으로 내린다.
 ## 들어올 자리가 막혀 못 들어오면 false (부르는 쪽이 그 자리에 둔다)
 func drive_back(v: Vehicle, spot: Vector2, heading: Vector2, tick: int) -> bool:
+	# 바닥 표시 자리로 돌아오는 차: 들어올 때처럼 큰길에서 꺾어 들어간다
+	var zid := zone_of_type(v.type)
+	if zid != "" and Rect2(building.zone_rect(zid)).has_point(spot) and _drive_into_zone(v, spot):
+		v.away = false
+		trips.append({"vehicle": v.id, "kind": "in"})
+		return true
 	v.heading = heading
 	var start := _edge_start(spot, heading, v.length_cells)
 	# 돌아오는 차도 오른쪽 차로로 와서 설 자리 앞에서 건넌다 (2026-12-10) — 그 길이 트였으면 먼저
@@ -974,6 +993,168 @@ func set_staging2(tick: int) -> bool:
 	return true
 
 
+# --- 바닥 표시 자리 (2026-12-13 사용자 결정: 구급차는 구급차·환자 자리, 지휘차는 현장지휘소 자리) ---
+# 자리는 큰길 건너 띠에 있다. 차는 지도 서쪽 끝에서 큰길의 동쪽으로 가는 차로(우측 통행 — 길 건너 쪽 차로)로 달려와
+# 설 자리 앞에서 오른쪽으로 비스듬히 꺾어 들어가 동쪽을 보고 선다. 나갈 때는 앞으로 꺾어 그 차로로 동쪽 끝까지.
+# 동쪽 옆길의 대기 줄을 지나지 않는다. 자리가 없거나 길이 막히면 예전처럼 대기 줄.
+
+## 차종이 서는 바닥 표시 자리 id (dismount.json zone_parking). 없으면 ""
+static func zone_of_type(type: String) -> String:
+	var zp: Dictionary = dismount_config().get("zone_parking", {})
+	return str((zp.get("types", {}) as Dictionary).get(type, ""))
+
+
+## 이 차종이 바닥 표시 자리에 설 곳 (차 가운데, 동쪽을 본다). 동쪽 끝부터 채운다. 없거나 들어갈 길이 막혔으면 (-1, -1)
+## taken = 이번에 이미 잡은 자리 (같은 출동대의 다른 차)
+func _zone_spot_for(type: String, taken: Array) -> Vector2:
+	var zid := zone_of_type(type)
+	var stats: Dictionary = units.vehicle_stats.get(type, {})
+	if zid == "" or stats.is_empty():
+		return Vector2(-1, -1)
+	var zone := Rect2(building.zone_rect(zid))
+	if zone.size.x <= 0.0:
+		return Vector2(-1, -1)
+	var probe := Vehicle.new()
+	probe.id = -100
+	probe.heading = Vector2.RIGHT
+	probe.length_cells = float(stats.length_m) / units.cell_size_m
+	probe.width_cells = float(stats.width_m) / units.cell_size_m
+	var y := zone.get_center().y
+	var x := zone.end.x - 0.5 - probe.length_cells * 0.5
+	while x - probe.length_cells * 0.5 >= zone.position.x:
+		var at := Vector2(x, y)
+		x -= 1.0
+		if not _zone_ground_ok(probe, at) or _blocked(probe, at):
+			continue
+		var clash := false
+		for t: Vector2 in taken:
+			clash = clash or t.distance_to(at) < probe.length_cells + _gap
+		if clash:
+			continue
+		if _zone_route(probe, at).is_empty():
+			continue
+		return at
+	return Vector2(-1, -1)
+
+
+## 차체가 밟는 칸이 모두 바깥 땅(보도·도로·마당)인가 — 바닥 표시 자리는 보도 포장이라 vehicle_fits(차도만)를 쓰지 않는다
+func _zone_ground_ok(v: Vehicle, at: Vector2) -> bool:
+	var lv := building.levels()[0]
+	for p in v.footprint(at):
+		var c := building.cell(lv, floori(p.x), floori(p.y))
+		if not c in [BuildingData.Cell.ROAD, BuildingData.Cell.SIDEWALK, BuildingData.Cell.GROUND]:
+			return false
+	return true
+
+
+## 자리 target 북쪽 큰길의 동쪽으로 가는 차로 가운데 y. 큰길이 없으면 -1
+func _zone_lane_y(target: Vector2) -> float:
+	var lv := building.levels()[0]
+	var x := floori(target.x)
+	var y := floori(target.y)
+	var bottom := -1
+	for k in 24:
+		if building.cell(lv, x, y - k) == BuildingData.Cell.ROAD:
+			bottom = y - k
+			break
+	if bottom < 0:
+		return -1.0
+	var top := bottom
+	while top > 0 and building.cell(lv, x, top - 1) == BuildingData.Cell.ROAD:
+		top -= 1
+	var w := float(bottom - top + 1)
+	return float(bottom + 1) - w * 0.25
+
+
+## 서쪽 끝에서 큰길 차로로 와서 target 앞에서 꺾어 들어가는 길 {start, points}. 막혔으면 빈 것
+func _zone_route(v: Vehicle, target: Vector2) -> Dictionary:
+	var lane_y := _zone_lane_y(target)
+	if lane_y < 0.0:
+		return {}
+	var keep := v.heading
+	v.heading = Vector2.RIGHT
+	var along := maxf(v.length_cells, (target.y - lane_y) / tan(deg_to_rad(_dismount_num("lane_change_deg", 35.0))))
+	var turn := Vector2(target.x - along, lane_y)
+	var start := Vector2(-v.length_cells * 0.5 - 1.0, lane_y)
+	var ok := turn.x > start.x and _reach(v, start, turn) >= turn.x - start.x - 0.01
+	if ok:
+		var dir := (target - turn).normalized()
+		v.heading = dir
+		for i in range(1, 5):
+			ok = ok and not _blocked(v, turn.lerp(target, i / 4.0))
+	v.heading = keep
+	if not ok:
+		return {}
+	return {"start": start, "points": [turn, target] as Array[Vector2], "lane_y": lane_y}
+
+
+## 차 v 를 서쪽 끝에서 바닥 표시 자리 spot 으로 들여보낸다. 길이 막혔으면 false
+func _drive_into_zone(v: Vehicle, spot: Vector2) -> bool:
+	var route := _zone_route(v, spot)
+	if route.is_empty():
+		return false
+	v.heading = Vector2.RIGHT
+	v.pos = route.start
+	v.prev_pos = route.start
+	v.drive_route(route.points, Vector2.RIGHT)
+	zone_parked[v.id] = float(route.lane_y)
+	return true
+
+
+## 바닥 표시 자리에서 나가는 길: 앞으로 비스듬히 큰길 차로로, 그 차로로 동쪽 끝까지. 막혔으면 빈 것
+func _zone_exit(v: Vehicle, lane_y: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var along := maxf(v.length_cells, (v.pos.y - lane_y) / tan(deg_to_rad(_dismount_num("lane_change_deg", 35.0))))
+	var turn := Vector2(v.pos.x + along, lane_y)
+	var end := Vector2(building.width + v.length_cells * 0.5 + 1.0, lane_y)
+	var keep := v.heading
+	v.heading = (turn - v.pos).normalized()
+	var ok := true
+	for i in range(1, 5):
+		ok = ok and not _blocked(v, v.pos.lerp(turn, i / 4.0))
+	v.heading = Vector2.RIGHT
+	ok = ok and _reach(v, turn, end) >= end.x - turn.x - 0.01
+	v.heading = keep
+	if ok:
+		out.append(turn)
+		out.append(end)
+	return out
+
+
+## 지휘대 도착 (CommandTransfer): 지휘차가 현장지휘소 자리로 들어온다. 조는 없다 (지휘대장은 플레이어가 이양받는다).
+## 자리·길이 없으면 대기 줄 맨 끝에. 들어온 차 (없으면 null)
+func enter_command_car(name: String, rank: String) -> Vehicle:
+	var data := {"id": "command_unit", "name": name, "type": "지휘대", "color": "#e8531c",
+		"vehicles": [{"type": "지휘차", "driver": {"rank": rank}}]}
+	if not units.vehicle_stats.has("지휘차"):
+		return null
+	var squad := units.add_squad(data, false)
+	squad.arrival = "후착"
+	squad.hidden = true
+	_state[squad.id] = State.COMMITTED
+	var v: Vehicle = units.vehicles_of_squad(squad.id)[0]
+	var spot := _zone_spot_for(v.type, [])
+	if spot.x >= 0.0 and _drive_into_zone(v, spot):
+		return v
+	var plan := _plan_stops(data.vehicles)
+	if plan.is_empty():
+		v.away = true
+		return v
+	v.heading = Vector2.LEFT
+	v.pos = Vector2(building.width + v.length_cells * 0.5, plan[0].y)
+	v.prev_pos = v.pos
+	v.drive(v.pos.x - plan[0].x)
+	return v
+
+
+## 현장에 온 지휘차 (없으면 null)
+func command_car() -> Vehicle:
+	for v in units.vehicles:
+		if v.type == "지휘차" and not v.away:
+			return v
+	return null
+
+
 # --- 내부 ---
 
 func _add_schedule(key: String, tick: int, reason: String) -> bool:
@@ -994,8 +1175,18 @@ func _add_schedule(key: String, tick: int, reason: String) -> bool:
 ## 출동대의 모든 차량이 대기 장소에 설 자리가 있으면 들여보낸다.
 func _try_enter(entry: Dictionary, tick: int) -> bool:
 	var data: Dictionary = _roster[entry.key]
-	var plan := _plan_stops(data.get("vehicles", []))
-	if plan.size() < data.get("vehicles", []).size():
+	# 구급차·지휘차는 바닥 표시 자리부터 (2026-12-13). 자리가 없거나 길이 막히면 대기 줄
+	var all_v: Array = data.get("vehicles", [])
+	var zone_spots: Dictionary = {}  # 차 순번 -> 설 자리
+	var lane_v: Array = []
+	for i in all_v.size():
+		var spot := _zone_spot_for(str(all_v[i].get("type", "")), zone_spots.values())
+		if spot.x >= 0.0:
+			zone_spots[i] = spot
+		else:
+			lane_v.append(all_v[i])
+	var plan := _plan_stops(lane_v)
+	if plan.size() < lane_v.size():
 		if not entry.get("full_logged", false):
 			entry["full_logged"] = true
 			events.add(tick, "staging_full", {"squad": str(data.get("name", ""))})
@@ -1006,9 +1197,17 @@ func _try_enter(entry: Dictionary, tick: int) -> bool:
 	var vehicles := units.vehicles_of_squad(squad.id)
 	# 같은 차로에 이미 들어오는 차량이 있으면 그 뒤에서 출발한다
 	var lane_tail: Dictionary = {}
+	var k := 0
 	for i in vehicles.size():
 		var v := vehicles[i]
-		var stop: Vector2 = plan[i]
+		if zone_spots.has(i) and _drive_into_zone(v, zone_spots[i]):
+			continue
+		if k >= plan.size():
+			# 바닥 자리 길이 그새 막혔고 대기 줄 자리도 없다 — 지도 밖에서 기다린다 (드묾)
+			v.away = true
+			continue
+		var stop: Vector2 = plan[k]
+		k += 1
 		if not lane_tail.has(stop.y):
 			var tail := 0.0
 			for r in _lane_obstacles(stop.y, v.width_cells, false):

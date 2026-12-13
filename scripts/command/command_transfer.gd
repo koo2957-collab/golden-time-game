@@ -49,12 +49,24 @@ func step(tick: int) -> void:
 	if arrive_tick >= 0 and arrived_tick < 0 and tick >= arrive_tick:
 		arrived_tick = tick
 		events.add(tick, "command_unit_arrived", {"crew": str(unit.get("name", "지휘대")), "unit": str(unit.get("name", "지휘대"))})
+		# 지휘차가 현장지휘소 자리로 들어온다 (2026-12-13 사용자 결정, 기획안 6-1·9-1-1)
+		if sim.command.resources:
+			sim.command.resources.enter_command_car(str(unit.get("name", "지휘대")), str(unit.get("driver_rank", "소방장")))
 		# 선착대장이 선언하지 않았으면 도착한 지휘대장이 즉시 지휘권을 선언한다 (SOP 101-1.2.1) — 디브리핑에 남는다
 		if not sim.command.declared():
 			chief_declared_tick = tick
 			var chief: Dictionary = unit.get("chief", {})
 			events.add(tick, "chief_declared", {"crew": str(unit.get("name", "지휘대")),
 				"chief": ("%s %s" % [chief.get("title", "지휘대장"), chief.get("name", "")]).strip_edges()})
+
+
+## 이양 뒤 지휘소 칸: 선 지휘차의 길 쪽(북쪽 — 건물을 보는 쪽) 옆, 지휘차가 없거나 달리는 중이면 지휘관이 선 자리
+func post_after_transfer() -> Vector2i:
+	var car := sim.command.resources.command_car() if sim.command.resources else null
+	if car == null or car.moving:
+		return Vector2i(sim.command.commander.pos.floor())
+	var side := car.pos + Vector2(0.0, -(car.width_cells * 0.5 + 1.5))
+	return Vector2i(side.floor())
 
 
 ## 대면 인수인계 자리 (SOP 112-2.1.2): 지휘소를 정했으면 지휘소, 아니면 (-1, -1) = 건물 밖 어디서나
@@ -151,13 +163,13 @@ func transfer(answers: Dictionary, tick: int) -> bool:
 		sim.command.commander.rank = str(chief.rank)
 	events.add(tick, "command_transferred", {"crew": sim.command.commander_title, "accuracy": roundi(accuracy * 100.0),
 		"delay_s": roundi((tick - arrived_tick) * SimClock.TICK_DT)})
+	# 이양받은 현장지휘관은 고정지휘 (SOP 101-3, 기획안 9-1-1): 지휘차가 와 있으면 지휘차 옆, 아니면 지금 자리를 지휘소로
+	if sim.command.post:
+		sim.command.post.set_post(post_after_transfer(), tick, "지휘권 이양")
 	# 지휘권을 이양받은 현장지휘관은 무전으로 지휘권을 선언한다 (SOP 112-2.1.3) — 전 출동대가 누가 지휘하는지 안다
 	sim.command.radio.send(Radio.Priority.KEY_FACTOR, CommandSystem.COMMANDER, "각 출동대",
 		"%s 현장 도착, 지휘권을 이양받아 지금부터 현장지휘한다. 지휘 위치 %s." % [sim.command.commander_title,
 			sim.command.commander_position_text()], tick)
-	# 이양받은 현장지휘관은 고정지휘 (SOP 101-3, 기획안 9-1-1): 지금 자리를 지휘소로
-	if sim.command.post:
-		sim.command.post.set_post(Vector2i(sim.command.commander.pos.floor()), tick, "지휘권 이양")
 	# 지휘대 도착과 함께 상황실 도면 수신 (SOP 112, R8)
 	sim.plan.acquire("상황실 (지휘대 도착)", tick)
 	return true

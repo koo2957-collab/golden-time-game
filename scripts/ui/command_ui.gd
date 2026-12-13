@@ -51,6 +51,8 @@ var _confirm_squads: Array[int] = []
 var _report_submit: Button
 ## 지휘 위치 고르기 (P4-4): 0 지금 선 자리 / 1 지도에서 고르기
 var _post_choice: ChipGroup
+## 지휘 위치 칩마다 뜻: here 지금 선 자리 / zone 지도에 표시된 현장지휘소 자리 / map 지도에서 고르기
+var _post_keys: Array[String] = []
 ## 상황보고 양식 (2026-11-27 사용자 결정: 왼쪽 옆 패널 + 칩 — 바깥을 보며 체크). 하나 고르는 항목 / 여럿 고르는 항목
 var _options: Dictionary = {}  # 항목 -> ChipGroup (하나)
 var _checks: Dictionary = {}  # 항목 -> ChipGroup (여럿)
@@ -488,9 +490,13 @@ func submit_report() -> void:
 	if not _report_complete():
 		return
 	_close(_report)
-	if _post_choice and _post_choice.selected_index() == 1:
+	var post_key := _post_keys[_post_choice.selected_index()] if _post_choice and _post_choice.selected_index() >= 0 else "here"
+	if post_key == "map":
 		post_pick_requested.emit(a)
 		return
+	if post_key == "zone":
+		var c := Rect2(sim.building.zone_rect("command_post")).get_center()
+		a["post"] = [floori(c.x), floori(c.y)]
 	order_issued.emit(CommandOrder.make("declare", [], 0, Vector3i.ZERO, a))
 
 
@@ -622,6 +628,8 @@ func _entry_text() -> String:
 		lines.insert(0, "⚠ 긴급탈출 상황 — 무선 침묵 (SOP 109). 쓰러진 대원에게 RIT·가까운 조 투입 (우클릭)")
 	var res := cmd.resources
 	for squad in sim.units.squads:
+		if squad.hidden:
+			continue
 		if res.is_en_route(squad.id):
 			lines.append("%s: 현장 접근 중" % squad.name)
 			continue
@@ -763,7 +771,15 @@ func _build_report() -> void:
 	_row_auto(body, "⑤ 지휘권 선언", "commander")
 	# 지휘 위치 = 현장지휘소 (SOP 101-2.1⑤, 104). 선언하면 고정지휘 (P4-4)
 	body.add_child(_row_title("⑤ 지휘 위치 (지휘소)"))
-	_post_choice = ChipGroup.new().setup(["지금 선 자리", "지도에서 고르기 (송신 뒤 클릭)"])
+	# 지도에 현장지휘소 자리 표시가 있으면 그 자리도 고를 수 있다 (2026-12-13 사용자 결정 — 기본은 지금 선 자리, 위치 판단은 그대로 평가)
+	var post_texts: Array[String] = ["지금 선 자리"]
+	_post_keys = ["here"]
+	if sim.building.zone_rect("command_post").size.x > 0:
+		post_texts.append("표시된 현장지휘소 자리")
+		_post_keys.append("zone")
+	post_texts.append("지도에서 고르기 (송신 뒤 클릭)")
+	_post_keys.append("map")
+	_post_choice = ChipGroup.new().setup(post_texts)
 	_post_choice.select_index(0)
 	# 지휘 위치는 늘 하나 — 고른 칩을 다시 눌러 풀면 '지금 선 자리'로
 	_post_choice.changed.connect(func() -> void:

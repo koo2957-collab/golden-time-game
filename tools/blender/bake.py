@@ -876,6 +876,12 @@ def bake_vehicle(spec, scale):
     if "photo" in spec:
         st0 = stats[spec["type"]]
         parts = build_photo_truck(spec, float(st0["length_m"]), float(st0["width_m"]), float(st0["height_m"]))
+    elif spec.get("build"):
+        # 코드로 만드는 차량 (2026-12-13 지휘차 — tools/blender/build_vehicles.py)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import build_vehicles
+        st0 = stats[spec["type"]]
+        parts = build_vehicles.BUILDERS[spec["build"]](spec, float(st0["length_m"]), float(st0["width_m"]), float(st0["height_m"]))
     else:
         path = os.path.join(PACKS, "car-kit", "Models", "GLB format", spec["model"] + ".glb")
         bpy.ops.import_scene.gltf(filepath=path)

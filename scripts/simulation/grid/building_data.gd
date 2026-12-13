@@ -128,6 +128,14 @@ func in_bounds(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < width and y < height
 
 
+## 지도 바닥에 표시한 자리 (surroundings kind zone — command_post 현장지휘소, ems 구급차·환자, 2026-12-12). 없으면 크기 0
+func zone_rect(id: String) -> Rect2i:
+	for it in surroundings:
+		if it.kind == "zone" and it.id == id:
+			return it.rect
+	return Rect2i()
+
+
 func cell(level: int, x: int, y: int) -> int:
 	if not _floors.has(level) or not in_bounds(x, y):
 		return Cell.VOID

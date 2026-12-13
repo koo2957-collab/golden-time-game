@@ -185,6 +185,9 @@ const GHOST_CREW := Color(1.0, 0.85, 0.2, 0.9)
 const GHOST_VICTIM := Color(1.0, 0.3, 0.3, 1.0)
 var _ghost_units: Node2D
 var _smoke_outline: Node2D
+## 연기 속 대원 헬멧 띠 층과 그릴 것 [[그림 묶음, 동작, 방향, 프레임, 발 자리, 헬멧 색]]
+var _smoke_helmets: Node2D
+var _smoke_helmet_items: Array = []
 ## 가려진 대원 표시 방식 견본 (2026-11-24): 테두리 셰이더 재질 둘 · 머리 위 표식 층 · 표식 목록 {"ghost"·"smoke": [..]} · 지금 맞춘 방식
 var _ghost_other_mat: ShaderMaterial
 var _ghost_smoke_mat: ShaderMaterial
@@ -256,6 +259,11 @@ var _glow_spots: Array = []
 var _fire_bodies: Array[Dictionary] = []
 var _fire_at: Dictionary = {}
 var _fire_key: Array = []
+## 도시 배경 (지도 땅에 걸치는 가로수를 이 겹이 그린다 — IsoView.set_city, 2026-12-13)
+var city: CityMassView
+var _edge_src: Array = []
+var _edge_turn := -1
+var _edge_chunks: Array = []
 var _first_level := 0  # 지상층 (levels()는 부를 때마다 배열을 복사하므로 한 번만 읽는다)
 
 ## 바닥 캐시. 칸 모양은 층별로 고정이고, 색(바닥·그을음·열화상·정보 안개)은 시뮬레이션 틱이 바뀔 때만 달라진다.
@@ -431,6 +439,10 @@ func setup(p_sim: SimWorld, p_selection: SelectionController, p_proj: IsoProject
 	_smoke_outline.material = mat
 	_smoke_outline.draw.connect(_draw_smoke_outlines)
 	add_child(_smoke_outline)
+	# 연기 속 대원의 분대 헬멧 색 (2026-12-13 사용자: 농연 속에서 헬멧 색이 바뀌어 분대가 헷갈린다): 셰이더 없이 그 위에
+	_smoke_helmets = Node2D.new()
+	_smoke_helmets.draw.connect(_draw_smoke_helmets)
+	_smoke_outline.add_child(_smoke_helmets)
 	# 가려진 대원의 머리 위 표식 (ghost_style badge·mix — 2026-11-24 견본): 셰이더 없이 맨 위에
 	_ghost_other_mat = other
 	_ghost_smoke_mat = mat
@@ -1684,6 +1696,13 @@ func _draw_layer() -> void:
 			if not buckets.has(cd):
 				buckets[cd] = []
 			buckets[cd].append([1.0e9, ch])
+		# 도시 배경 가로수·가로등 중 지도 땅에 잎이 걸치는 것도 같은 순서로 (2026-12-13)
+		if _outside():
+			for ch: Dictionary in _city_edge_chunks():
+				var ed: int = ch.d
+				if not buckets.has(ed):
+					buckets[ed] = []
+				buckets[ed].append([1.0e9, ch])
 	# 그릴 물체가 있는 칸만 대각선마다 x 오름차순으로 (빈 바닥 칸은 그릴 것이 없다)
 	var objects := _object_cells()
 	var extra := _dynamic_object_cells()
@@ -1904,6 +1923,27 @@ func _surround_chunks() -> Array:
 		_sur_key = key
 		_sur_chunks = SurroundDraw.chunks(sim.building, proj, _outside(), _night)
 	return _sur_chunks
+
+
+## 도시 배경(CityMassView.site_edge_props)의 가로수·가로등을 둘레 집 조각과 같은 꼴 {rect, mesh, props, d} 로 (2026-12-13 —
+## 배경이 지도보다 아래라 지도 바깥 보도의 나무 잎이 지도 땅에 덮였다). 배경이 다시 만들어지거나 화면을 돌리면 새로 만든다
+func _city_edge_chunks() -> Array:
+	if city == null or not is_instance_valid(city) or not city.edge_in_site or city.site_edge_props.is_empty() or not PropArt.ready():
+		return []
+	if is_same(city.site_edge_props, _edge_src) and proj.turn == _edge_turn:
+		return _edge_chunks
+	_edge_src = city.site_edge_props
+	_edge_turn = proj.turn
+	_edge_chunks = []
+	var b := sim.building
+	for pr: Dictionary in city.site_edge_props:
+		var at: Vector2 = pr.at
+		var pm := {"pts": PackedVector2Array(), "uvs": PackedVector2Array(), "cols": PackedColorArray(), "idx": PackedInt32Array()}
+		city.add_prop_to(pm, pr)
+		# 기본 방향은 그리는 대각선이 0 ~ 끝 번호뿐이다 — 지도 밖 소품은 가까운 끝 대각선에
+		var d := clampi(floori(at.x) + floori(at.y), 0, b.width + b.height - 2) if proj.turn == 0 else _diag(at)
+		_edge_chunks.append({"rect": Rect2(at, Vector2.ONE), "mesh": SurroundDraw.Tris.new(), "props": pm, "d": d})
+	return _edge_chunks
 
 
 ## 그리기 대각선 번호 (화면 방향으로 돌린 칸 좌표의 x + y — 외부 화면 돌리기, 2026-12-11)
@@ -3128,11 +3168,8 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	if not carried.is_empty():
 		feet = proj.to_screen(p, float(carried.victim_h))
 	if crew.id in selection.selected:
-		# 발밑에는 작은 원만 — 고른 표시는 몸 외곽선(_draw_select_marks)이 맡는다 (2026-11-26 사용자: 원이 어긋나 보이고 어색하다)
-		draw_polyline(_ellipse(feet, 9, 4.5, true), PlanStyle.SELECTION, 1.5)
-		# 팀장은 이중 고리 — 다시 누르면 분대 편성 둥근 버튼이 뜨는 사람 (2026-11-17)
-		if ff.officer:
-			draw_polyline(_ellipse(feet, 13, 6.5, true), PlanStyle.SELECTION, 1.2)
+		# 발밑 입체 고리 (2026-12-13 사용자 결정). 팀장은 바깥 고리 하나 더 — 다시 누르면 분대 편성 둥근 버튼이 뜨는 사람 (2026-11-17)
+		_select_ring(feet, ff.officer)
 	# 열 스트레스가 쌓이면 붉게
 	var body_color := squad.color.lerp(Color(1.0, 0.25, 0.1), clampf(ff.heat_stress, 0.0, 1.0) * 0.7)
 	if ff.incapacitated:
@@ -5143,8 +5180,8 @@ func _draw_commander(alpha: float) -> void:
 	var feet := proj.to_screen(p, 0.0)
 	_contact_shadow(feet, 10, 5, 0.3)
 	if selection.commander_selected:
-		# 대원과 같은 표시 (2026-11-27 사용자: 지휘관은 클릭해도 선택된 느낌이 없다): 발밑 작은 원 + 몸 노란 외곽선(_draw_select_marks)
-		draw_polyline(_ellipse(feet, 9, 4.5, true), PlanStyle.SELECTION, 1.5)
+		# 대원과 같은 발밑 입체 고리 (2026-12-13). 몸 노란 외곽선은 가려졌을 때만 (_draw_select_marks)
+		_select_ring(feet, true)
 	var art := SpriteArt.get_set(str(SpriteArt.config().get("commander", "")))
 	var delta := c.pos - c.prev_pos
 	var moving := c.level == c.prev_level and delta.length_squared() > 0.000001
@@ -8028,10 +8065,18 @@ func _draw_ghost_units() -> void:
 
 ## 연기에 묻힌 대원(노랑)·요구조자(빨강): 벽 너머 사람과 같은 테두리를 연기 위에 (2026-11-12 사용자 결정)
 func _draw_smoke_outlines() -> void:
+	_smoke_helmet_items.clear()
 	if sim == null or _smoke_hulls.is_empty() or thermal:
 		_set_badges("smoke", [])
+		_smoke_helmets.queue_redraw()
 		return
 	_draw_outlines(_smoke_outline, {}, _smoke_hulls)
+	_smoke_helmets.queue_redraw()
+
+
+func _draw_smoke_helmets() -> void:
+	for it: Array in _smoke_helmet_items:
+		(it[0] as SpriteArt.SpriteSet).draw_stripe(_smoke_helmets, it[1], it[2], it[3], it[4], it[5])
 
 
 ## 가려진 대원 표시 방식(ViewParams.ghost_style)에 맞게 테두리 셰이더 값을 맞춘다 (바뀌었을 때만)
@@ -8103,6 +8148,9 @@ func _draw_outlines(target: CanvasItem, rooms: Dictionary, hulls: Array[PackedVe
 			continue
 		if crew_art == null or not crew_art.draw(target, pose[0], pose[1], pose[2], feet, tint):
 			target.draw_arc(feet + Vector2(0, -18), 9.0, 0.0, TAU, 16, tint, 2.0)
+		elif target == _smoke_outline:
+			# 셰이더 층은 헬멧 띠 색을 칠하지 못한다 — 분대 헬멧 색을 그 위에 따로
+			_smoke_helmet_items.append([crew_art, pose[0], pose[1], pose[2], feet, Color(SpriteArt.helmet_color(squad.type), 0.95)])
 	_set_badges("ghost" if other_floor else "smoke", badges)
 	for v in sim.rescue.victims:
 		if not v.discovered or v.level != level or v.carried_by >= 0:
@@ -8131,7 +8179,49 @@ func _draw_person_mark(ci: CanvasItem, ff: Firefighter, c: Crew, tint: Color, al
 		ci.draw_arc(feet + Vector2(0, -18), 9.0, 0.0, TAU, 16, tint, 2.0)
 
 
-## 고른 대원의 몸 외곽선 (노랑): 같은 층에 보이는(내린) 사람만. 열화상에서는 그리지 않는다
+## 고른 사람 발밑 노란 고리 (2026-12-13 사용자 결정 — 스타크래프트 2 선택 고리처럼 바닥에 붙은 입체감):
+## 옅은 안쪽 + 아래로 내린 어두운 그림자 고리 + 노란 고리 + 뒤쪽(위) 반에 밝은 선. outer = 바깥 고리 하나 더 (팀장·지휘관)
+func _select_ring(feet: Vector2, outer: bool) -> void:
+	var rx := stack.params.select_ring_px
+	var col := stack.params.select_color
+	draw_colored_polygon(_ellipse(feet, rx, rx * 0.5), Color(col, 0.16))
+	draw_polyline(_ellipse(feet + Vector2(0, 1.5), rx, rx * 0.5, true), Color(0.05, 0.05, 0.03, 0.55), 3.6, true)
+	draw_polyline(_ellipse(feet, rx, rx * 0.5, true), Color(col, 0.95), 2.4, true)
+	# 뒤쪽 반(화면 위쪽)에 밝은 선 — 빛을 받는 고리 윗면
+	var top := PackedVector2Array()
+	for i in 17:
+		var a := PI + PI * i / 16.0
+		top.append(feet + Vector2(cos(a) * (rx - 0.8), sin(a) * (rx * 0.5 - 0.6)))
+	draw_polyline(top, Color(col.lightened(0.55), 0.9), 1.0, true)
+	if outer:
+		draw_polyline(_ellipse(feet + Vector2(0, 1.0), rx + 5.0, rx * 0.5 + 2.5, true), Color(0.05, 0.05, 0.03, 0.45), 2.4, true)
+		draw_polyline(_ellipse(feet, rx + 5.0, rx * 0.5 + 2.5, true), Color(col, 0.8), 1.4, true)
+
+
+## 고른 사람이 가려졌는가 (2026-12-13 사용자 결정: 노란 몸 외곽선은 가려졌을 때만): 차 그림 뒤 · 짙은 연기 속 · 외부 보기에서 건물 안
+func _select_hidden(p: Vector2, indoor: bool) -> bool:
+	if _outside() and indoor:
+		return true
+	var body := proj.to_screen(p, 0.9)
+	if not _smoke_hulls.is_empty() and _in_hulls(body, _smoke_hulls):
+		return true
+	for v in sim.units.vehicles:
+		if v.away or v.level != level:
+			continue
+		var center := v.prev_pos.lerp(v.pos, sim.clock.alpha())
+		var fp := v.footprint(center)
+		var depth := -INF
+		var pts := PackedVector2Array()
+		for q in fp:
+			depth = maxf(depth, q.x + q.y)
+			pts.append(proj.to_screen(q, 0.0))
+			pts.append(proj.to_screen(q, v.height_m))
+		if p.x + p.y < depth and Geometry2D.is_point_in_polygon(body, Geometry2D.convex_hull(pts)):
+			return true
+	return false
+
+
+## 고른 대원의 몸 외곽선 (노랑): 같은 층에 보이는(내린) 사람 가운데 가려진 사람만 (2026-12-13). 열화상에서는 그리지 않는다
 func _draw_select_marks() -> void:
 	if sim == null or thermal or ghost:
 		return
@@ -8145,7 +8235,7 @@ func _draw_select_marks() -> void:
 	var tint := Color(stack.params.select_color, 0.97)
 	# 고른 지휘관도 대원과 같은 노란 몸 외곽선
 	var cmdr := sim.command.commander
-	if selection.commander_selected and cmdr != null and cmdr.level == level and not cmdr.aboard:
+	if selection.commander_selected and cmdr != null and cmdr.level == level and not cmdr.aboard 			and _select_hidden(UnitsView.display_pos(cmdr, alpha), sim.command.interior != null and sim.command.interior.indoor(cmdr.level, cmdr.pos)):
 		var cart := SpriteArt.get_set(str(SpriteArt.config().get("commander", "")))
 		var cfeet := proj.to_screen(UnitsView.display_pos(cmdr, alpha), 0.0)
 		var cmoving := cmdr.level == cmdr.prev_level and (cmdr.pos - cmdr.prev_pos).length_squared() > 0.000001
@@ -8157,7 +8247,7 @@ func _draw_select_marks() -> void:
 		if c == null:
 			continue
 		for ff in c.members():
-			if ff.level == level and not ff.aboard:
+			if ff.level == level and not ff.aboard and _select_hidden(_shown_pos(ff, alpha), _indoor_at(ff)):
 				_draw_person_mark(_mark_select, ff, c, tint, alpha)
 
 

@@ -95,6 +95,7 @@ func _ready() -> void:
 	selection.setup(sim)
 	units_view.setup(sim, selection)
 	iso_view.setup(sim, selection, projections[ViewMode.ISO])
+	iso_view.set_city(city)
 	hud.setup(sim, set_view_level)
 	sound = SoundDirector.new()
 	sound.name = "Sound"
@@ -549,6 +550,11 @@ func set_view_level(level: int, exterior := false, keep_screen := false) -> void
 	if city:
 		var dim := 1.0 if exterior_view else iso_view.params.split_city_dim
 		city.modulate = Color(dim, dim, dim)
+		# 지도 땅에 걸치는 가로수: 외부 화면은 현장 지도가, 내부 화면은 배경이 그린다
+		if city.edge_in_site != exterior_view:
+			city.edge_in_site = exterior_view
+			city.build_mesh()
+			city.queue_redraw()
 	hud.set_view_state(not exterior_view, iso_view.lift_px())
 	_update_compass()
 	camera.retarget(_view_bounds(), camera.position)

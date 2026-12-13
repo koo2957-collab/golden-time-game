@@ -152,6 +152,13 @@ func lift_px() -> float:
 
 
 ## 외부 화면 돌리기 뒤 모든 층 그림을 다시 만든다
+## 도시 배경을 모든 층 겹에 알린다 (지도 땅에 잎이 걸치는 가로수를 지상층 겹이 깊이 순서로 그린다, 2026-12-13)
+func set_city(c: CityMassView) -> void:
+	for node: FloorLayer in _all_layers():
+		if node:
+			node.city = c
+
+
 func rebuild_for_turn() -> void:
 	for node: FloorLayer in _all_layers():
 		if node:

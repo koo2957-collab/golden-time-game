@@ -112,6 +112,8 @@ var ghost_body_alpha := 0.25
 ## 고른 대원 외곽선 (2026-11-26): 두께 px · 색 / 차량에 가려진 대원: 안쪽 진하기 · 외곽선 두께 px
 var select_outline_px := 0.9
 var select_color := Color("fde047")
+## 고른 사람 발밑 고리 반지름 (그림 px, 가로) — 세로는 절반 (2026-12-13)
+var select_ring_px := 15.0
 var occluded_fill := 0.35
 var occluded_outline_px := 1.5
 ## 가려진(연기 속·다른 층) 대원 표시 방식: "outline" 노란 테두리(지금) · "silhouette" 출동대 색 반투명 실루엣 ·
@@ -252,6 +254,7 @@ func apply(data: Dictionary) -> void:
 	ghost_body_alpha = float(_value(data, "ghost_body_alpha", ghost_body_alpha))
 	select_outline_px = float(_value(data, "select_outline_px", select_outline_px))
 	select_color = Color(str(_value(data, "select_color", select_color.to_html(false))))
+	select_ring_px = float(_value(data, "select_ring_px", select_ring_px))
 	occluded_fill = float(_value(data, "occluded_fill", occluded_fill))
 	occluded_outline_px = float(_value(data, "occluded_outline_px", occluded_outline_px))
 	ghost_style = str(_value(data, "ghost_style", ghost_style))

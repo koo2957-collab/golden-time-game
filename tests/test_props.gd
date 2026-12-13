@@ -59,8 +59,42 @@ func test_city_street_props() -> void:
 		else:
 			trees += 1
 	assert_true(trees > 50 and lamps > 15, "가로수 %d · 가로등 %d" % [trees, lamps])
-	assert_eq(city.prop_count, props.size(), "모두 그렸다")
+	# 현장 지도 땅에 걸치는 것은 현장 지도가 그린다 (외부 화면, 2026-12-13)
+	assert_eq(city.prop_count, props.size() - city.site_edge_props.size(), "지도에 걸치는 것 빼고 모두 그렸다")
 	assert_true(city._batches.size() <= 8, "그리기는 묶음 몇 번으로 (%d)" % city._batches.size())
+
+
+## 지도 땅에 잎이 걸치는 가로수 (2026-12-13 사용자: 대기1단계 도로 아래 나무 잎이 도로 쪽으로 잘린다) — 배경은 외부 화면에서 빼고,
+## 현장 지도(지상층 겹)가 사람·차와 같은 대각선 순서로 그린다. 내부 화면은 배경이 그대로
+func test_city_edge_trees_drawn_by_site() -> void:
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop214_1_day_living.json")
+	var proj := IsoProjection.new()
+	var city := CityMassView.new()
+	city.setup(sim.building, proj, 3, sim)
+	var all := city.street_props().size()
+	assert_true(not city.site_edge_props.is_empty(), "지도에 걸치는 소품이 있다 (%d)" % city.site_edge_props.size())
+	assert_true(city.site_edge_props.size() < all / 4, "가장자리 몇 개만 (%d / %d)" % [city.site_edge_props.size(), all])
+	assert_eq(city.prop_count, all - city.site_edge_props.size(), "외부 화면: 배경에서 뺀다")
+	var sel := SelectionController.new()
+	var layer := FloorLayer.new()
+	layer.setup(sim, sel, proj)
+	layer.exterior = true
+	layer.level = sim.building.levels()[0]
+	layer.city = city
+	var chunks := layer._city_edge_chunks()
+	assert_eq(chunks.size(), city.site_edge_props.size(), "현장 지도 조각으로")
+	var max_d := sim.building.width + sim.building.height - 2
+	for ch: Dictionary in chunks:
+		assert_true(int(ch.d) >= 0 and int(ch.d) <= max_d, "그리는 대각선 안 (%d)" % ch.d)
+		assert_eq((ch.props.idx as PackedInt32Array).size() >= 6, true, "그림 사각형")
+	assert_true(is_same(layer._city_edge_chunks(), chunks), "다시 만들지 않는다")
+	city.edge_in_site = false
+	city.build_mesh()
+	assert_eq(city.prop_count, all, "내부 화면: 배경이 모두 그린다")
+	assert_true(layer._city_edge_chunks().is_empty(), "내부 화면: 현장 지도는 안 그린다")
+	layer.free()
+	sel.free()
+	city.free()
 
 
 ## 현장 지도: 길 건너 보도 가로등 3개, 외부 화면에서만 그림으로 (내부 화면은 빼고), 잔디 나무는 그림으로

@@ -142,6 +142,17 @@ static func add(pts: PackedVector2Array, uvs: PackedVector2Array, cols: PackedCo
 	return true
 
 
+## add 가 그릴 화면 사각형 (그림이 없으면 빈 사각형) — 다른 그림과 겹치는지 볼 때
+static func screen_rect(name: String, dir: int, turn: int, feet: Vector2, size := 1.0) -> Rect2:
+	_build()
+	if not _props.has(name):
+		return Rect2()
+	var p: Dictionary = _props[name]
+	var n: int = p.dirs
+	var cell: Array = p.cells[posmod(dir + turn * n / 4, n) if n > 1 else 0]
+	return Rect2(feet + (cell[1] as Vector2) * size, (cell[0] as Rect2).size * size)
+
+
 ## 색만 칠한 사각형 (흰 칸 텍스처 좌표) — 소품과 같은 묶음에 빛 번짐·등 머리를 넣을 때
 static func add_color(pts: PackedVector2Array, uvs: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array,
 		a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void:

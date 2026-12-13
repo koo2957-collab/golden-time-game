@@ -25,6 +25,12 @@ var window_count := 0
 var lamp_count := 0
 ## 나무·가로등 그림 수 (PropArt, 2026-12-12)
 var prop_count := 0
+## 현장 지도 땅에 잎·팔이 걸치는 가로수·가로등 (2026-12-13 사용자: 대기1단계 도로 아래 나무 잎이 도로 쪽으로 잘린다).
+## 이 배경은 현장 지도보다 먼저(아래) 그리므로 지도 바깥 보도의 나무가 지도 쪽으로 넘어온 잎이 지도 땅에 덮였다.
+## 외부 화면(edge_in_site)에서는 이 배경에서 빼고 현장 지도(FloorLayer)가 사람·차와 같은 깊이 순서로 그린다
+var site_edge_props: Array = []
+## 외부 화면이면 true (World 가 화면을 바꿀 때 넣는다). 내부 화면은 지도 바깥 땅을 안 그리므로 이 배경이 그대로 그린다
+var edge_in_site := true
 ## 출동 중 화면(소방차·연기 기둥·이름표)을 그리는 겹
 var _icons: Node2D
 var _overlay_drawn := false
@@ -113,6 +119,22 @@ func build_mesh() -> void:
 	var props := street_props() if PropArt.ready() and not DisplaySettings.low_spec else []
 	if lit:
 		_lamps(props)
+	# 현장 지도 땅에 걸치는 소품은 따로 (현장 지도가 그린다 — site_edge_props)
+	site_edge_props = []
+	var own: Array = []
+	var site_poly := PackedVector2Array()
+	var mr := Rect2(plan.map_rect)
+	for c: Vector2 in [mr.position, Vector2(mr.end.x, mr.position.y), mr.end, Vector2(mr.position.x, mr.end.y)]:
+		site_poly.append(proj.to_screen(c, 0.0))
+	for pr: Dictionary in props:
+		var box := PropArt.screen_rect(str(pr.prop), int(pr.dir), proj.turn, proj.to_screen(pr.at as Vector2, 0.0))
+		var quad := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
+		if box.has_area() and not Geometry2D.intersect_polygons(site_poly, quad).is_empty():
+			site_edge_props.append(pr)
+			if edge_in_site:
+				continue
+		own.append(pr)
+	props = own
 	var floor_m := plan.num("floor_m", 3.0)
 	# 건물 땅 그림자 (입체감 1단계, 2026-11-22 — ShadowDraw): 건물보다 먼저 모두 깔아, 건물이 제 자리와 뒤 건물 그림자를 덮는다.
 	# 한 번 만들어 두는 그림에 사각형만 더할 뿐이다 (실시간 그림자 아님). 저사양 모드에서는 넣지 않는다
@@ -323,6 +345,16 @@ func _lamps(props: Array = []) -> void:
 ## 가로등 그림의 등 머리 아래 칸 (기둥에서 팔 방향으로 lamp_reach_m)
 func _head_cell(pr: Dictionary) -> Vector2:
 	return (pr.at as Vector2) + PropArt.arm_dir(int(pr.dir)) * PropArt.num("lamp_reach_m", 1.6) / CityPlan.CELL_M
+
+
+## 소품 하나를 남의 삼각형 묶음 pm {pts, uvs, cols, idx} 에 (현장 지도가 site_edge_props 를 그릴 때 — 텍스처는 PropArt.texture())
+func add_prop_to(pm: Dictionary, pr: Dictionary) -> void:
+	var name := str(pr.prop)
+	PropArt.add(pm.pts, pm.uvs, pm.cols, pm.idx, name, int(pr.dir), proj.turn, proj.to_screen(pr.at as Vector2, 0.0), 1.0, PropArt.tint_of(name))
+	if name == "street_lamp" and night > 0.05 and not DisplaySettings.low_spec:
+		var c := Color(PropArt.color("lamp_head", Color("ffe7a6")), minf(1.0, night))
+		var p := proj.to_screen(_head_cell(pr), PropArt.num("lamp_head_m", 5.6))
+		PropArt.add_color(pm.pts, pm.uvs, pm.cols, pm.idx, p + Vector2(-3, -1), p + Vector2(3, -1), p + Vector2(3, 2), p + Vector2(-3, 2), c)
 
 
 ## 밤에 불 켜진 등 머리 (그림 위에 작은 따뜻한 점)

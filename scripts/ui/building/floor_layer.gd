@@ -76,8 +76,6 @@ const IDLE_TAG := TeamStrip.IDLE_COLOR
 const FLOOR_M := 2.8
 ## 창가에서 손 흔드는 요구조자: 이만큼(칸) 안의 바깥 창을 본다 · 그림 자리는 창 가운데에서 안쪽으로 이만큼(칸)
 const WAVE_WINDOW_CELLS := 3.0
-## 계단 오르내리기 그림: 전체 시간 중 계단참을 걷는 몫 (나머지는 디딤판)
-const CLIMB_LANDING := 0.2
 const WAVE_SILL_IN_CELLS := 0.6
 const SHELL_CAP_M := 30.0
 const SHELL_MIN_FLOOR_M := 1.0
@@ -7318,7 +7316,7 @@ func _ramp_cells() -> Array[Vector2i]:
 
 ## 계단을 오르내리는 대원의 그림 자리 (2026-12-10 사용자: 1층에서 5층으로 순간이동 — 보이는 층에서는 계단을 오르는 모습이 보여야 한다).
 ## 계단 덩어리(두 층에 다 계단인 칸들 중 대원 칸과 이어진 것)는 남쪽이 낮고 북쪽이 높다 (_draw_stair_step 과 같다).
-## 오를 때: 처음 CLIMB_LANDING 동안 계단참을 걸어 남쪽 끝(아래)으로, 나머지 동안 디딤판을 따라 북쪽 끝(위)까지 올라간다.
+## 오를 때: 처음(걷는 거리 비율만큼) 계단참을 걸어 남쪽 끝(아래)으로, 나머지 동안 디딤판을 따라 북쪽 끝(위)까지 올라간다.
 ## 내릴 때: 위층에서 북쪽 끝(위)으로 걸어간 뒤 디딤판을 따라 남쪽 끝(아래)까지 내려간다. 층(ff.level)은 다 오른 뒤 바뀐다.
 ## {pos: 바닥 자리(칸), h: 그 층 바닥에서의 높이(m), dir: 걷는 방향} — 계단 덩어리를 못 찾으면 빈 것
 func _climb_layout(ff: Firefighter) -> Dictionary:
@@ -7335,11 +7333,16 @@ func _climb_layout(ff: Firefighter) -> Dictionary:
 	var t := ff.climb_progress()
 	var start := ff.pos
 	var foot := south if up else north
-	if t < CLIMB_LANDING:
-		var q := t / CLIMB_LANDING
+	# 계단참과 디딤판에 쓰는 시간을 걷는 거리 비율로 나눈다 (2026-12-13 — 몸이 고른 빠르기로 움직여 다리 그림과 맞게)
+	var cell_m := sim.units.cell_size_m
+	var land_m := start.distance_to(foot) * cell_m
+	var ramp_m := Vector2(north.distance_to(south) * cell_m, rise).length()
+	var landing := land_m / maxf(0.001, land_m + ramp_m)
+	if t < landing:
+		var q := t / landing
 		var d := foot - start
 		return {"pos": start.lerp(foot, q), "h": 0.0, "dir": d if d.length_squared() > 0.0001 else (Vector2.UP if up else Vector2.DOWN)}
-	var u := (t - CLIMB_LANDING) / (1.0 - CLIMB_LANDING)
+	var u := (t - landing) / maxf(0.001, 1.0 - landing)
 	if up:
 		return {"pos": south.lerp(north, u), "h": rise * u, "dir": Vector2.UP}
 	return {"pos": north.lerp(south, u), "h": -rise * u, "dir": Vector2.DOWN}

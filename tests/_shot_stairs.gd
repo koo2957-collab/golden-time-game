@@ -70,7 +70,7 @@ func _run() -> void:
 		sim.units.step(SimClock.TICK_DT)
 		sim.clock.tick += 1
 		t += SimClock.TICK_DT
-		if fmod(t, 4.0) < SimClock.TICK_DT:
+		if fmod(t, 1.25) < SimClock.TICK_DT:
 			await _snap(out, "climb_%02d" % shots)
 			print("%.1f초 층 %d 오름 %.2f" % [t, ff.level, ff.climb_progress()])
 			shots += 1

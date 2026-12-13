@@ -30,8 +30,8 @@ func test_climbing_takes_time_floor_by_floor() -> void:
 	var sim := _sim()
 	var ff := _stair_walker(sim)
 	var units := sim.units
-	assert_eq(units.stair_seconds(1, 2), 15.0, "한 층 오름 15초")
-	assert_eq(units.stair_seconds(2, 1), 10.0, "한 층 내림 10초")
+	assert_eq(units.stair_seconds(1, 2), 5.0, "한 층 오름 5초 (오르는 그림에 맞춤)")
+	assert_eq(units.stair_seconds(2, 1), 5.0, "한 층 내림 5초")
 	var top := 5
 	var goal := Vector3i(floori(ff.pos.x), floori(ff.pos.y), top)
 	ff.set_path(sim.pathfinder.find_path(ff.cell3(), goal))

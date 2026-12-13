@@ -109,3 +109,21 @@ func test_withdraw_goes_to_staging() -> void:
 		c.members().map(func(f: Firefighter) -> String: return "%s%d%s" % [f.on_air, f.level, f.pos]), room.display_name() if room else "없음", room.layer_depth if room else 0.0,
 		c.members().map(func(f: Firefighter) -> bool: return f.is_moving()), sim.command.safety.withdrawing.has(c.id)])
 	assert_eq(c.leader.level, lv, "자원대기소 층에서")
+
+
+## 구조대상자를 업은 조는 자원대기소에 들르지 않는다 (들르면 업은 채 거기 멈췄다 — 2026-12-14 아파트 봇)
+func test_carrying_crew_skips_staging() -> void:
+	var sim := _sim()
+	var lv := sim.fire_floor_reported() - 1
+	sim.command.order_staging(lv, sim.clock.tick)
+	sim.step_ticks(roundi(sim.conditions.staging_setup_s / SimClock.TICK_DT) + 2)
+	var c := _crew_out(sim)
+	var up := _indoor_cell(sim, lv + 1)
+	for ff in c.members():
+		_place(ff, lv + 1, up)
+	assert_eq(sim.command.safety.staging_spot(c), sim.conditions.staging, "업지 않았으면 자원대기소")
+	var t := RescueSystem.CarryTask.new()
+	t.crew_id = c.id
+	t.carrying = true
+	sim.rescue.carries.append(t)
+	assert_eq(sim.command.safety.staging_spot(c), Vector3i(-1, -1, -1), "업었으면 그대로 밖으로")

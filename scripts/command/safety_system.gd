@@ -403,7 +403,8 @@ func _swap_spot(c: Crew, h: HoseLine) -> Vector3i:
 ## 자원대기소 칸 (쓸 수 있고 그 조가 건물 안 그 층이나 위층에 있을 때). 아니면 (-1, -1, -1)
 func staging_spot(c: Crew) -> Vector3i:
 	if conditions == null or not conditions.staging_usable() or not _indoor(c.leader.level, c.leader.pos) \
-			or c.leader.level < conditions.staging.z:
+			or c.leader.level < conditions.staging.z or rescue.carry_of(c.id) != null:
+		# 구조대상자를 업은 조는 들르지 않고 그대로 밖으로 (화재층 아래로 내려가면 공기를 쓰지 않는다 — 들르면 업은 채 거기 멈췄다)
 		return Vector3i(-1, -1, -1)
 	return conditions.staging
 

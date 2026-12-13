@@ -43,7 +43,7 @@ func test_fire_door_takes_longer() -> void:
 	house.doors.request(0, Vector3i(13, 20, 1), true, 0)
 	var house_door := house.doors.task_of(house.fire.opening_at(Vector3i(13, 20, 1)))
 	assert_true(apt_door != null and house_door != null, "파괴 작업 시작")
-	assert_eq(apt_door.required, house_door.required * 2.0, "방화문은 2배")
+	assert_eq(apt_door.required, house_door.required * 1.5, "방화문은 1.5배 (2026-12-14)")
 
 
 func test_fdc_and_outlet_hose() -> void:

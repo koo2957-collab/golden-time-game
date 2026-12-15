@@ -701,6 +701,51 @@
     ]
    },
    {
+    "name": "toilet",
+    "nominal": [
+     1,
+     1
+    ],
+    "h_m": 0.75,
+    "parts": [
+     [
+      "toilet",
+      0,
+      0
+     ]
+    ]
+   },
+   {
+    "name": "washbasin",
+    "nominal": [
+     1,
+     1
+    ],
+    "h_m": 0.85,
+    "parts": [
+     [
+      "bathroomSink",
+      0,
+      0
+     ]
+    ]
+   },
+   {
+    "name": "fridge",
+    "nominal": [
+     1,
+     1
+    ],
+    "h_m": 1.8,
+    "parts": [
+     [
+      "kitchenFridge",
+      0,
+      0
+     ]
+    ]
+   },
+   {
     "name": "rack",
     "nominal": [
      6,

@@ -1,0 +1,1 @@
+{"anchor":[32.0,93.0],"anims":{"idle":{"cells":{"0_0":[0,0,0,38,99,-18,-86],"1_0":[0,39,0,38,99,-20,-86],"2_0":[0,78,0,38,99,-20,-84],"3_0":[0,117,0,38,99,-18,-84]},"frames":1,"stripe":{}}},"directions":4,"frame":[64.0,120.0],"h_m":1.8,"id":"furniture_fridge","kind":"furniture","nominal":[1.0,1.0],"pages":["res://art/sprites/furniture_fridge_0.png"],"scale":0.75}

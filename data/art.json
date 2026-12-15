@@ -43,7 +43,8 @@
       "식탁": "furniture_dining", "침대": "furniture_bed", "훈련용 매트리스": "furniture_bedding", "장롱": "furniture_wardrobe",
       "신발장": "furniture_shoe_cabinet", "요·이불": "furniture_bedding", "옷 더미": "furniture_bedding",
       "책상": "furniture_desk", "사무 집기": "furniture_desk", "사무실 집기": "furniture_desk", "회의탁자": "furniture_dining",
-      "선반": "furniture_shelf", "캐비닛": "furniture_wardrobe"
+      "선반": "furniture_shelf", "캐비닛": "furniture_wardrobe",
+      "변기": "furniture_toilet", "세면대": "furniture_washbasin", "냉장고": "furniture_fridge"
     },
     "keywords": [["진열대", "furniture_shelf"], ["적재 랙", "furniture_rack"], ["더미", "furniture_boxes"], ["상자", "furniture_boxes"],
       ["박스", "furniture_boxes"], ["짐", "furniture_boxes"], ["포대", "furniture_boxes"], ["팔레트", "furniture_boxes"], ["주차 차량", "vehicles_sedan"]]

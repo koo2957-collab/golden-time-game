@@ -1,0 +1,1 @@
+{"anchor":[32.0,53.0],"anims":{"idle":{"cells":{"0_0":[0,0,0,35,55,-15,-44],"1_0":[0,36,0,35,55,-20,-44],"2_0":[0,72,0,35,41,-20,-33],"3_0":[0,108,0,35,41,-15,-33]},"frames":1,"stripe":{}}},"directions":4,"frame":[64.0,80.0],"h_m":0.75,"id":"furniture_toilet","kind":"furniture","nominal":[1.0,1.0],"pages":["res://art/sprites/furniture_toilet_0.png"],"scale":0.75}

@@ -989,7 +989,9 @@ def bake_vehicle(spec, scale):
 
 def bake_furniture(spec, scale):
     sc = reset()
-    fdir = os.path.join(PACKS, "furniture-kit", "Models", "GLTF format")
+    # 팩 폴더 이름은 내려받은 PC마다 다르다 (furniture-kit 또는 kenney_furniture-kit)
+    pack = next(d for d in ("furniture-kit", "kenney_furniture-kit") if os.path.isdir(os.path.join(PACKS, d)))
+    fdir = os.path.join(PACKS, pack, "Models", "GLTF format")
     root = bpy.data.objects.new("furniture", None)
     sc.collection.objects.link(root)
     for part in spec["parts"]:

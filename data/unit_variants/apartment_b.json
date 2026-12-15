@@ -1,5 +1,5 @@
 {
-  "note": "아파트 세대 타입 B 변형. 표준 평면에 대한 차이로 적는다 (세대 안쪽 왼쪽 위 0,0). 항목의 뜻은 apartment_a 와 같다. 대피공간은 2025년판 SOP에 없는 게임 설정값이다. tools/make_apartment_15f.py 가 만든다.",
+  "note": "아파트 세대 타입 B 변형. 표준 평면에 대한 차이로 적는다 (세대 안쪽 왼쪽 위 0,0). 항목의 뜻은 apartment_a 와 같다. 대피공간은 2025년판 SOP에 없는 게임 설정값이다. tools/make_apartment_4bay.py 가 만든다.",
   "source": "게임 설정값 (기획안 4-2-1)",
   "variants": {
     "표준": {"label": "표준 평면"},

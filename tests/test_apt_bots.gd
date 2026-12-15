@@ -11,8 +11,8 @@ const SCENARIOS := [
 	"res://data/scenarios/sop213_4_15f_night_mid.json",
 	"res://data/scenarios/sop213_5_15f_winter_high.json",
 ]
-## 봇이 돌리는 현장 시간 (초) — 테스트 설정값 (15층 건물 1초 ≈ 80ms라 10분만. 선착대가 처음부터 현장에 있어 구조에는 충분)
-const PLAY_S := 600.0
+## 봇이 돌리는 현장 시간 (초) — 테스트 설정값 (15층 건물 1초 ≈ 80ms라 12분만. 2026-12-15 사용자 결정 10 → 12분: 낮 시나리오에서 업고 나오는 데 10분을 조금 넘긴다)
+const PLAY_S := 720.0
 const ORDER_EVERY_S := 20.0
 
 

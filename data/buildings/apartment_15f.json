@@ -11426,5 +11426,5 @@
     0,
     13
   ],
-  "source_plan": "tools/plan_apartment_4bay.py → tools/make_apartment_15f.py (2026-12-15 사용자 결정: 큰방·거실·작은방1·작은방2, 뒤쪽 공용복도·계단실·승강기). 손으로 고치지 않는다. 치수·시설 위치는 게임 설정값"
+  "source_plan": "tools/plan_apartment_4bay.py → tools/make_apartment_4bay.py (2026-12-15 사용자 결정: 큰방·거실·작은방1·작은방2, 뒤쪽 공용복도·계단실·승강기). 손으로 고치지 않는다. 치수·시설 위치는 게임 설정값"
 }

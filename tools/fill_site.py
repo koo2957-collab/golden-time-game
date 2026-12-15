@@ -43,8 +43,7 @@ FILLS = {
 STANDARD = {
     "commercial_3f": {"x0": 63, "floors": 3},
     "apartment_5f": {"x0": 69, "floors": 4},
-    "apartment_15f": {"x0": 69, "floors": 5},
-    "highrise_25f": {"x0": 69, "floors": 5},
+    # 15층·25층 아파트는 tools/make_apartment_4bay.py 가 둘레까지 만든다 (2026-12-15)
     "training_tower": {"x0": 57, "floors": 2},
     "piloti_4f": {"x0": 63, "floors": 4},
     "market_2f": {"x0": 83, "floors": 2},

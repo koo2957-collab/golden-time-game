@@ -1,8 +1,8 @@
 extends TestSuite
-## 15층 아파트 새 평면 (2026-12-15): 문짝 없는 통로·승강로 칸, 공용부, 4베이 세대
+## 15층·25층 아파트 새 평면 (2026-12-15): 문짝 없는 통로·승강로 칸, 공용부, 4베이 세대
 
 const APT := "res://data/buildings/apartment_15f.json"
-const SCENARIOS: Array[String] = ["sop213_3_15f_day_low", "sop213_4_15f_night_mid", "sop213_5_15f_winter_high"]
+const SCENARIOS: Array[String] = ["sop213_3_15f_day_low", "sop213_4_15f_night_mid", "sop213_5_15f_winter_high", "sop222_1_highrise_25f"]
 
 
 func _sim(id := SCENARIOS[0]) -> SimWorld:
@@ -63,18 +63,19 @@ func test_shaft_is_inside_but_blocked() -> void:
 
 
 func test_common_core() -> void:
-	var sim := _sim()
-	var b := sim.building
-	assert_true(sim.elevator.available(), "비상용승강기 있음")
-	for lv in b.levels():
-		var lift := b.room_at(lv, sim.elevator.cell.x, sim.elevator.cell.y)
-		assert_eq(str(lift.name), "공용복도", "%d층 승강장은 공용복도" % lv)
-		var out: Vector3i = b.outlets[b.outlet_on(lv)]
-		assert_eq(str(b.room_at(lv, out.x, out.y).name), "공용복도", "%d층 방수구는 공용복도" % lv)
-	assert_eq(sim.unit_layout.units.filter(func(u: Dictionary) -> bool: return u.level == 1).size(), 0, "1층에는 세대가 없다")
-	# 계단실 방화문: 타지 않는 문, 처음에는 열려 있다
-	var o := sim.fire.opening_at(Vector3i(29, 11, 5))
-	assert_true(o != null and o.is_open and b.door_kind(o.cells, false) == "fire", "계단실 방화문은 열린 상태로 시작")
+	for id: String in [SCENARIOS[0], "sop222_1_highrise_25f"]:
+		var sim := _sim(id)
+		var b := sim.building
+		assert_true(sim.elevator.available(), "비상용승강기 있음")
+		for lv in b.levels():
+			var lift := b.room_at(lv, sim.elevator.cell.x, sim.elevator.cell.y)
+			assert_eq(str(lift.name), "공용복도", "%d층 승강장은 공용복도" % lv)
+			var out: Vector3i = b.outlets[b.outlet_on(lv)]
+			assert_eq(str(b.room_at(lv, out.x, out.y).name), "공용복도", "%d층 방수구는 공용복도" % lv)
+		assert_eq(sim.unit_layout.units.filter(func(u: Dictionary) -> bool: return u.level == 1).size(), 0, "1층에는 세대가 없다")
+		# 계단실 방화문: 타지 않는 문, 처음에는 열려 있다
+		var o := sim.fire.opening_at(Vector3i(29, 11, 5))
+		assert_true(o != null and o.is_open and b.door_kind(o.cells, false) == "fire", "계단실 방화문은 열린 상태로 시작")
 
 
 func test_scenarios_fit_the_plan() -> void:

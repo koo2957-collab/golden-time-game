@@ -92,3 +92,29 @@ func test_debris_zone() -> void:
 		sim.falls.step(0.5, 2 + i)
 	assert_true(sim.falls.zone_seconds >= 9.0, "구역 안 체류 시간 (%.1f)" % sim.falls.zone_seconds)
 	assert_eq(sim.events.of_type("debris_zone_entered").size(), 1, "진입 경고 한 번")
+
+
+## 안전구역을 비우라는 답 (DEBRIS-01): 서 있던 조는 구역 밖으로, 지나가던 조는 하던 길을 계속,
+## 입구에서 허가를 기다리던 조는 물러난 자리에서 이어 기다린다 (2026-12-15 새벽 아파트: 들어가던 조가 5분 동안 밖에 서 있었다)
+func test_clear_zone_keeps_mission() -> void:
+	var sim := _sim()
+	var c := sim.units.get_crew(0)
+	var here := c.leader.cell3()
+	sim.falls.zones.clear()
+	sim.falls.zones.append({"center": c.leader.pos, "radius": 6.0})
+	var card := CardSystem.Card.new()
+	card.crew_id = c.id
+	var far := sim.pathfinder.nearest_walkable(1, Vector2i(here.x + 14, here.y))
+	sim.units.order_move([c.id] as Array[int], Vector3i(far.x, far.y, 1), sim.pathfinder)
+	var goal: Vector3i = c.leader.path[-1]
+	assert_true(Vector2(goal.x, goal.y).distance_to(c.leader.pos) > 8.0, "구역 밖으로 가는 길")
+	sim.cards._apply("clear_zone", card, 1)
+	assert_eq(c.leader.path[-1], goal, "지나가던 조는 하던 길을 계속 간다")
+	for ff in c.members():
+		ff.path.clear()
+	sim.command._entry_waiting[c.id] = {"stop": here, "goal": Vector3i(far.x, far.y, 1)}
+	sim.cards._apply("clear_zone", card, 2)
+	assert_true(c.leader.is_moving(), "서 있던 조는 물러난다")
+	var last: Vector3i = c.leader.path[-1]
+	assert_true(Vector2(last.x + 0.5, last.y + 0.5).distance_to(sim.falls.zones[0].center) > 6.0, "구역 밖 자리")
+	assert_eq(sim.command._entry_waiting[c.id].stop, last, "허가 대기는 물러난 자리에서 이어진다")

@@ -708,10 +708,13 @@ func _apply(effect: String, c: Card, tick: int) -> void:
 			for z: Dictionary in sim.falls.zones:
 				for ff in units.firefighters:
 					if ff.level == 1 and not ff.aboard and ff.pos.distance_to(z.center) <= float(z.radius) + 1.0:
+						# 구역을 지나가는 중인 조는 그대로 간다 — 전에는 건물로 들어가던 조까지 세워 임무를 잊고 밖에 서 있었다 (2026-12-15)
+						if _leaving_zones(units.get_crew(ff.crew_id)):
+							continue
 						var away: Vector2 = z.center + (ff.pos - z.center).normalized() * (float(z.radius) + 3.0)
 						var spot := sim.pathfinder.nearest_walkable(1, Vector2i(away.floor()))
 						if spot != Pathfinder.NO_CELL:
-							units.order_move([ff.crew_id] as Array[int], Vector3i(spot.x, spot.y, 1), sim.pathfinder)
+							sim.command.pull_back(ff.crew_id, Vector3i(spot.x, spot.y, 1))
 		"shuttle":
 			for v in units.vehicles:
 				if v.transfer_lpm > 0.0 and not v.away and not sim.shuttle.tankers.has(v.id):
@@ -1025,3 +1028,16 @@ static func _best_option(opts: Array) -> Dictionary:
 func _card_fan(c: Card) -> VentSystem.Fan:
 	var f := sim.vent.get_fan(int(c.ctx.get("fan", -1)))
 	return f if f else sim.vent.latest()
+
+
+## 낙하물 구역 밖(또는 다른 층)까지 가는 중인 조인가
+func _leaving_zones(c: Crew) -> bool:
+	if c == null or not c.leader.is_moving() or c.leader.path.is_empty():
+		return false
+	var goal: Vector3i = c.leader.path[-1]
+	if goal.z != 1:
+		return true
+	for z: Dictionary in sim.falls.zones:
+		if (Vector2(goal.x, goal.y) + Vector2(0.5, 0.5)).distance_to(z.center) <= float(z.radius) + 1.0:
+			return false
+	return true

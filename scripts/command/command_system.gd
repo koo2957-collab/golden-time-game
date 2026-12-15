@@ -404,6 +404,17 @@ func before_move(tick: int) -> void:
 			_request_entry(c, tick)
 
 
+## 조를 위험한 자리에서 cell 로 물린다. 입구에서 진입 허가를 기다리던 조는 물러난 자리에서 이어 기다린다
+## (허가가 나면 원래 가려던 곳으로 간다, 2026-12-15)
+func pull_back(crew_id: int, cell: Vector3i) -> void:
+	units.order_move([crew_id] as Array[int], cell, pathfinder)
+	if not _entry_waiting.has(crew_id):
+		return
+	var c := units.get_crew(crew_id)
+	if not c.leader.path.is_empty():
+		_entry_waiting[crew_id]["stop"] = c.leader.path[-1]
+
+
 # --- 진입 허가 요청 (P10-2, SOP 102-4.1·201-3.7) ---
 
 ## 입구에서 멈춘 조가 진입 허가를 무전으로 요청한다. 대기를 받았으면 조건이 바뀌거나 정한 시간이 지나야 다시 묻는다

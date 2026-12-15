@@ -127,3 +127,32 @@ func test_carrying_crew_skips_staging() -> void:
 	t.carrying = true
 	sim.rescue.carries.append(t)
 	assert_eq(sim.command.safety.staging_spot(c), Vector3i(-1, -1, -1), "업었으면 그대로 밖으로")
+
+
+## 층 임무(18층 인명검색 등)가 남은 조도 자원대기소에서 다 바꾼 뒤에 그 층으로 간다
+## (2026-12-15 25층 봇: 바꾸기 전에 다시 올라가 17·18층 계단을 오르내리다 공기가 떨어져 쓰러졌다)
+func test_floor_goal_waits_for_swap() -> void:
+	var sim := _sim()
+	var lv := sim.fire_floor_reported() - 1
+	sim.command.order_staging(lv, sim.clock.tick)
+	sim.step_ticks(roundi(sim.conditions.staging_setup_s / SimClock.TICK_DT) + 2)
+	var c := _crew_out(sim)
+	var st := sim.conditions.staging
+	for ff in c.members():
+		_place(ff, lv, Vector2i(st.x, st.y))
+		ff.air_l = ff.air_capacity * 0.3
+	sim.command.safety.refilling[c.id] = st
+	sim.command.floor_goals[c.id] = lv + 1
+	sim.command.entry_allowed[c.squad_id] = true
+	var left_early := false
+	var back := false
+	for i in roundi(240.0 / SimClock.TICK_DT):
+		sim.step_ticks(1)
+		var full := c.members().all(func(f: Firefighter) -> bool: return f.air_ratio() >= 0.95)
+		if not full and c.leader.level != lv:
+			left_early = true
+		if c.leader.level == lv + 1:
+			back = true
+			break
+	assert_true(not left_early, "바꾸기 전에는 올라가지 않는다")
+	assert_true(back, "다 바꾼 뒤 그 층으로 올라간다")

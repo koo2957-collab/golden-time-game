@@ -2019,6 +2019,10 @@ func _step_floor_goals(tick: int) -> void:
 		if c == null or c.leader.incapacitated:
 			clear_floor_goal(id)
 			continue
+		# 공기를 바꾸러 가는(바꾸는) 조는 다 바꾼 뒤에 그 층으로 간다 — 전에는 자원대기소에 닿자마자 다시 올려 보내
+		# 계단을 오르내리다 공기가 떨어져 쓰러졌다 (2026-12-15, 25층 봇)
+		if safety.refilling.has(id) or safety.air_swaps.has(id):
+			continue
 		# 층 임무가 있으면 건물 안에 들어선 뒤에 닿은 것으로 본다 (1층 임무는 진입 허가 뒤 문 안에서 시작)
 		var mission := str(floor_missions.get(id, ""))
 		var indoor := _indoor(c.leader.level, c.leader.pos)

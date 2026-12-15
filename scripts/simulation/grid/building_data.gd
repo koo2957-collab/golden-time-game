@@ -3,7 +3,8 @@ extends RefCounted
 ## 건물 도면 데이터. 층마다 셀 격자(문자 행)와 방(구획) 목록을 가진다.
 ## 도면 표시, 길찾기, 그리고 M2 이후 화재 시뮬레이션의 구획 정보로 함께 쓰인다.
 
-enum Cell { VOID, GROUND, ROAD, FLOOR, WALL, DOOR, WINDOW, STAIRS, SIDEWALK }
+## SHAFT = 승강로 (2026-12-15, 15층 아파트 새 평면): 걷지 못하고 보이지도 않지만 건물 안이다 (바깥 빈 칸이 아니다)
+enum Cell { VOID, GROUND, ROAD, FLOOR, WALL, DOOR, WINDOW, STAIRS, SIDEWALK, SHAFT }
 
 const CHAR_TO_CELL := {
 	" ": Cell.VOID,
@@ -15,11 +16,15 @@ const CHAR_TO_CELL := {
 	"D": Cell.DOOR,
 	"W": Cell.WINDOW,
 	"S": Cell.STAIRS,
+	"V": Cell.SHAFT,
+	# 문짝 없는 통로 = 바닥 + passages, 승강기 문 = 벽 + lift_doors (2026-12-15)
+	"O": Cell.FLOOR,
+	"E": Cell.WALL,
 }
 const WALKABLE: Array[int] = [Cell.GROUND, Cell.ROAD, Cell.SIDEWALK, Cell.FLOOR, Cell.DOOR, Cell.STAIRS]
 ## 건물 밖 (개구부의 외부 쪽 판정 등)
 const OUTDOOR: Array[int] = [Cell.VOID, Cell.GROUND, Cell.ROAD, Cell.SIDEWALK]
-const STRUCTURE: Array[int] = [Cell.FLOOR, Cell.WALL, Cell.DOOR, Cell.WINDOW, Cell.STAIRS]
+const STRUCTURE: Array[int] = [Cell.FLOOR, Cell.WALL, Cell.DOOR, Cell.WINDOW, Cell.STAIRS, Cell.SHAFT]
 
 
 class FloorData:
@@ -72,6 +77,10 @@ var shafts: Array[Dictionary] = []
 ## 외벽 간판 [{name, rect: Rect2i, level}] (SOP 212-1.4)
 var signs: Array[Dictionary] = []
 var load_errors: PackedStringArray = []
+## 문짝 없는 통로 칸 (거실 ↔ 복도 등, 격자 글자 O) {Vector3i(x, y, 층): true}. 칸은 한쪽 방의 rect 안에 둔다 — 방 사이로 연기·열이 늘 오간다
+var passages: Dictionary = {}
+## 승강기 문 칸 (격자 글자 E) {Vector3i: true}. 시뮬레이션에서는 벽이고 화면에서만 승강기 문으로 그린다
+var lift_doors: Dictionary = {}
 
 var _floors: Dictionary = {}  # level -> FloorData
 var _levels: Array[int] = []
@@ -281,6 +290,10 @@ func _parse_floor(data: Dictionary) -> void:
 				load_errors.append("%s grid (%d, %d)에 알 수 없는 문자 '%s'가 있습니다." % [f.name, x, y, ch])
 				return
 			f.cells[y * width + x] = CHAR_TO_CELL[ch]
+			if ch == "O":
+				passages[Vector3i(x, y, f.level)] = true
+			elif ch == "E":
+				lift_doors[Vector3i(x, y, f.level)] = true
 	for room_data: Dictionary in data.get("rooms", []):
 		var r: Array = room_data.get("rect", [])
 		if r.size() != 4:

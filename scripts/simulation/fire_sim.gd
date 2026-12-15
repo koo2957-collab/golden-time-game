@@ -143,7 +143,8 @@ func is_exposure_comp(c: Compartment) -> bool:
 
 func opening_at(cell: Vector3i) -> Opening:
 	for o in openings:
-		if o.level == cell.z and Vector2i(cell.x, cell.y) in o.cells:
+		# 문짝 없는 통로는 그냥 바닥이다 (열고 닫을 것이 없다)
+		if o.level == cell.z and o.kind != Opening.Kind.PASSAGE and Vector2i(cell.x, cell.y) in o.cells:
 			return o
 	return null
 
@@ -217,6 +218,7 @@ func _build_openings() -> void:
 					o.top = config.value("window_top_m")
 					o.is_open = false
 				_add_opening(o)
+		_build_passages(level)
 		# 계단: 아래층 계단실 ↔ 위층 계단실
 		if building.has_level(level + 1):
 			var pairs := {}
@@ -240,6 +242,28 @@ func _build_openings() -> void:
 				_add_opening(o)
 
 
+## 문짝 없는 통로 (BuildingData.passages, 2026-12-15): 두 방 사이에서 늘 열려 있고 천장까지 트인 개구부
+func _build_passages(level: int) -> void:
+	if building.passages.is_empty():
+		return
+	for group in _cell_groups(level, BuildingData.Cell.FLOOR, building.passages):
+		var sides := _group_sides(level, group)
+		var rooms: Array = sides.rooms
+		if rooms.size() != 2:
+			continue
+		var o := Opening.new()
+		o.kind = Opening.Kind.PASSAGE
+		o.level = level
+		o.cells.assign(group)
+		o.room_a = rooms[0]
+		o.room_b = rooms[1]
+		o.width = group.size() * building.cell_size_m
+		o.sill = 0.0
+		o.top = config.value("ceiling_height_m")
+		o.is_open = true
+		_add_opening(o)
+
+
 func _add_opening(o: Opening) -> void:
 	o.index = openings.size()
 	openings.append(o)
@@ -249,13 +273,14 @@ func _add_opening(o: Opening) -> void:
 
 
 ## 같은 종류의 셀이 상하좌우로 이어진 묶음 (예: 2칸짜리 현관문)
-func _cell_groups(level: int, kind: int) -> Array[Array]:
+## only = 이 칸들만 (통로 — 바닥 칸과 종류가 같다). 비어 있으면 그 종류 모두
+func _cell_groups(level: int, kind: int, only := {}) -> Array[Array]:
 	var groups: Array[Array] = []
 	var seen := {}
 	for y in building.height:
 		for x in building.width:
 			var start := Vector2i(x, y)
-			if seen.has(start) or building.cell(level, x, y) != kind:
+			if seen.has(start) or building.cell(level, x, y) != kind or (not only.is_empty() and not only.has(Vector3i(x, y, level))):
 				continue
 			var group: Array[Vector2i] = []
 			var queue: Array[Vector2i] = [start]
@@ -265,7 +290,7 @@ func _cell_groups(level: int, kind: int) -> Array[Array]:
 				group.append(c)
 				for d: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 					var n := c + d
-					if not seen.has(n) and building.cell(level, n.x, n.y) == kind:
+					if not seen.has(n) and building.cell(level, n.x, n.y) == kind and (only.is_empty() or only.has(Vector3i(n.x, n.y, level))):
 						seen[n] = true
 						queue.append(n)
 			groups.append(group)
@@ -361,6 +386,6 @@ func _update_stages(tick: int) -> void:
 
 func _check_smoke(tick: int) -> void:
 	for c in comps:
-		if not c.smoke_logged and visibility_m(c) < SMOKE_EVENT_VISIBILITY_M:
+		if c.soot > 0.0 and not c.smoke_logged and visibility_m(c) < SMOKE_EVENT_VISIBILITY_M:
 			c.smoke_logged = true
 			events.add(tick, "smoke", {"room": c.display_name()})

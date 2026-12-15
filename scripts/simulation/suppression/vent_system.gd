@@ -496,7 +496,7 @@ func _connected(f: Fan) -> Array[int]:
 		i += 1
 		for oi in fire.comps[r].openings:
 			var op: Opening = fire.openings[oi]
-			if op.index == f.opening or op.kind != Opening.Kind.DOOR or not op.is_open or op.room_b == Opening.OUTSIDE:
+			if op.index == f.opening or not op.is_walk_through() or op.room_b == Opening.OUTSIDE:
 				continue
 			var n := op.other_side(r)
 			if n != Opening.OUTSIDE and not n in out and fire.comps[n].level == f.level:

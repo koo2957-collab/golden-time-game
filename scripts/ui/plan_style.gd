@@ -47,6 +47,7 @@ const CELL_COLORS := {
 	BuildingData.Cell.DOOR: Color("c08a3e"),
 	BuildingData.Cell.WINDOW: Color("6aa7e0"),
 	BuildingData.Cell.STAIRS: Color("aeb7c1"),
+	BuildingData.Cell.SHAFT: Color("565f6b"),
 }
 
 

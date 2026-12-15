@@ -80,13 +80,33 @@ func _init(p_comps: Array[Compartment], p_openings: Array[Opening], config: Fire
 		c.jet_depth_m = c.height * jet_ratio
 
 
+## 산소 질량비 차이가 이보다 작으면 섞이지 않은 것으로 본다 (계산 생략용 — 물리값 아님)
+const O2_MIX_MIN := 1.0e-7
+
+
 func step(dt: float) -> void:
+	# 아무 일도 없는 방·개구부는 건너뛴다 (2026-12-15 성능 — 고층은 방이 300개를 넘고 대부분 불·연기가 없다).
+	# 산소 차이가 O2_MIX_MIN 보다 작은 개구부는 섞지 않는다 (0.00001%p 수준이라 결과에 닿지 않는다)
 	for c in comps:
+		if c.q_potential <= 0.0 and c.gas <= 0.0 and c.q <= 0.0 and c.combustion_eff >= 1.0 and c.y_o2 >= Compartment.O2_AMBIENT_MASS:
+			c.imported_kw = 0.0
+			continue
 		_combust(c, dt)
 		c.imported_kw = 0.0
 	for o in openings:
+		var a := comps[o.room_a]
+		if a.layer_depth <= 0.01:
+			if o.room_b == Opening.OUTSIDE:
+				if absf(a.y_o2 - Compartment.O2_AMBIENT_MASS) < O2_MIX_MIN:
+					continue
+			else:
+				var b := comps[o.room_b]
+				if b.layer_depth <= 0.01 and absf(a.y_o2 - b.y_o2) < O2_MIX_MIN:
+					continue
 		_flow(o, dt)
 	for c in comps:
+		if c.q <= 0.0 and c.imported_kw <= 0.0 and c.t_upper == _t_amb and c.t_lower == _t_amb and not c.smoke_started():
+			continue
 		_update_temperature(c, dt)
 		_advance_front(c, dt)
 

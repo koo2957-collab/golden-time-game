@@ -145,7 +145,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, stats: ParamTable) -> void:
 		var fp := building.footprint(level)
 		_cast_area[level] = fp.grow(OUTDOOR_CAST_MARGIN)
 	for o in fire.openings:
-		if o.kind != Opening.Kind.STAIR:
+		if o.kind != Opening.Kind.STAIR and o.kind != Opening.Kind.PASSAGE:
 			for c in o.cells:
 				_opening[fire.grid.index(o.level, c.x, c.y)] = o.index
 		if o.room_b == Opening.OUTSIDE and o.kind != Opening.Kind.STAIR:
@@ -257,13 +257,16 @@ func update(tick: int) -> void:
 		for r: int in _window_clear:
 			if room_clear_by[r] == -1:
 				room_clear_by[r] = int(_window_clear[r])
+		_fill_gaps(0, crew_count)
 	else:
 		_window_clear.clear()
 		_cast_windows()
-		# 창으로 보인 칸 (대원 눈으로 본 칸 다음에 붙은 것)을 다음 갱신 때까지 쓴다
+		# 창으로 보인 칸 (대원 눈으로 본 칸 다음에 붙은 것)을 다음 갱신 때까지 쓴다. 그 사이의 틈도 함께 메워 둔다 —
+		# 다음 갱신에서는 대원이 본 칸 둘레만 다시 메운다 (성능 2026-12-15: 창이 많은 고층에서 시야 계산의 대부분이었다)
+		_fill_gaps(crew_count, _vis_list.size())
 		_window_cells = _vis_list.slice(crew_count)
 		_window_clear_cells = _clear_list.slice(clear_count)
-	_fill_gaps()
+		_fill_gaps(0, crew_count)
 	_record(tick)
 
 
@@ -318,12 +321,13 @@ func _see_sharp(i: int) -> void:
 
 ## 시선 사이로 빠진 칸 메우기: 실내에서 안 보이는 칸인데 주변 8칸 중 FILL_MIN_NEIGHBORS 칸 이상 보이면 보이는 것으로 한다
 ## 보인 칸의 이웃만 살핀다 (성능, P14)
-func _fill_gaps() -> void:
+## from~to = _vis_list 에서 이웃을 살필 범위
+func _fill_gaps(from: int, to: int) -> void:
 	var fill := PackedInt32Array()
 	var checked := {}
 	var w := _w
 	var h := building.height
-	for v in _vis_list.duplicate():
+	for v in _vis_list.slice(from, to):
 		var vy := (v % _per_level) / w
 		var vx := v % w
 		for oy in range(-1, 2):
@@ -371,7 +375,13 @@ func _should_cast(ff: Firefighter) -> bool:
 
 
 func _update_room_visibility() -> void:
+	var clean_upper := maxf(0.05, (30.0 + _flashlight) / _cell_m)
+	var clean_lower := maxf(0.05, (minf(30.0, 30.0 * _lower_factor) + _flashlight) / _cell_m)
 	for c in fire.comps:
+		if c.soot <= 0.0:
+			_vis_upper[c.index] = clean_upper
+			_vis_lower[c.index] = clean_lower
+			continue
 		var layer_vol := maxf(c.layer_volume(), 0.05 * c.volume)
 		var conc := c.soot / layer_vol
 		var vis := 30.0 if conc <= 1e-9 else minf(30.0, 3.0 / (_extinction * conc))
@@ -419,7 +429,7 @@ func _touch(level: int, pos: Vector2, who := -1) -> void:
 		for x in range(c.x - r, c.x + r + 1):
 			if building.in_bounds(x, y):
 				var i := fire.grid.index(level, x, y)
-				if _type[i] != BuildingData.Cell.WALL:
+				if _type[i] != BuildingData.Cell.WALL and _type[i] != BuildingData.Cell.SHAFT:
 					_see_sharp(i)
 					_see_clear(i, who, true)
 
@@ -465,7 +475,7 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 				break
 			var i := base + cy * _w + cx
 			var type := _type[i]
-			if type == BuildingData.Cell.WALL or type == BuildingData.Cell.VOID:
+			if type == BuildingData.Cell.WALL or type == BuildingData.Cell.VOID or type == BuildingData.Cell.SHAFT:
 				break
 			if not thermal:
 				var r := _room[i]

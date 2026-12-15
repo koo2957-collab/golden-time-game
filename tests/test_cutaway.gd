@@ -115,32 +115,32 @@ func test_supertall_and_basement_do_not_stack_across_gaps() -> void:
 
 func test_apartment_12f_wall_shapes() -> void:
 	var s := _stack(APT)
-	assert_eq(s.wall_kind(12, 10, 4), FloorStack.Wall.FULL, "북쪽 외벽(창)은 뒷벽 — 온전")
-	assert_eq(s.wall_kind(12, 6, 10), FloorStack.Wall.FULL, "서쪽 외벽은 뒷벽 — 온전")
-	assert_eq(s.wall_kind(12, 8, 19), FloorStack.Wall.OPEN, "남쪽 외벽은 앞벽 — 인형집이라 없음 (2026-11-12)")
-	assert_eq(s.wall_kind(12, 10, 19), FloorStack.Wall.OPEN, "남쪽 창 자리도 앞벽 (창은 바닥 높이로 낮게)")
-	assert_eq(s.wall_kind(12, 53, 10), FloorStack.Wall.OPEN, "동쪽 외벽은 앞벽 — 없음")
-	assert_eq(s.wall_kind(12, 53, 19), FloorStack.Wall.OPEN, "남동 모서리도 없음")
-	assert_eq(s.wall_kind(12, 6, 19), FloorStack.Wall.FULL, "남서 모서리 기둥은 건물 모양을 남김")
-	assert_eq(s.wall_kind(12, 20, 12), FloorStack.Wall.HALF, "실내 벽은 허리 높이 (위로 갈수록 투명)")
-	assert_eq(s.wall_kind(12, 15, 15), FloorStack.Wall.HIDDEN, "바닥은 벽이 아님")
-	assert_true(s.is_back_wall(12, 10, 4) and not s.is_back_wall(12, 8, 19), "뒷벽·앞벽 구분")
+	assert_eq(s.wall_kind(12, 18, 15), FloorStack.Wall.FULL, "북쪽 외벽(창)은 뒷벽 — 온전")
+	assert_eq(s.wall_kind(12, 6, 18), FloorStack.Wall.FULL, "서쪽 외벽은 뒷벽 — 온전")
+	assert_eq(s.wall_kind(12, 7, 32), FloorStack.Wall.OPEN, "남쪽 외벽은 앞벽 — 인형집이라 없음 (2026-11-12)")
+	assert_eq(s.wall_kind(12, 10, 32), FloorStack.Wall.OPEN, "남쪽 창 자리도 앞벽 (창은 바닥 높이로 낮게)")
+	assert_eq(s.wall_kind(12, 66, 18), FloorStack.Wall.OPEN, "동쪽 외벽은 앞벽 — 없음")
+	assert_eq(s.wall_kind(12, 66, 32), FloorStack.Wall.OPEN, "남동 모서리도 없음")
+	assert_eq(s.wall_kind(12, 6, 32), FloorStack.Wall.FULL, "남서 모서리 기둥은 건물 모양을 남김")
+	assert_eq(s.wall_kind(12, 14, 20), FloorStack.Wall.HALF, "실내 벽은 허리 높이 (위로 갈수록 투명)")
+	assert_eq(s.wall_kind(12, 20, 20), FloorStack.Wall.HIDDEN, "바닥은 벽이 아님")
+	assert_true(s.is_back_wall(12, 18, 15) and not s.is_back_wall(12, 7, 32), "뒷벽·앞벽 구분")
 	# 외부 보기는 외벽이 모두 닫힌다
-	assert_eq(s.wall_kind(12, 8, 19, true), FloorStack.Wall.FULL, "외부 보기: 남쪽 외벽 온전")
-	assert_eq(s.wall_kind(12, 53, 10, true), FloorStack.Wall.FULL, "외부 보기: 동쪽 외벽 온전")
+	assert_eq(s.wall_kind(12, 7, 32, true), FloorStack.Wall.FULL, "외부 보기: 남쪽 외벽 온전")
+	assert_eq(s.wall_kind(12, 66, 18, true), FloorStack.Wall.FULL, "외부 보기: 동쪽 외벽 온전")
 	# 슬래브 단면 띠는 남·동 모서리에
-	assert_eq(s.front_edge(12, 8, 19), FloorStack.EDGE_SOUTH, "남쪽 모서리")
-	assert_eq(s.front_edge(12, 53, 10), FloorStack.EDGE_EAST, "동쪽 모서리")
-	assert_eq(s.front_edge(12, 53, 19), FloorStack.EDGE_SOUTH | FloorStack.EDGE_EAST, "남동 모서리는 두 방향")
-	assert_eq(s.front_edge(12, 10, 4), 0, "북쪽은 앞 모서리가 아님")
+	assert_eq(s.front_edge(12, 7, 32), FloorStack.EDGE_SOUTH, "남쪽 모서리")
+	assert_eq(s.front_edge(12, 66, 18), FloorStack.EDGE_EAST, "동쪽 모서리")
+	assert_eq(s.front_edge(12, 66, 32), FloorStack.EDGE_SOUTH | FloorStack.EDGE_EAST, "남동 모서리는 두 방향")
+	assert_eq(s.front_edge(12, 18, 15), 0, "북쪽은 앞 모서리가 아님")
 
 
 func test_hidden_front_wall_option() -> void:
 	var p := ViewParams.load_default()
 	p.front_wall = "hidden"
 	var s := FloorStack.new(BuildingData.from_file(APT), p)
-	assert_eq(s.wall_kind(12, 8, 19), FloorStack.Wall.HIDDEN, "숨김 설정이면 앞벽을 숨긴다")
-	assert_eq(s.wall_kind(12, 10, 4), FloorStack.Wall.FULL, "뒷벽은 그대로")
+	assert_eq(s.wall_kind(12, 7, 32), FloorStack.Wall.HIDDEN, "숨김 설정이면 앞벽을 숨긴다")
+	assert_eq(s.wall_kind(12, 18, 15), FloorStack.Wall.FULL, "뒷벽은 그대로")
 
 
 func test_stairs_link_between_floors() -> void:
@@ -155,14 +155,14 @@ func test_pick_lower_floor_changes_level() -> void:
 	var s := _stack(APT)
 	var proj := IsoProjection.new()
 	# 지금 층(12층) 바닥을 누르면 12층
-	assert_eq(s.pick_level(12, proj.to_screen(Vector2(15.5, 15.5)), proj), 12, "12층 바닥")
+	assert_eq(s.pick_level(12, proj.to_screen(Vector2(20.5, 20.5)), proj), 12, "12층 바닥")
 	# 11층의 남쪽 앞 띠: 12층 바닥 밖(아래)으로 보이는 곳
-	var below := proj.to_screen(Vector2(30.5, 18.5)) + Vector2(0, s.offset_px(1))
+	var below := proj.to_screen(Vector2(30.5, 31.5)) + Vector2(0, s.offset_px(1))
 	assert_eq(s.pick_level(12, below, proj), 11, "아래층(11층)이 보이는 곳을 누르면 11층")
-	var below2 := proj.to_screen(Vector2(30.5, 18.5)) + Vector2(0, s.offset_px(2))
+	var below2 := proj.to_screen(Vector2(30.5, 31.5)) + Vector2(0, s.offset_px(2))
 	assert_eq(s.pick_level(12, below2, proj), 12, "두 층 아래(10층)는 보이지 않으므로 고를 수 없다 (2026-11-12: 아래 한 층만) — 층 막대·PgDn으로")
 	# 아무 층도 없는 곳은 지금 층
-	assert_eq(s.pick_level(12, proj.to_screen(Vector2(65, 35)), proj), 12, "빈 곳은 지금 층")
+	assert_eq(s.pick_level(12, proj.to_screen(Vector2(70, 50)), proj), 12, "빈 곳은 지금 층")
 	# 지상층의 도로는 지금 층
 	var hs := _stack(BUILDING_PATH)
 	assert_eq(hs.pick_level(1, proj.to_screen(Vector2(5.5, 30.5)), proj), 1, "1층 바깥 도로")

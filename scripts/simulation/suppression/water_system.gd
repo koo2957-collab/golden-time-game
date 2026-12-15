@@ -2039,7 +2039,7 @@ func _reachable_cells(level: int, origin: Vector2, impact_cell: Vector2i, cells:
 func _water_passes(level: int, c: Vector2i) -> bool:
 	var t := building.cell(level, c.x, c.y)
 	match t:
-		BuildingData.Cell.WALL, BuildingData.Cell.VOID:
+		BuildingData.Cell.WALL, BuildingData.Cell.VOID, BuildingData.Cell.SHAFT:
 			return false
 		BuildingData.Cell.DOOR, BuildingData.Cell.WINDOW:
 			var o := fire.opening_at(Vector3i(c.x, c.y, level))

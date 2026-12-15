@@ -840,7 +840,7 @@ func _draw_targets(z: float, gold: Color) -> void:
 		return
 	var col := Color(gold, 0.9)
 	for o: Opening in sim.fire.openings:
-		if o.level != level or o.kind == Opening.Kind.STAIR:
+		if o.level != level or o.kind in [Opening.Kind.STAIR, Opening.Kind.PASSAGE]:
 			continue
 		var is_window := o.kind == Opening.Kind.WINDOW
 		if (is_window and (o.broken or o.is_open)) or (not is_window and o.is_open):

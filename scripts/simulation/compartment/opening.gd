@@ -1,8 +1,9 @@
 class_name Opening
 extends RefCounted
-## 구획 사이 또는 구획과 외부 사이의 개구부 (문·창·계단).
+## 구획 사이 또는 구획과 외부 사이의 개구부 (문·창·계단·문짝 없는 통로).
 
-enum Kind { DOOR, WINDOW, STAIR }
+## PASSAGE = 문짝 없는 통로 (2026-12-15): 늘 열려 있고 천장까지 트였다. 명령·작업의 대상이 아니다
+enum Kind { DOOR, WINDOW, STAIR, PASSAGE }
 
 const OUTSIDE := -1
 
@@ -65,4 +66,9 @@ func other_side(room: int) -> int:
 
 
 func kind_name() -> String:
-	return ["문", "창", "계단"][kind]
+	return ["문", "창", "계단", "통로"][kind]
+
+
+## 열린 문이나 문짝 없는 통로 = 사람·연기·바람이 지나는 안쪽 길
+func is_walk_through() -> bool:
+	return kind == Kind.PASSAGE or (kind == Kind.DOOR and is_open)

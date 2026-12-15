@@ -70,7 +70,7 @@ func test_indoor_tank_runs_out() -> void:
 
 func test_preburn() -> void:
 	var sim := SimWorld.from_scenario(B)
-	var room := sim.fire.compartment_at(8, 20, 7)
+	var room := sim.fire.compartment_at(8, 8, 25)
 	assert_true(room.t_upper > 60.0, "늦게 신고: 도착 때 이미 뜨겁다 (%.0f℃)" % room.t_upper)
 	assert_true(room.y_o2 < Compartment.O2_AMBIENT_MASS * 0.9, "닫힌 방이라 산소가 줄었다 — 백드래프트 조건 (%.3f)" % room.y_o2)
 	assert_eq(sim.clock.tick, 0, "시계는 0에서 시작")

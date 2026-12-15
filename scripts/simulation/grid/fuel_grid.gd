@@ -185,10 +185,12 @@ func step(dt: float, comps: Array[Compartment], model: CompartmentModel) -> void
 	_steps += 1
 	# 1) 타는 셀: 열방출률과 연료 소모 (지난 틱에 타던 셀 + 그 뒤 새로 붙은 셀만 — 성능, P14)
 	for c in comps:
-		c.q_potential = 0.0
-		c.soot_rate = 0.0
-		c.burning_area_m2 = 0.0
-		c.load_factor = 1.0
+		# 지난 틱에 타지 않은 방은 이미 0이다 (성능 2026-12-15)
+		if c.burning_area_m2 > 0.0 or c.q_potential > 0.0:
+			c.q_potential = 0.0
+			c.soot_rate = 0.0
+			c.burning_area_m2 = 0.0
+			c.load_factor = 1.0
 	_active.fill(0)
 	var live := burning
 	live.append_array(_new_burning)
@@ -233,6 +235,8 @@ func step(dt: float, comps: Array[Compartment], model: CompartmentModel) -> void
 	var radiation := PackedFloat32Array()
 	radiation.resize(comps.size())
 	for c in comps:
+		if c.t_upper <= _t_amb:
+			continue  # 식은 방은 복사열이 없다 (성능, 2026-12-15)
 		var kw_m2 := model.layer_radiation_kw_m2(c)
 		radiation[c.index] = kw_m2 * CELL_AREA_FACTOR
 		if kw_m2 >= _active_min_kw_m2:
@@ -250,8 +254,17 @@ func step(dt: float, comps: Array[Compartment], model: CompartmentModel) -> void
 					dose[i] *= decay
 				_heat_cell(i, dt, comps, radiation)
 	for i: int in door_rooms:
-		if state[i] == State.UNBURNED:
-			_heat_cell(i, dt, comps, radiation)
+		if state[i] != State.UNBURNED:
+			continue
+		# 받은 열도 없고 양쪽 구획이 모두 쉬는 문은 건너뛴다 (방 안 칸과 같은 규칙, 성능 2026-12-15)
+		if dose[i] <= 0.0 and wet[i] <= 0.0:
+			var live_side := false
+			for r: int in door_rooms[i]:
+				if _active[r] == 1:
+					live_side = true
+			if not live_side:
+				continue
+		_heat_cell(i, dt, comps, radiation)
 
 
 ## 타지 않은 셀 하나: 받은 열 누적 → 착화
@@ -412,7 +425,7 @@ func _setup_door_radiation(openings: Array[Opening], config: FireConfig) -> void
 	var reach := config.value("door_radiation_range_m") / 0.5
 	var d0 := config.value("door_radiation_d0_m") / 0.5
 	for o in openings:
-		if o.kind != Opening.Kind.DOOR or o.room_b == Opening.OUTSIDE or o.cells.is_empty():
+		if not o.kind in [Opening.Kind.DOOR, Opening.Kind.PASSAGE] or o.room_b == Opening.OUTSIDE or o.cells.is_empty():
 			continue
 		var center := Vector2.ZERO
 		for cell in o.cells:
@@ -476,11 +489,11 @@ func _external_heat(dt: float, comps: Array[Compartment]) -> void:
 	_ext_touched.clear()
 	var ta := _t_amb + 273.0
 	for e in _door_rad:
-		var o: Opening = e.o
-		if not (o.is_open or o.broken):
-			continue
 		var s := comps[int(e.src)]
 		if s.t_upper < _spread_min_t:
+			continue
+		var o: Opening = e.o
+		if not (o.is_open or o.broken):
 			continue
 		# 문 높이 가운데 연기층이 덮은 비율만큼 고온층이 보인다
 		var cover := clampf((o.top - (s.height - s.layer_depth)) / maxf(o.top - o.sill, 0.1), 0.0, 1.0)
@@ -504,7 +517,8 @@ func _external_heat(dt: float, comps: Array[Compartment]) -> void:
 		_active[room[cells[0]]] = 1
 	var rate := minf(1.0, dt / maxf(_wall_tau, 1.0))
 	for c in comps:
-		wall_t[c.index] += (c.t_upper - wall_t[c.index]) * rate
+		if wall_t[c.index] != c.t_upper:
+			wall_t[c.index] += (c.t_upper - wall_t[c.index]) * rate
 	for src: int in _cond:
 		var d_t := wall_t[src] - _t_amb
 		if d_t < _spread_min_t - _t_amb:

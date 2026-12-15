@@ -139,6 +139,9 @@ func step(dt: float, tick: int) -> void:
 		if ignited.has(t.index):
 			continue
 		var d: float = dose.get(t.index, 0.0)
+		# 받는 열도 쌓인 열도 없으면 볼 것이 없다 (성능 2026-12-15 — 고층은 창이 수백 개)
+		if d <= 0.0 and not flux_at.has(t.index):
+			continue
 		if _protected(p):
 			if d > 0.0 and protected_tick < 0:
 				protected_tick = tick

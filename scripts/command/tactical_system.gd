@@ -1079,7 +1079,7 @@ func _search_rank(room: Compartment, fire_rooms: Dictionary) -> int:
 		return 1
 	for oi in room.openings:
 		var o := fire.openings[oi]
-		if o.kind == Opening.Kind.DOOR and (fire_rooms.has(o.room_a) or fire_rooms.has(o.room_b)):
+		if o.kind in [Opening.Kind.DOOR, Opening.Kind.PASSAGE] and (fire_rooms.has(o.room_a) or fire_rooms.has(o.room_b)):
 			return 2
 	return 3
 

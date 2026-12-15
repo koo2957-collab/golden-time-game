@@ -1,0 +1,113 @@
+{
+  "note": "아파트 세대 타입 B(4베이 — 왼쪽부터 큰방·거실·작은방1·작은방2, 현관은 북쪽) 집기 세트. 왼쪽 세대 안쪽 왼쪽 위가 0,0, 오른쪽 세대는 좌우를 뒤집어 쓴다. pass·ember·hide 의 뜻은 apartment_a 와 같다. tools/make_apartment_15f.py 가 만든다 — 직접 고치지 않는다.",
+  "source": "게임 설정값 (기획안 4-2-1, 화재1 260쪽, SOP 202 4.1~4.2)",
+  "pass_weight": {"walk": 1.0, "slow": 2.0, "block": 4.0},
+  "sets": {
+    "일반": {
+      "label": "일반 가정",
+      "items": [
+        {"name": "침대", "material": "침대", "rect": [0, 8, 4, 3], "pass": "slow", "ember": 2.0, "hide": 1.0},
+        {"name": "책상", "material": "목재가구", "rect": [6, 10, 1, 2], "pass": "slow"},
+        {"name": "장롱", "material": "목재가구", "rect": [4, 0, 3, 1], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "장롱", "material": "목재가구", "rect": [6, 1, 1, 3], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "변기", "material": "설비", "rect": [0, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [0, 2, 1, 1], "pass": "block"},
+        {"name": "소파", "material": "소파", "rect": [8, 10, 2, 4], "pass": "slow", "ember": 1.5, "hide": 0.5},
+        {"name": "거실장", "material": "목재가구", "rect": [16, 10, 1, 4], "pass": "block"},
+        {"name": "탁자", "material": "목재가구", "rect": [11, 11, 2, 2], "pass": "slow"},
+        {"name": "조리대", "material": "주방", "rect": [8, 0, 7, 1], "pass": "block", "ember": 1.2},
+        {"name": "냉장고", "material": "설비", "rect": [16, 0, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [11, 2, 4, 1], "pass": "block", "ember": 1.2},
+        {"name": "식탁", "material": "목재가구", "rect": [11, 5, 3, 2], "pass": "slow"},
+        {"name": "선반", "material": "목재가구", "rect": [18, 0, 3, 1], "pass": "block"},
+        {"name": "선반", "material": "목재가구", "rect": [18, 1, 1, 3], "pass": "block"},
+        {"name": "신발장", "material": "목재가구", "rect": [22, 1, 1, 3], "pass": "block"},
+        {"name": "변기", "material": "설비", "rect": [28, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [28, 2, 1, 1], "pass": "block"},
+        {"name": "책상", "material": "목재가구", "rect": [20, 10, 3, 1], "pass": "slow"},
+        {"name": "책장", "material": "목재가구", "rect": [22, 12, 1, 3], "pass": "block", "ember": 1.3},
+        {"name": "장롱", "material": "목재가구", "rect": [27, 10, 2, 1], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "침대", "material": "침대", "rect": [27, 12, 2, 4], "pass": "slow", "ember": 2.0, "hide": 1.0}
+      ]
+    },
+    "노인1인": {
+      "label": "노인 1인 가구",
+      "items": [
+        {"name": "변기", "material": "설비", "rect": [0, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [0, 2, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [8, 0, 7, 1], "pass": "block", "ember": 1.2},
+        {"name": "냉장고", "material": "설비", "rect": [16, 0, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [11, 2, 4, 1], "pass": "block", "ember": 1.2},
+        {"name": "변기", "material": "설비", "rect": [28, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [28, 2, 1, 1], "pass": "block"},
+        {"name": "요·이불", "material": "침대", "rect": [0, 8, 3, 3], "pass": "slow", "ember": 2.0, "hide": 1.5},
+        {"name": "장롱", "material": "목재가구", "rect": [4, 0, 3, 1], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "거실장", "material": "목재가구", "rect": [16, 10, 1, 4], "pass": "block"},
+        {"name": "탁자", "material": "목재가구", "rect": [11, 11, 2, 2], "pass": "slow"},
+        {"name": "소파", "material": "소파", "rect": [8, 10, 2, 4], "pass": "slow", "ember": 1.5, "hide": 0.5},
+        {"name": "식탁", "material": "목재가구", "rect": [11, 5, 3, 2], "pass": "slow"},
+        {"name": "신발장", "material": "목재가구", "rect": [22, 1, 1, 3], "pass": "block"}
+      ]
+    },
+    "짐많음": {
+      "label": "짐이 많이 쌓인 세대",
+      "items": [
+        {"name": "침대", "material": "침대", "rect": [0, 8, 4, 3], "pass": "slow", "ember": 2.0, "hide": 1.0},
+        {"name": "책상", "material": "목재가구", "rect": [6, 10, 1, 2], "pass": "slow"},
+        {"name": "장롱", "material": "목재가구", "rect": [4, 0, 3, 1], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "장롱", "material": "목재가구", "rect": [6, 1, 1, 3], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "변기", "material": "설비", "rect": [0, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [0, 2, 1, 1], "pass": "block"},
+        {"name": "소파", "material": "소파", "rect": [8, 10, 2, 4], "pass": "slow", "ember": 1.5, "hide": 0.5},
+        {"name": "거실장", "material": "목재가구", "rect": [16, 10, 1, 4], "pass": "block"},
+        {"name": "탁자", "material": "목재가구", "rect": [11, 11, 2, 2], "pass": "slow"},
+        {"name": "조리대", "material": "주방", "rect": [8, 0, 7, 1], "pass": "block", "ember": 1.2},
+        {"name": "냉장고", "material": "설비", "rect": [16, 0, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [11, 2, 4, 1], "pass": "block", "ember": 1.2},
+        {"name": "식탁", "material": "목재가구", "rect": [11, 5, 3, 2], "pass": "slow"},
+        {"name": "선반", "material": "목재가구", "rect": [18, 0, 3, 1], "pass": "block"},
+        {"name": "선반", "material": "목재가구", "rect": [18, 1, 1, 3], "pass": "block"},
+        {"name": "신발장", "material": "목재가구", "rect": [22, 1, 1, 3], "pass": "block"},
+        {"name": "변기", "material": "설비", "rect": [28, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [28, 2, 1, 1], "pass": "block"},
+        {"name": "책상", "material": "목재가구", "rect": [20, 10, 3, 1], "pass": "slow"},
+        {"name": "책장", "material": "목재가구", "rect": [22, 12, 1, 3], "pass": "block", "ember": 1.3},
+        {"name": "장롱", "material": "목재가구", "rect": [27, 10, 2, 1], "pass": "block", "ember": 1.3, "hide": 1.5},
+        {"name": "침대", "material": "침대", "rect": [27, 12, 2, 4], "pass": "slow", "ember": 2.0, "hide": 1.0},
+        {"name": "짐 더미", "material": "적재물", "rect": [12, 14, 3, 2], "pass": "block", "ember": 2.5, "hide": 0.5},
+        {"name": "옷 더미", "material": "적재물", "rect": [0, 11, 2, 2], "pass": "block", "ember": 2.5},
+        {"name": "상자 더미", "material": "적재물", "rect": [18, 13, 2, 3], "pass": "block", "ember": 2.0},
+        {"name": "상자 더미", "material": "적재물", "rect": [24, 13, 2, 3], "pass": "block", "ember": 2.0},
+        {"name": "현관 짐", "material": "적재물", "rect": [24, 1, 1, 3], "pass": "slow", "ember": 2.0}
+      ]
+    },
+    "공실": {
+      "label": "공실·이사 중",
+      "items": [
+        {"name": "변기", "material": "설비", "rect": [0, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [0, 2, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [8, 0, 7, 1], "pass": "block", "ember": 1.2},
+        {"name": "냉장고", "material": "설비", "rect": [16, 0, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [11, 2, 4, 1], "pass": "block", "ember": 1.2},
+        {"name": "변기", "material": "설비", "rect": [28, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [28, 2, 1, 1], "pass": "block"},
+        {"name": "이삿짐 상자", "material": "적재물", "rect": [12, 10, 2, 2], "pass": "block", "ember": 1.5}
+      ]
+    },
+    "리모델링": {
+      "label": "리모델링 중 (자재 적치)",
+      "items": [
+        {"name": "변기", "material": "설비", "rect": [0, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [0, 2, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [8, 0, 7, 1], "pass": "block", "ember": 1.2},
+        {"name": "냉장고", "material": "설비", "rect": [16, 0, 1, 1], "pass": "block"},
+        {"name": "조리대", "material": "주방", "rect": [11, 2, 4, 1], "pass": "block", "ember": 1.2},
+        {"name": "변기", "material": "설비", "rect": [28, 0, 1, 1], "pass": "block"},
+        {"name": "세면대", "material": "설비", "rect": [28, 2, 1, 1], "pass": "block"},
+        {"name": "합판 더미", "material": "목재가구", "rect": [10, 10, 4, 2], "pass": "block", "ember": 2.5},
+        {"name": "단열재 더미", "material": "방음재", "rect": [2, 9, 3, 2], "pass": "block", "ember": 2.0},
+        {"name": "자재 포대", "material": "적재물", "rect": [19, 13, 3, 2], "pass": "block", "ember": 1.5}
+      ]
+    }
+  }
+}

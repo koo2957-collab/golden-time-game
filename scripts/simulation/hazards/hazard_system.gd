@@ -67,6 +67,9 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_rescue: RescueSystem, p_perce
 ## 화재 계산 직후 (같은 틱)
 func step(tick: int) -> void:
 	for c in fire.comps:
+		# 식은 방은 볼 것이 없다 (롤오버가 켜져 있던 방은 꺼 주러 지나간다, 성능 2026-12-15)
+		if c.flashover_tick != tick and not c.rollover and c.t_upper < _fgi_temp and c.t_upper < c.flashover_temp - _rollover_margin:
+			continue
 		if c.flashover_tick == tick:
 			_flashover_damage(c, tick)
 		_update_rollover(c, tick)

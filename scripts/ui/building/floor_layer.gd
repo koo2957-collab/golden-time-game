@@ -44,7 +44,7 @@ const SMOKE_DENSITY_ALPHA := 0.5
 ## 가구 이름별 높이 (m). 없으면 DEFAULT_FURNITURE_M
 const FURNITURE_HEIGHTS := {
 	"소파": 0.8, "침대": 0.55, "탁자": 0.45, "식탁": 0.75, "책상": 0.75,
-	"조리대": 0.9, "거실장": 1.0, "장롱": 1.9, "책장": 1.8,
+	"조리대": 0.9, "거실장": 1.0, "장롱": 1.9, "책장": 1.8, "변기": 0.45, "세면대": 0.85, "냉장고": 1.8,
 }
 const DEFAULT_FURNITURE_M := 0.8
 const HYDRANT_M := 0.8
@@ -2396,6 +2396,8 @@ func _draw_cell_objects(x: int, y: int) -> void:
 						if wh > DOOR_TOP_M:
 							_block(x, y, DOOR_TOP_M, wh, wall_c, _cut_top(wh))
 							_cell_facade(x, y, DOOR_TOP_M, wh)
+			if sim.building.lift_doors.has(Vector3i(x, y, level)):
+				_draw_lift_door(x, y)
 		BuildingData.Cell.WINDOW:
 			_draw_window(x, y)
 		BuildingData.Cell.DOOR:
@@ -2451,6 +2453,35 @@ func _draw_cell_objects(x: int, y: int) -> void:
 		_draw_stair_step(x, y)
 	if not skip_live:
 		_draw_fires_at(x, y)
+
+
+## 승강기 문 한 칸 (2026-12-15, 건물 격자 글자 E): 승강로 벽의 남쪽 면에 붙인 철제 두 짝 문. 이어진 칸의 가운데에 문 틈,
+## 양 끝에 문틀. 남쪽 면이 보이는 화면(돌리지 않은 화면)에서만 그린다
+func _draw_lift_door(x: int, y: int) -> void:
+	if proj.turn != 0 or _outside():
+		return
+	var doors := sim.building.lift_doors
+	var lo := x
+	while doors.has(Vector3i(lo - 1, y, level)):
+		lo -= 1
+	var hi := x + 1
+	while doors.has(Vector3i(hi, y, level)):
+		hi += 1
+	var v := y + 0.5 + clampf(stack.params.inner_wall_thick, 0.05, 1.0) * 0.5
+	var top := minf(DOOR_TOP_M, _wall_height(x, y))
+	var steel := _structure_color(skin.color("shaft").lightened(0.25))
+	var quad := func(a: float, b: float, h0: float, h1: float, c: Color) -> void:
+		_quad(proj.to_screen(Vector2(a, v), h1), proj.to_screen(Vector2(b, v), h1), proj.to_screen(Vector2(b, v), h0), proj.to_screen(Vector2(a, v), h0), c)
+	quad.call(float(x), x + 1.0, 0.0, top, steel)
+	quad.call(float(x), x + 1.0, top - 0.08, top, steel.darkened(0.45))
+	var frame := 0.14
+	if x == lo:
+		quad.call(float(x), x + frame, 0.0, top, steel.darkened(0.45))
+	if x == hi - 1:
+		quad.call(x + 1.0 - frame, x + 1.0, 0.0, top, steel.darkened(0.45))
+	var mid := (lo + hi) * 0.5
+	if mid >= x and mid < x + 1:
+		quad.call(mid - 0.04, mid + 0.04, 0.0, top - 0.08, steel.darkened(0.6))
 
 
 ## 문: 닫힘(종류별 문짝 — 철문·방화문·목재문) / 열림(문틀 + 젖힌 문짝) / 잠김(자물쇠 표시) / 파괴·소실(문틀만, 문짝은 쓰러짐).
@@ -7585,7 +7616,9 @@ func _draw_monitors_and_fans() -> void:
 		var ec := Vector2(sim.elevator.cell) + Vector2(0.5, 0.5)
 		var top := stack.params.floor_height_px / IsoProjection.PX_PER_M if upper_level >= 0 else 2.2
 		var shaft := _structure_color(skin.color("shaft"))
-		_box(ec - Vector2(0.45, 0.45), ec + Vector2(0.45, 0.45), 0.0, top, shaft, shaft.darkened(0.25), shaft.lightened(0.4))
+		# 승강로가 격자에 있는 건물(승강기 문 칸)은 벽과 문으로 그리므로 기둥 상자를 세우지 않는다 (2026-12-15)
+		if sim.building.lift_doors.is_empty():
+			_box(ec - Vector2(0.45, 0.45), ec + Vector2(0.45, 0.45), 0.0, top, shaft, shaft.darkened(0.25), shaft.lightened(0.4))
 		if depth == 0:
 			draw_string(PlanStyle.font(), proj.to_screen(ec, 2.6) + Vector2(-60, 0), sim.elevator.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("e2e8f0"))
 	_draw_fans()

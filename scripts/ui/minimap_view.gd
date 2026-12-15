@@ -134,7 +134,7 @@ func _draw() -> void:
 			else:
 				var pt: int = t if seen else sim.plan.plan_cell(level, x, y)
 				match pt:
-					BuildingData.Cell.WALL, BuildingData.Cell.WINDOW:
+					BuildingData.Cell.WALL, BuildingData.Cell.WINDOW, BuildingData.Cell.SHAFT:
 						draw_rect(r, WALL if seen else PLAN_WALL)
 					BuildingData.Cell.DOOR:
 						draw_rect(r, DOOR)

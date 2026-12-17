@@ -1111,6 +1111,7 @@ func move_commander(target: Vector3i) -> void:
 	# 선착 펌프차에 타고 있는 동안에는 움직일 수 없다 (내린 뒤부터)
 	if commander.aboard:
 		return
+	survey.touring = false
 	var cell := pathfinder.nearest_walkable(target.z, Vector2i(target.x, target.y))
 	if cell == Pathfinder.NO_CELL:
 		return
@@ -1382,11 +1383,14 @@ func grade_report(answers: Dictionary) -> Dictionary:
 	return {"items": items, "correct": correct, "scored": scored, "strategy_answer": s}
 
 
+## 도착 출동대: 차가 현장에 선 출동대만. 선착 펌프차가 아직 들어오는 중이면 그 출동대 (지휘관이 타고 있다)
 func arrived_text() -> String:
 	var names: PackedStringArray = []
 	for squad in units.squads:
-		if resources.on_scene(squad.id):
+		if resources.truck_in(squad.id):
 			names.append(squad.name)
+	if names.is_empty() and resources.first_pump() != null:
+		return units.squads[resources.first_pump().squad_id].name
 	return "·".join(names)
 
 

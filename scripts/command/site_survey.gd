@@ -35,6 +35,8 @@ var post: Dictionary = {}
 var post_log: Array[Dictionary] = []
 ## 지휘 형태 기록: 고정(머묾)·이동 시간 (초)
 var fixed_s := 0.0
+## 360° 둘러보기로 건물을 도는 중인가 (화면이 지휘관을 따라간다 — 2026-12-17). 다른 곳으로 보내거나 멈추면 풀린다
+var touring := false
 var moving_s := 0.0
 
 var _face_view: float
@@ -244,6 +246,7 @@ func walk_around() -> bool:
 		return false
 	_cancel_ask(-1)
 	commander.set_path(path)
+	touring = true
 	return true
 
 
@@ -275,6 +278,8 @@ func step(dt: float, tick: int) -> void:
 	for w in witnesses:
 		if w.arrive_tick > 0 and w.arrive_tick == tick:
 			events.add(tick, "witness_arrived", {"witness": w.label()})
+	if commander.path.is_empty():
+		touring = false
 	_step_ask(dt, tick)
 	var outdoors := building.cell(commander.level, floori(commander.pos.x), floori(commander.pos.y)) in BuildingData.OUTDOOR
 	if outdoors and commander.level == building.levels()[0]:

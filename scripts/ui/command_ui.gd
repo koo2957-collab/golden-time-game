@@ -54,6 +54,8 @@ var _report_submit: Button
 var _post_choice: ChipGroup
 ## 지휘 위치 칩마다 뜻: here 지금 선 자리 / zone 지도에 표시된 현장지휘소 자리 / map 지도에서 고르기
 var _post_keys: Array[String] = []
+## 지휘 위치를 직접 골랐는가 — 고르기 전에는 걷는 중이면 'A면 앞 자리'가 기본이 된다 (2026-12-17 사용자 결정)
+var _post_picked := false
 ## 상황보고 양식 (2026-11-27 사용자 결정: 왼쪽 옆 패널 + 칩 — 바깥을 보며 체크). 하나 고르는 항목 / 여럿 고르는 항목
 var _options: Dictionary = {}  # 항목 -> ChipGroup (하나)
 var _checks: Dictionary = {}  # 항목 -> ChipGroup (여럿)
@@ -262,6 +264,7 @@ func open_command_dialog() -> void:
 		for i in _strategy_buttons.size():
 			_strategy_buttons[i].disabled = i + 1 == current
 	else:
+		_default_post("here")
 		_refresh_reporting()
 		_update_submit()
 		_open(_report)
@@ -272,10 +275,33 @@ func _refresh_reporting() -> void:
 	_auto_labels["arrived"].text = sim.command.arrived_text()
 	_auto_labels["commander"].text = "%s %s, %s" % [sim.command.commander.rank,
 		sim.command.commander_title, sim.command.commander_position_text()]
+	# 걷는 중에 송신하면 '지금 선 자리'는 지나가던 곳이 된다 → 걷기 시작하면 기본을 A면 앞 자리로 (다 돌아도 그대로)
+	if _report.visible and not _post_picked and sim.command.commander.is_moving():
+		_default_post("front")
 	var n := sim.cards.queue.filter(func(c: CardSystem.Card) -> bool: return c.urgency != CardUi.URGENT).size()
 	for l in _waiting_labels:
 		l.text = "무전 %d건 대기 — 이 창을 닫으면 나옵니다" % n
 		l.visible = n > 0
+
+
+## 지휘 위치의 기본 칩 (직접 고른 뒤에는 바꾸지 않는다)
+func _default_post(key: String) -> void:
+	var i := _post_keys.find(key)
+	if _post_picked or i < 0 or _post_choice.selected_index() == i:
+		return
+	_post_choice.select_index(i)
+	_post_picked = false
+
+
+## 지금 고른 지휘 위치 (here 지금 선 자리 · front A면 앞 · zone 표시된 자리 · map 지도에서 고르기)
+func post_key() -> String:
+	var i := _post_choice.selected_index()
+	return _post_keys[i] if i >= 0 else "here"
+
+
+## 지휘 위치 칩을 고른다 (조작 점검용)
+func set_post_choice(key: String) -> void:
+	_post_choice.select_index(_post_keys.find(key))
 
 
 func _waiting_label() -> Label:
@@ -527,11 +553,18 @@ func submit_report() -> void:
 	if not _report_complete():
 		return
 	_close(_report)
-	var post_key := _post_keys[_post_choice.selected_index()] if _post_choice and _post_choice.selected_index() >= 0 else "here"
-	if post_key == "map":
+	var key := post_key()
+	if key == "front":
+		# 선착대장이 내려 서는 자리와 같은 기준 (SOP 104-1.1·1.3). 차에 가리지 않는 곳이 없으면 가리는 곳이라도
+		var p := sim.command.survey.front_post(true)
+		if p.x < 0.0:
+			p = sim.command.survey.front_post()
+		if p.x >= 0.0:
+			a["post"] = [floori(p.x), floori(p.y)]
+	if key == "map":
 		post_pick_requested.emit(a)
 		return
-	if post_key == "zone":
+	if key == "zone":
 		var c := Rect2(sim.building.zone_rect("command_post")).get_center()
 		a["post"] = [floori(c.x), floori(c.y)]
 	order_issued.emit(CommandOrder.make("declare", [], 0, Vector3i.ZERO, a))
@@ -810,6 +843,9 @@ func _build_report() -> void:
 	# 지도에 현장지휘소 자리 표시가 있으면 그 자리도 고를 수 있다 (2026-12-13 사용자 결정 — 기본은 지금 선 자리, 위치 판단은 그대로 평가)
 	var post_texts: Array[String] = ["지금 선 자리"]
 	_post_keys = ["here"]
+	if sim.command.survey.front_post().x >= 0.0:
+		post_texts.append("A면 앞 자리")
+		_post_keys.append("front")
 	if sim.building.zone_rect("command_post").size.x > 0:
 		post_texts.append("표시된 현장지휘소 자리")
 		_post_keys.append("zone")
@@ -817,6 +853,7 @@ func _build_report() -> void:
 	_post_keys.append("map")
 	_post_choice = ChipGroup.new().setup(post_texts)
 	_post_choice.select_index(0)
+	_post_choice.changed.connect(func() -> void: _post_picked = true)
 	# 지휘 위치는 늘 하나 — 고른 칩을 다시 눌러 풀면 '지금 선 자리'로
 	_post_choice.changed.connect(func() -> void:
 		if not _post_choice.has_choice():

@@ -5,6 +5,8 @@ extends Camera2D
 
 ## 휠로 확대·축소했다 (커서 아래 지점의 world 좌표) — 줌으로 외부↔단면 전환에 쓴다 (R17)
 signal zoomed(world_pos: Vector2)
+## 사람이 화면을 직접 움직였다 (방향키·휠 단추 끌기·가장자리) — 지휘관 따라가기를 푼다 (2026-12-17)
+signal panned
 
 const PAN_SPEED_PX := 900.0
 const ZOOM_STEP := 1.15
@@ -18,6 +20,9 @@ var edge_scroll := true
 ## 고정: 이동·확대를 받지 않는다 (출동 단계의 원경, 도착 확대 중)
 var locked := false
 const EDGE_PX := 20.0
+## 가장자리·방향키로 이만큼(실제 초) 이어서 움직여야 '직접 움직였다'로 본다 — 단추를 누르러 가장자리를 스친 것은 빼고
+const PAN_HOLD_S := 0.2
+var _pan_s := 0.0
 var _dragging := false
 ## 화면 흔들림 (EventBus.screen_shake_requested) — offset 만 흔들어 위치·이동 범위는 그대로
 var _shake_px := 0.0
@@ -72,6 +77,11 @@ func _process(delta: float) -> void:
 	if dir != Vector2.ZERO:
 		position += dir * PAN_SPEED_PX * delta / zoom.x
 		_clamp()
+		_pan_s += delta
+		if _pan_s >= PAN_HOLD_S:
+			panned.emit()
+	else:
+		_pan_s = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,6 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _dragging:
 		position -= event.relative / zoom.x
 		_clamp()
+		panned.emit()
 		return
 	if not event is InputEventMouseButton:
 		return

@@ -175,6 +175,7 @@ func _ready() -> void:
 		hud.minimap.jump.connect(func(cell: Vector2, lv: int) -> void:
 			if lv != view_level:
 				set_view_level(lv)
+			_following = false
 			camera.retarget(_view_bounds(), projection().to_screen(cell)))
 		hud.minimap.view_corners = _view_corners
 	# 아래 바의 지휘관 초상: 지휘관을 고른다
@@ -228,6 +229,7 @@ func _ready() -> void:
 		selection.begin_mode(SelectionController.Mode.POST))
 	EventBus.command_mode_changed.connect(_on_command_mode_changed)
 	camera.setup(_view_bounds(), START_ZOOM[view_mode])
+	camera.panned.connect(func() -> void: _following = false)
 	# 건물과 앞 차도 사이(앞마당)를 화면 가운데에 두고 시작한다 — 건물·대원·차량이 한 화면에 (지도 A안 2026-12-07: 앞마당 6m)
 	var house := Rect2(sim.building.footprint(sim.building.levels()[0]))
 	var look := house.get_center() + Vector2(0, 4)
@@ -311,6 +313,7 @@ func _run_replay(path: String) -> SimWorld:
 
 func _process(delta: float) -> void:
 	_step_glide()
+	_step_follow(delta)
 	var t0 := Time.get_ticks_usec()
 	_process_sim(delta)
 	# 시뮬레이션 시간은 늘 잰다 (성능 점검 ui_cutaway 가 읽는다 — 표시를 끈 채로 재면 0이었다, 2026-12-08)
@@ -451,6 +454,34 @@ func _camera_to_commander() -> void:
 		return
 	set_view_level(c.level, _outdoors(c.level, c.pos))
 	camera.retarget(_view_bounds(), projection().to_screen(c.pos))
+	_following = sim.command.survey.touring
+
+
+## 360° 둘러보는 동안 화면이 지휘관을 따라간다 (2026-12-17 사용자 결정). 직접 화면을 움직이거나(camera.panned) 다른 자리로
+## 옮겨 가거나 내부 화면으로 들어가면 풀린다. 다시 따라가려면 Home·` 두 번, 또는 둘러보기를 다시 누른다
+var _following := false
+var _was_touring := false
+
+
+func _step_follow(delta: float) -> void:
+	if sim == null or sim.view_only or iso_view.params == null:
+		return
+	var touring := sim.command.survey.touring
+	if touring != _was_touring:
+		_was_touring = touring
+		_following = touring
+	if not _following or camera.locked:
+		return
+	if not exterior_view:
+		_following = false
+		return
+	camera.retarget(_view_bounds(), camera.position.lerp(_follow_target(), 1.0 - exp(-iso_view.params.tour_follow_rate * delta)))
+
+
+## 지휘관을 화면 가운데에 두는 카메라 자리. 왼쪽에 보고 창이 열려 있으면 남은 자리의 가운데에
+func _follow_target() -> Vector2:
+	var shift := hud.command_ui.side_panel_right() * 0.5 / camera.zoom.x
+	return projection().to_screen(sim.command.commander.pos) - Vector2(shift, 0.0)
 
 
 func projection() -> ViewProjection:
@@ -538,6 +569,9 @@ func _auto_turn() -> void:
 	var t := ViewTurn.snap(view_turn, side)
 	if t != view_turn:
 		set_turn(t)
+		# 따라가는 중이면 돌린 뒤에도 지휘관이 같은 자리에 — 화면 밖으로 튀었다가 돌아오지 않게
+		if _following:
+			camera.retarget(_view_bounds(), _follow_target())
 
 
 ## 화면은 둘이다 (2026-11-14 사용자 결정):
@@ -965,6 +999,7 @@ func _jump_to_crew(crew_id: int) -> void:
 		return
 	set_view_level(c.leader.level, _outdoors(c.leader.level, c.leader.pos))
 	camera.retarget(_view_bounds(), projection().to_screen(c.leader.pos))
+	_following = false
 
 
 ## 알림 칩: 그 자리로 화면 이동 (층도 바꾼다)
@@ -973,6 +1008,7 @@ func _jump_to_spot(pos: Vector2, lv: int) -> void:
 		return
 	set_view_level(lv, _outdoors(lv, pos))
 	camera.retarget(_view_bounds(), projection().to_screen(pos))
+	_following = false
 
 
 ## 명령판 12칸의 단축키 입력 동작 (cmd_q … cmd_v). 프로젝트 설정에 없는 키(D F Z X C V — 2026-11-26 명령판 세 줄)는 여기서 더한다
@@ -1296,6 +1332,7 @@ func _commander_command(id: String) -> bool:
 		"info":
 			ui.open_info_dialog()
 		"survey":
+			_was_touring = false
 			sim.issue(CommandOrder.make("survey"))
 		"to_post":
 			# 지휘소로 걸어 돌아가기 (2026-12-12 사용자 결정 — 이동지휘 → 고정지휘, SOP 101-3)
@@ -1491,6 +1528,7 @@ func _on_team_selected(crew_id: int, focus: bool) -> void:
 		var c := sim.units.get_crew(crew_id)
 		set_view_level(c.leader.level, _outdoors(c.leader.level, c.leader.pos))
 		camera.retarget(_view_bounds(), projection().to_screen(c.leader.pos))
+		_following = false
 
 
 # --- 디브리핑 확장 (R12) ---

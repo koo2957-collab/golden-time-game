@@ -319,6 +319,21 @@ func on_scene(squad_id: int) -> bool:
 	return state_of(squad_id) != State.EN_ROUTE
 
 
+## 차가 실제로 현장에 섰는가 (최초 상황보고 ① 도착 출동대 — 2026-12-17 사용자 결정: 아직 오는 중인 구조1은 빼고 보고한다).
+## 편성은 처음부터 있지만 차가 아직 들어오지 않은 선착대를 가른다. 차가 들어오는 연출이 없으면(테스트·봇) on_scene 과 같다
+func truck_in(squad_id: int) -> bool:
+	if not on_scene(squad_id):
+		return false
+	if not arrival_drive:
+		return true
+	if arriving.is_empty():
+		return false
+	for a in arriving:
+		if not a.arrived and units.get_vehicle(int(a.vehicle)) == units.vehicles_of_squad(squad_id).front():
+			return false
+	return true
+
+
 ## 대기1단계 장소 (차로마다 셀 좌표 사각형, 화면 표시용)
 func staging_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []

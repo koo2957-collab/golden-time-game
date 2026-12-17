@@ -98,3 +98,58 @@ func test_vehicles_enter_twice_as_fast() -> void:
 	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 5.0}))
 	sim.step_ticks(120)
 	assert_true(sim.events.of_type("vehicle_arrived").size() >= 1, "12초 안에 선착 펌프차가 선다 (전에는 20초)")
+
+
+## ① 도착 출동대: 차가 실제로 선 출동대만 (구조1은 2분 뒤 구조공작차로 온다)
+func test_arrived_text_only_parked_squads() -> void:
+	var sim := SimWorld.from_scenario(HOUSE)
+	assert_eq(sim.command.arrived_text(), "진압1·구조1", "들어오는 연출이 없으면 편성 그대로")
+	var res := sim.command.resources
+	res.arrival_drive = true
+	res.prepare_arrival()
+	assert_eq(sim.command.arrived_text(), "진압1", "출동 중: 지휘관이 탄 출동대")
+	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 5.0}))
+	sim.step_ticks(300)
+	assert_eq(sim.command.arrived_text(), "진압1", "30초: 구조1은 아직 오는 중")
+	sim.step_ticks(1000)
+	assert_true(sim.command.arrived_text().contains("구조1"), "구조공작차가 서면 들어간다 (%s)" % sim.command.arrived_text())
+
+
+## 지휘소 자리: 걷는 중이면 기본이 A면 앞 자리, 직접 고른 것은 바꾸지 않는다
+func test_post_default_while_walking() -> void:
+	var sim := SimWorld.from_scenario(HOUSE)
+	var ui := _cui(sim)
+	ui.open_command_dialog()
+	assert_eq(ui.post_key(), "here", "서 있으면 지금 선 자리")
+	sim.issue(CommandOrder.make("survey"))
+	sim.step_ticks(30)
+	assert_true(sim.command.survey.touring and sim.command.commander.is_moving(), "둘러보는 중")
+	ui._refresh_reporting()
+	assert_eq(ui.post_key(), "front", "걷는 중이면 A면 앞 자리")
+	var sent: Array = []
+	ui.order_issued.connect(func(o: CommandOrder) -> void: sent.append(o))
+	for key: String in ui._options:
+		if not (ui._options[key] as ChipGroup).has_choice():
+			(ui._options[key] as ChipGroup).select_index(0)
+	ui.submit_report()
+	assert_eq(sent.size(), 1, "송신")
+	sim.issue(sent[0])
+	sim.step_ticks(600)
+	assert_true(sim.command.declared(), "선언됨")
+	var want := sim.command.survey.front_post(true)
+	assert_eq(sim.command.report.post_cell, Vector2i(want.floor()), "지휘소 = A면 앞 자리")
+	ui.free()
+	# 직접 고른 자리는 걷기 시작해도 그대로
+	var sim2 := SimWorld.from_scenario(HOUSE)
+	var ui2 := _cui(sim2)
+	ui2.open_command_dialog()
+	ui2.set_post_choice("here")
+	sim2.issue(CommandOrder.make("survey"))
+	sim2.step_ticks(30)
+	ui2._refresh_reporting()
+	assert_eq(ui2.post_key(), "here", "직접 고른 것은 그대로")
+	# 다른 곳으로 보내면 둘러보기가 아니다 (화면도 따라가지 않는다)
+	sim2.issue(CommandOrder.make("commander_move", [], 0, Vector3i(8, 26, 1)))
+	sim2.step_ticks(2)
+	assert_true(not sim2.command.survey.touring, "다른 곳으로 보내면 둘러보기 끝")
+	ui2.free()

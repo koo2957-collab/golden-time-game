@@ -51,19 +51,22 @@ func _run() -> void:
 	var from: Vector2 = boss.pos
 	var far := 0.0
 	var shot := 0
-	var moved_by_click := false
+	var worst := 0.0
 	while Time.get_ticks_msec() - ms0 < 75000 and not sim.command.declared():
 		await process_frame
-		if sim.clock.paused:
+		if sim.clock.paused and not sim.command.declared():
 			paused_frames += 1
 		far = maxf(far, boss.pos.distance_to(from))
+		# 지휘관이 화면 가운데(보고 창을 뺀)에서 벗어난 거리 (화면 픽셀)
+		if world._following and sim.command.survey.touring and Time.get_ticks_msec() - ms0 > 4000:
+			var sc: Vector2 = (world.projection().to_screen(boss.pos) - world.camera.position) * world.camera.zoom.x
+			worst = maxf(worst, (sc - Vector2(cu.side_panel_right() * 0.5, 0)).length())
 		var c = world.hud.card_ui.current()
 		if c != null:
 			scenes[c.id] = true
 		var el := (Time.get_ticks_msec() - ms0) / 1000.0
 		if shot == 0 and el > 12.0:
 			shot = 1
-			world.camera.retarget(world._view_bounds(), world.projection().to_screen(boss.pos))
 			await _snap(out, "report_walk_1")
 		if shot == 1 and el > 35.0:
 			shot = 2
@@ -75,6 +78,7 @@ func _run() -> void:
 			cu.submit_report()
 	print("양식 동안 실제 %.0f초 / 현장 %.0f초 / 멈춘 프레임 %d / 지휘관이 간 거리 %.0f칸 / 아는 면 %s" % [(Time.get_ticks_msec() - ms0) / 1000.0, (sim.clock.tick - t0) * 0.1, paused_frames, far, sim.command.survey.faces_seen.keys()])
 	print("본 무전 장면: ", scenes.keys(), " / 대기 ", sim.cards.queue.map(func(q): return q.id), " / 선언됨 ", sim.command.declared(), " / 힌트 ", world.hud.hint_ui.shown.keys())
+	print("따라가는 동안 지휘관이 화면 가운데에서 가장 멀어진 거리 %.0fpx / 도착 출동대 %s / 지휘소 %s" % [worst, sim.command.arrived_text(), sim.command.report.get("post_cell")])
 	await _snap(out, "report_after")
 	for i in 20:
 		await process_frame
@@ -93,4 +97,16 @@ func _run() -> void:
 	print("닫으면 → 멈춤 ", sim.clock.paused)
 	cu.open_update_dialog()
 	print("보완 보고 창 → 멈춤 ", sim.clock.paused)
+	cu.close_all()
+	# 다시 둘러보기 → 따라감 → 직접 화면을 움직이면 풀림 → 다시 누르면 따라감
+	for k in 2:
+		world._press_board("survey")
+		for i in 60:
+			await process_frame
+		print("둘러보기 누름 → 따라감 ", world._following)
+		Input.action_press("camera_left")
+		for i in 60:
+			await process_frame
+		Input.action_release("camera_left")
+		print("방향키로 움직임 → 따라감 ", world._following)
 	quit()

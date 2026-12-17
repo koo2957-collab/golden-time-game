@@ -1,11 +1,11 @@
 {
-  "note": "차량 제원. 물탱크·관창·급수량은 기획안 5-4(P6-1): 펌프차 2,800L, 물탱크차 4,000L, 관창 40mm 275L/분(내부)·65mm 611L/분(외부), 급수 180L/분. 그 밖은 추정값이며 관할 소방서 장비 제원으로 바꿔야 한다. 수관 최대 길이 = hose_sections × hose_section_m",
+  "note": "차량 제원. 물탱크·관창·급수량은 기획안 5-4(P6-1): 펌프차 2,800L, 물탱크차 4,000L, 관창 40mm 275L/분(내부)·65mm 611L/분(외부), 급수 180L/분. 그 밖은 추정값이며 관할 소방서 장비 제원으로 바꿔야 한다. 수관 최대 길이 = hose_sections × hose_section_m. speed_mps 전진 속도는 게임 설정값 (2026-12-17 사용자 결정: 2.5 → 5.0m/s = 시속 18km — 지도가 동쪽으로 넓어져 들어오는 데 20초나 걸렸다), reverse_mps 후진 속도 1.5m/s 도 게임 설정값 (대원 옆에서 움직이므로 예전 빠르기 그대로)",
   "펌프차": {
     "short": "펌프", "color": "#c62828",
     "tank_l": 2800, "nozzle_lpm": 275, "nozzle_65_lpm": 611, "transfer_lpm": 0,
     "relay_lpm": 600, "relay_source": "게임 설정값 (2026-11-30 사용자 결정) — 후착 펌프차 → 선착 펌프차 중계 송수량, 65mm 1선. SOP 200-3.1.2.2(후착대 운전원은 소화전 점령 및 수관을 전개하여 선착대에 급수)·205 7.1.1(중계대형)에는 수치가 없다",
     "ppv_fans": 1, "ppv_fans_source": "게임 설정값 (2026-12-08 사용자 결정) — 송풍기(양압배연)를 차마다 1대. 관할 소방서 장비 현황으로 바꿀 것", "hose_sections": 10, "hose_section_m": 15,
-    "length_m": 7.0, "width_m": 2.4, "height_m": 3.0, "speed_mps": 2.5,
+    "length_m": 7.0, "width_m": 2.4, "height_m": 3.0, "speed_mps": 5.0, "reverse_mps": 1.5,
     "source": "추정"
   },
   "물탱크차": {
@@ -13,23 +13,23 @@
     "tank_l": 4000, "nozzle_lpm": 0, "transfer_lpm": 180,
     "ppv_fans": 1, "ppv_fans_source": "게임 설정값 (2026-12-08 사용자 결정) — 송풍기(양압배연)를 차마다 1대. 관할 소방서 장비 현황으로 바꿀 것", "hose_sections": 10, "hose_section_m": 15,
     "hose_source": "게임 설정값 (2026-12-08 사용자 결정) — 물탱크차 급수 수관 15m 10본(150m). 차를 옮기지 않고 이 길이 안에서 수관을 깔아 펌프차에 급수한다 (SOP 200-3.1.1.2 물탱크차 운전원 즉시 급수 연결)",
-    "length_m": 8.0, "width_m": 2.5, "height_m": 3.0, "speed_mps": 2.5,
+    "length_m": 8.0, "width_m": 2.5, "height_m": 3.0, "speed_mps": 5.0, "reverse_mps": 1.5,
     "source": "추정"
   },
   "구급차": {
     "short": "구급", "color": "#f8fafc",
     "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0,
     "hose_sections": 0, "hose_section_m": 15,
-    "length_m": 6.0, "width_m": 2.1, "height_m": 2.7, "speed_mps": 2.5,
+    "length_m": 6.0, "width_m": 2.1, "height_m": 2.7, "speed_mps": 5.0, "reverse_mps": 1.5,
     "source": "추정"
   },
   "구조공작차": {
     "short": "구조", "color": "#ea580c",
     "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0,
     "hose_sections": 0, "hose_section_m": 15,
-    "length_m": 7.0, "width_m": 2.4, "height_m": 3.2, "speed_mps": 2.5,
+    "length_m": 7.0, "width_m": 2.4, "height_m": 3.2, "speed_mps": 5.0, "reverse_mps": 1.5,
     "source": "추정"
   },
-  "굴절차": {"short": "굴절", "color": "#b45309", "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0, "hose_sections": 0, "hose_section_m": 15, "length_m": 10.0, "width_m": 2.5, "height_m": 3.6, "speed_mps": 2.5, "reach_m": 27, "outreach_m": 12, "deploy_s": 180, "basket_mps": 0.6, "basket_load_s": 30, "feed_m": 40, "source": "추정", "note": "굴절사다리차 (기획안 6-1, SOP 207·209·326). reach_m 작업 높이(27m급 ≈ 9층 창), outreach_m 차체에서 창까지 수평 거리, deploy_s 아웃트리거·붐 전개 시간, basket_mps 바스켓 오르내리는 속도, basket_load_s 요구조자 태우기, feed_m 방수포 물을 받을 펌프차까지 거리 — 모두 추정, 관할 장비 제원으로 바꿀 것"},
-  "지휘차": {"short": "지휘", "color": "#e8531c", "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0, "hose_sections": 0, "hose_section_m": 15, "length_m": 6.2, "width_m": 2.1, "height_m": 3.0, "speed_mps": 2.5, "source": "추정", "note": "높은 지붕 승합 지휘차 (기획안 6-1 현장지휘소, 2026-12-13 사용자 참고 사진). 지휘대와 함께 와서 현장지휘소 자리에 선다. 크기는 12인승 높은 지붕 승합차 + 지붕 상자·경광등 (추정)"}
+  "굴절차": {"short": "굴절", "color": "#b45309", "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0, "hose_sections": 0, "hose_section_m": 15, "length_m": 10.0, "width_m": 2.5, "height_m": 3.6, "speed_mps": 5.0, "reverse_mps": 1.5, "reach_m": 27, "outreach_m": 12, "deploy_s": 180, "basket_mps": 0.6, "basket_load_s": 30, "feed_m": 40, "source": "추정", "note": "굴절사다리차 (기획안 6-1, SOP 207·209·326). reach_m 작업 높이(27m급 ≈ 9층 창), outreach_m 차체에서 창까지 수평 거리, deploy_s 아웃트리거·붐 전개 시간, basket_mps 바스켓 오르내리는 속도, basket_load_s 요구조자 태우기, feed_m 방수포 물을 받을 펌프차까지 거리 — 모두 추정, 관할 장비 제원으로 바꿀 것"},
+  "지휘차": {"short": "지휘", "color": "#e8531c", "tank_l": 0, "nozzle_lpm": 0, "transfer_lpm": 0, "hose_sections": 0, "hose_section_m": 15, "length_m": 6.2, "width_m": 2.1, "height_m": 3.0, "speed_mps": 5.0, "reverse_mps": 1.5, "source": "추정", "note": "높은 지붕 승합 지휘차 (기획안 6-1 현장지휘소, 2026-12-13 사용자 참고 사진). 지휘대와 함께 와서 현장지휘소 자리에 선다. 크기는 12인승 높은 지붕 승합차 + 지붕 상자·경광등 (추정)"}
 }

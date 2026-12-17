@@ -7,7 +7,8 @@ extends Control
 ##   진술 창 (관계인 클릭, 202-1.2), 현장 정보 창 (F, 101-2.2), 상황 보완 보고 창 (101-2.2①),
 ##   둘러보기·현장지휘소 판정 표시 (102-2.2, 104-1.3), 활동 종료 선언 확인 창 (113-1.1, 200-4.1, 202-6.5)
 ##   대원 안전 (109, SSG 9, 108-1.4): 긴급탈출 지시·인원점검 버튼, 조직 창의 RIT·현장안전담당 지정, 긴급탈출 상황 표시
-## 창이 열려 있는 동안 게임 시간은 멈춘다 (dialog_changed로 알린다).
+## 창이 열려 있는 동안 게임 시간은 멈춘다 (dialog_changed로 알린다). 단 지휘권 선언·상황 보완 보고 창은 멈추지 않는다
+## (2026-12-17 사용자 결정: 360° 둘러보며 쓴다 — reporting()).
 
 ## 지휘 명령을 내릴 때 (world가 sim.issue로 넘긴다)
 signal order_issued(order: CommandOrder)
@@ -113,6 +114,8 @@ var _info_label: Label
 var _update: PanelContainer
 var _update_victims: ChipGroup
 var _update_hazards: ChipGroup
+## 보고 창 아래의 '무전 N건 대기' 줄 (두 창에 하나씩)
+var _waiting_labels: Array[Label] = []
 var _update_send: Button
 var _end: PanelContainer
 ## 완진 선언 창 (노출된 곳 확인 목록)
@@ -165,6 +168,8 @@ func _process(delta: float) -> void:
 		# 대면하러 가는 동안 단추 글을 맞춘다 (도착하면 '브리핑하고 이양')
 		if transfer_visible():
 			_update_transfer()
+		if reporting():
+			_refresh_reporting()
 		if t.arrived() and not t.transferred() and not _transfer_prompted and not any_dialog_open():
 			_transfer_prompted = true
 			open_transfer_dialog()
@@ -231,6 +236,17 @@ func todo_items() -> Array[String]:
 	return out
 
 
+## 보고 창(지휘권 선언·최초 상황보고, 상황 보완 보고)이 열려 있는가 — 이 창은 현장 시계를 멈추지 않는다.
+## 지휘관이 건물을 도는 동안 보이는 것을 체크한다 (2026-12-17 사용자 결정)
+func reporting() -> bool:
+	return _report.visible or _update.visible
+
+
+## 현장 시계를 멈추는 창이 열려 있는가
+func holds_clock() -> bool:
+	return transfer_visible() or (any_dialog_open() and not reporting())
+
+
 func any_dialog_open() -> bool:
 	return dispatch.active or _report.visible or _strategy.visible or _confirm.visible or _org.visible \
 		or _witness.visible or _info.visible or _update.visible or _end.visible or _all_clear.visible or _role.visible
@@ -246,11 +262,27 @@ func open_command_dialog() -> void:
 		for i in _strategy_buttons.size():
 			_strategy_buttons[i].disabled = i + 1 == current
 	else:
-		_auto_labels["arrived"].text = sim.command.arrived_text()
-		_auto_labels["commander"].text = "%s %s, %s" % [sim.command.commander.rank,
-			sim.command.commander_title, sim.command.commander_position_text()]
+		_refresh_reporting()
 		_update_submit()
 		_open(_report)
+
+
+## 보고 창이 열려 있는 동안에도 시계가 흐르므로 도착 출동대·지휘관 자리·기다리는 무전 수를 계속 맞춘다
+func _refresh_reporting() -> void:
+	_auto_labels["arrived"].text = sim.command.arrived_text()
+	_auto_labels["commander"].text = "%s %s, %s" % [sim.command.commander.rank,
+		sim.command.commander_title, sim.command.commander_position_text()]
+	var n := sim.cards.queue.filter(func(c: CardSystem.Card) -> bool: return c.urgency != CardUi.URGENT).size()
+	for l in _waiting_labels:
+		l.text = "무전 %d건 대기 — 이 창을 닫으면 나옵니다" % n
+		l.visible = n > 0
+
+
+func _waiting_label() -> Label:
+	var l := _label("", 13, SidePanelStyle.DIM)
+	l.visible = false
+	_waiting_labels.append(l)
+	return l
 
 
 ## 상황 보완 보고 창 (지휘관 명령 칸 '보고'). 최초 상황보고 뒤에 쓴다
@@ -259,6 +291,7 @@ func open_update_dialog() -> void:
 		return
 	_update_victims.clear()
 	_update_hazards.clear()
+	_refresh_reporting()
 	_open(_update)
 
 
@@ -322,6 +355,10 @@ func assign_division(name: String, supervisor: int, members: Array[int]) -> void
 
 ## 관계인 진술 창 (관계인 클릭)
 func open_witness(index: int) -> void:
+	# 보고 창을 쓰다가 관계인에게 물을 수 있다 — 보고 창은 접어 둔다 (고른 칩은 남는다, 2026-12-17)
+	if reporting():
+		_close(_report)
+		_close(_update)
 	if any_dialog_open() or index < 0 or index >= sim.command.survey.witnesses.size():
 		return
 	_witness_index = index
@@ -535,8 +572,7 @@ func _close(panel: PanelContainer) -> void:
 	panel.visible = false
 	if panel == _witness:
 		_witness_shade.visible = false
-	if not any_dialog_open():
-		dialog_changed.emit(false)
+	dialog_changed.emit(any_dialog_open())
 
 
 func _report_complete() -> bool:
@@ -749,7 +785,7 @@ func _arrive() -> void:
 
 func _build_report() -> void:
 	# 옆 패널 (2026-11-27 사용자 결정: 가운데 창이 건물을 가려 바깥을 보며 체크할 수 없다 → 출동 지령 창과 같은 왼쪽 자리, 칩으로 한 번에 고르기)
-	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 지도를 움직이며 확인할 수 있습니다.\n모르면 '확인 중'.")
+	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 시간은 계속 흐릅니다. 건물을 돌며 확인하세요.\n모르면 '확인 중'.")
 	var head: VBoxContainer = _side_head(_report)
 	var prog := HBoxContainer.new()
 	prog.add_theme_constant_override("separation", 10)
@@ -803,6 +839,7 @@ func _build_report() -> void:
 	_report_submit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_accent_button(_report_submit)
 	buttons.add_child(_report_submit)
+	_side_outer(_report).add_child(_waiting_label())
 	_side_outer(_report).add_child(buttons)
 	_update_submit()
 
@@ -1250,6 +1287,7 @@ func _build_update() -> void:
 	_send_button(_update_send)
 	_update_victims.changed.connect(func() -> void: _update_send.disabled = not _update_victims.has_choice())
 	_update_send.disabled = true
+	_side_outer(_update).add_child(_waiting_label())
 	_side_outer(_update).add_child(_button_row([_button("취소  Esc", func() -> void: _close(_update)), _update_send], true))
 
 

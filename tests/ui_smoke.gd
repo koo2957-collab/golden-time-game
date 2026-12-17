@@ -249,7 +249,7 @@ func _run() -> void:
 	_check("고른 조가 없으면 Q 키는 아무 일도 하지 않는다", cui.any_dialog_open(), false)
 	hud_board["declare"].pressed.emit()
 	_check("보고 ▸ 지휘권 선언·보고 → 상황보고 양식", cui._report.visible, true)
-	_check("양식이 떠 있는 동안 일시정지", sim.clock.paused, true)
+	_check("양식이 떠 있는 동안에도 현장은 흐른다 (2026-12-17)", sim.clock.paused, false)
 	for choice in [["fire", "연기만 확인"], ["victims", "있음"], ["use", "단독주택"], ["floors", "2층"],
 			["structure", "벽돌조"], ["strategy", "공격"], ["support", "불필요"], ["access", "진입 가능, 회차 불가"]]:
 		cui.set_report_choice(choice[0], choice[1])

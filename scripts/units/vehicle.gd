@@ -4,9 +4,6 @@ extends RefCounted
 ## 제자리에서 돌지 않는다: 차체 방향(heading) 그대로 전진·후진만 한다.
 ## 회전반경을 고려한 방향 전환은 교차로가 있는 지도에서 추가한다 (M8).
 
-## 후진 속도 비율
-const REVERSE_SPEED_FACTOR := 0.6
-
 var id := 0
 var type := ""
 var short_name := ""
@@ -22,7 +19,9 @@ var heading := Vector2.RIGHT
 var goal := Vector2.ZERO
 var moving := false
 var reversing := false
-var speed_cells := 5.0
+var speed_cells := 10.0
+## 후진 속도 (칸/초, data reverse_mps)
+var reverse_cells := 3.0
 ## 남은 경유점 (차로 바꾸기 — 2026-12-10): goal 에 닿으면 다음 점으로. 마지막 점에 닿으면 end_heading 을 본다
 var waypoints: Array[Vector2] = []
 var end_heading := Vector2.ZERO
@@ -136,7 +135,7 @@ func step(dt: float) -> void:
 	prev_pos = pos
 	if not moving:
 		return
-	var speed := speed_cells * (REVERSE_SPEED_FACTOR if reversing else 1.0)
+	var speed := reverse_cells if reversing else speed_cells
 	var left := speed * dt
 	while true:
 		var d := pos.distance_to(goal)

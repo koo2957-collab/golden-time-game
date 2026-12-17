@@ -3,7 +3,7 @@ extends Control
 ## 무전 장면 (2026-11-14 사용자 결정, 프로스트펑크의 사건 창 방식 — 사용자 예시 그림. 예전: 화면 위쪽의 질문 카드, P7).
 ## 대원·상황실이 지휘관에게 판단을 물어 오면 화면 가운데에 띄운다:
 ##   먹물이 번진 어두운 바탕(테두리 상자 없음) · 왼쪽에 말하는 사람 큰 그림 · 작은 글씨로 누구·어디 · 큰 제목 · 무전 내용 · 둥근 선택 단추
-##   훈련 방식: 장면이 떠 있는 동안 현장 시간이 멈춘다(World가 scene_changed를 받아 멈춤). 고르면 등급과 근거를 한 줄로 알려 준다
+##   훈련 방식: 장면이 떠 있는 동안 현장 시간이 멈춘다(World가 scene_changed를 받아 멈춤). 지휘권을 선언하기 전에는 멈추지 않는다 (2026-12-17). 고르면 등급과 근거를 한 줄로 알려 준다
 ##   실전·악조건: 멈추지 않는다 — 답할 때까지 장면이 남고 그 조는 기다린다 (제한 시간·막대 없음, 2026-11-14 사용자 결정). 등급은 끝난 뒤 평가 화면에서만 본다
 ##   뒤에서 기다리는 무전은 '+N 대기'. 답은 order_issued로 CommandOrder "card_answer"를 내보낸다 (기록·다시 하기)
 ## 누가 말하는지: 묻는 조의 조장(이름·계급) + 출동대 종류별 그림(data/art.json portraits). 조가 아니면 카드의 asker 글자
@@ -25,6 +25,8 @@ const BUTTON_W := 470.0
 const BLOT_PATH := "res://art/ui/ink_blot.png"
 const URGENCY_COLORS := {"긴급": Color("f87171"), "중요": Color("fcd34d"), "일반": Color("e2e8f0")}
 ## 고른 직후 알려 주는 한 줄의 색 (훈련 방식)
+## 보고 창을 쓰는 동안에도 바로 뜨는 긴급도 (2026-12-17)
+const URGENT := "긴급"
 const GRADE_COLORS := {"최선": Color("4ade80"), "허용": Color("facc15"), "오답": Color("fb923c"), "치명": Color("f87171")}
 ## 고른 직후 한 줄이 떠 있는 실제 시간 (초) — 화면 설정값
 const FEEDBACK_S := 4.0
@@ -43,6 +45,8 @@ var sim: SimWorld
 var pauses := Callable()
 ## 고른 직후 등급·근거를 알려 주는 방식인가 (훈련) — World가 넣는다. 없으면 pauses 를 따른다 (2026-11-15: 실전도 멈추지만 등급은 알려 주지 않는다)
 var teaches := Callable()
+## 긴급이 아닌 무전을 미루는가 (World가 준다: 보고 창을 쓰는 동안 — 2026-12-17 사용자 결정). 없으면 미루지 않는다
+var defers := Callable()
 var _shade: ColorRect
 var _panel: Control
 var _glow: TextureRect
@@ -290,6 +294,8 @@ func current() -> CardSystem.Card:
 	var c := sim.cards.active()
 	if c == null:
 		_answered_uid = -1
+		return null
+	if c.urgency != URGENT and defers.is_valid() and bool(defers.call()):
 		return null
 	return null if c.uid == _answered_uid else c
 

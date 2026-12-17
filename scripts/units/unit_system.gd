@@ -166,6 +166,7 @@ static func _make_vehicle(id: int, squad_id: int, type: String, stats: Dictionar
 	v.width_cells = float(stats.width_m) / cell_size_m
 	v.height_m = float(stats.height_m)
 	v.speed_cells = float(stats.speed_mps) / cell_size_m
+	v.reverse_cells = float(stats.reverse_mps) / cell_size_m
 	v.tank_capacity = float(stats.tank_l)
 	v.tank_l = v.tank_capacity
 	v.nozzle_lpm = float(stats.nozzle_lpm)

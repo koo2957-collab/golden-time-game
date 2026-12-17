@@ -1,6 +1,7 @@
 class_name HintUi
 extends Control
 ## 교육 모드 힌트 카드 (data/sop/hints.json). 판단이 필요한 순간에 SOP 조항·원리·권장 행동을 보여 주고 게임을 멈춘다.
+## 지휘권을 선언하기 전에 뜬 힌트는 멈추지 않는다 (2026-12-17 사용자 결정: 360° 둘러보기·상황보고가 끊기지 않게).
 ## 같은 힌트는 한 판에 한 번만 띄운다. 평가 모드에서는 꺼져 있다. 시뮬레이션 상태를 읽기만 한다 (다시 하기 결정론과 무관).
 
 signal dialog_changed(open: bool)
@@ -10,6 +11,11 @@ const CHECK_S := 0.25
 
 var sim: SimWorld
 var enabled := false
+## 떠 있는 힌트가 현장 시계를 멈추는가 (띄울 때 정한다)
+var holds := false
+## 보고 창을 쓰는 중인가 (World가 준다) — '선언하지 않았습니다' 힌트를 띄우지 않고, 떠 있으면 닫는다
+var reporting := Callable()
+var _shown_id := ""
 var shown: Dictionary = {}  # hint id -> true
 var _hints: Array = []
 var _queue: Array[Dictionary] = []
@@ -69,10 +75,12 @@ func close_hint() -> void:
 	if not _panel.visible:
 		return
 	_panel.visible = false
+	holds = false
 	if _queue.is_empty():
 		dialog_changed.emit(false)
 	else:
 		_show(_queue.pop_front())
+		dialog_changed.emit(true)
 
 
 ## 종료 창을 열 때 (인원점검 없이 끝내려 하면 힌트)
@@ -95,7 +103,10 @@ func _check() -> void:
 	var cmd := sim.command
 	var ev := sim.events
 	var t := sim.clock.tick * SimClock.TICK_DT
-	if not cmd.declared() and not cmd.is_declaring() and t >= 60.0:
+	var declaring := cmd.declared() or cmd.is_declaring() or (reporting.is_valid() and bool(reporting.call()))
+	if declaring and _panel.visible and _shown_id == "declare_delay":
+		close_hint()
+	if not declaring and t >= 60.0:
 		_trigger("declare_delay")
 	if not ev.of_type("entry_ordered").is_empty() and cmd.safety.crews_with(SafetySystem.Role.RIT).is_empty():
 		_trigger("entry_without_rit")
@@ -141,6 +152,8 @@ func _trigger(id: String) -> void:
 
 
 func _show(h: Dictionary) -> void:
+	_shown_id = str(h.get("trigger", ""))
+	holds = sim.command.declared()
 	_title.text = "교육 — %s" % h.get("title", "")
 	_body.text = "[color=#a5b4fc]SOP %s「%s」[/color]\n[color=#94a3b8]왜? %s[/color]\n[color=#86efac]→ %s[/color]" % [
 		h.get("sop", ""), h.get("text", ""), TextLines.split(str(h.get("why", ""))), TextLines.split(str(h.get("advice", "")))]

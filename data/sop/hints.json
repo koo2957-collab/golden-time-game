@@ -1,5 +1,5 @@
 {
-  "note": "교육 모드 힌트 카드. trigger가 처음 성립하면 한 판에 한 번 띄우고 게임을 멈춘다. trigger 종류는 scripts/ui/hint_ui.gd. sop = 2025 재난현장표준작전절차 조항, why = 소방전술 원리 요약, advice = 지금 할 수 있는 행동. 교관이 문구를 고칠 수 있다.",
+  "note": "교육 모드 힌트 카드. trigger가 처음 성립하면 한 판에 한 번 띄우고 게임을 멈춘다(지휘권을 선언하기 전에 뜬 것은 멈추지 않는다 — 2026-12-17). trigger 종류는 scripts/ui/hint_ui.gd. sop = 2025 재난현장표준작전절차 조항, why = 소방전술 원리 요약, advice = 지금 할 수 있는 행동. 교관이 문구를 고칠 수 있다.",
   "hints": [
     {
       "id": "declare_delay", "trigger": "declare_delay", "sop": "101-1.2",

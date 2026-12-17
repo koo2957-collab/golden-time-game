@@ -44,7 +44,9 @@ var _arrival_pos_to := Vector2.ZERO
 ## 성능 표시 (F12, R15): 프레임마다 시뮬레이션에 쓴 시간(ms, 이동 평균)
 var _sim_ms := 0.0
 ## 창(출동 지령·상황보고 등)을 열기 전의 일시정지 상태
-var _paused_before_dialog := false
+## 창·무전 장면이 현장 시계를 잡고 있는가, 잡기 전에 멈춰 있었는가 (_sync_hold)
+var _held := false
+var _paused_before_hold := false
 var projections := {ViewMode.ISO: IsoProjection.new(), ViewMode.PLAN: PlanProjection.new()}
 
 @onready var floor_view: FloorPlanView = $Map/FloorPlanView
@@ -185,6 +187,7 @@ func _ready() -> void:
 		hud.add_child(hud.tutorial_ui)
 		hud.tutorial_ui.setup(sim, selection, tutorial)
 	hud.hint_ui.dialog_changed.connect(_on_dialog_changed)
+	hud.hint_ui.reporting = hud.command_ui.reporting
 	hud.card_ui = CardUi.new()
 	hud.add_child(hud.card_ui)
 	hud.card_ui.setup(sim)
@@ -199,7 +202,10 @@ func _ready() -> void:
 		hud.tutorial_ui.step_changed.connect(hud.refresh_board)
 	# 무전 장면: 떠 있는 동안 현장 시간이 멈춘다 (2026-11-15: 훈련·실전 — 판단은 지휘관의 시간). 악조건은 멈추지 않는다.
 	# 고른 직후 등급을 알려 주는 것은 훈련만
-	hud.card_ui.pauses = func() -> bool: return not realtime()
+	# 지휘권 선언 전에는 멈추지 않는다 — 360° 둘러보기·상황보고가 끊기지 않게 (2026-12-17 사용자 결정)
+	hud.card_ui.pauses = func() -> bool: return not realtime() and sim.command.declared()
+	# 보고 창을 쓰는 동안에는 긴급 무전만 바로 뜨고 나머지는 창을 닫은 뒤에
+	hud.card_ui.defers = func() -> bool: return not sim.view_only and hud.command_ui.reporting()
 	hud.card_ui.teaches = func() -> bool: return not _graded_later()
 	hud.speed_pressed.connect(set_speed)
 	hud.pause_pressed.connect(toggle_pause)
@@ -314,6 +320,9 @@ func _process(delta: float) -> void:
 
 
 func _process_sim(delta: float) -> void:
+	# 떠 있는 무전 장면은 지휘권 선언이 끝나는 순간부터 멈춘다
+	if sim and hud.card_ui:
+		_sync_hold()
 	_refresh_result_button(delta)
 	# 구조자 둘 곳 카드에서 '임시의료소 지정'을 골랐다 → 바로 구역 지정 (P10-2 ⓒ)
 	if sim and sim.rescue.zone_prompt:
@@ -359,7 +368,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			hud.hint_ui.close_hint()
 			get_viewport().set_input_as_handled()
-		return
+			return
+		# 멈추지 않는 힌트(지휘권 선언 전)는 조작을 막지 않는다
+		if hud.hint_ui.holds:
+			return
 	if hud.command_ui.dispatch_visible():
 		if event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			hud.command_ui.close_dispatch()
@@ -409,7 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# 외부 화면 돌리기 (2026-12-11): , = 왼쪽으로 · . = 오른쪽으로 90°
 		turn_view(-1 if event.keycode == KEY_COMMA else 1)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_QUOTELEFT 			and not event.ctrl_pressed and not event.alt_pressed and not hud.command_ui.any_dialog_open():
+	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_QUOTELEFT 			and not event.ctrl_pressed and not event.alt_pressed and (not hud.command_ui.any_dialog_open() or hud.command_ui.reporting()):
 		# ` (숫자 1 왼쪽, 2026-12-12 사용자 결정): 지휘관 고르기 — 이미 골랐으면 카메라를 지휘관에게
 		if selection.commander_selected:
 			_camera_to_commander()
@@ -837,7 +849,7 @@ func decision_lines() -> Array:
 		longest = maxf(longest, t)
 	return ["무전 판단 %d건 · 평균 %.1f초 · 가장 길었던 판단 %.1f초 · 모두 %d분 %02d초" % [decision_times.size(), total / decision_times.size(), longest,
 		int(total) / 60, int(total) % 60],
-		"판단하는 동안 현장은 멈춰 있었습니다 (실제 현장에서는 이 시간만큼 불이 더 진행됩니다)." if not realtime() else "판단하는 동안에도 현장은 계속 진행됐습니다."]
+		"지휘권 선언 뒤에는 판단하는 동안 현장이 멈춰 있었습니다 (실제 현장에서는 이 시간만큼 불이 더 진행됩니다)." if not realtime() else "판단하는 동안에도 현장은 계속 진행됐습니다."]
 
 
 ## 도착 연출 (기획안 4-4): 출동 단계에는 도시 전체를 멀리서 보고, 선착대가 도착하면(출동 중 장면이 끝나면) 화재 건물로 확대.
@@ -876,16 +888,33 @@ func _stop_arrival_zoom() -> void:
 func _on_dialog_changed(open: bool) -> void:
 	if not open and _arrival_pending and not hud.command_ui.dispatch_visible():
 		_arrival_zoom()
-	# 실전·악조건에서는 출동 단계(도착 전)에만 현장 시계가 멈춰 있다 — 출동 시간은 실제 시간으로 따로 흐른다 (DispatchUi)
-	if realtime() and not hud.command_ui.dispatch_visible():
-		if not open and _paused_before_dialog == false:
-			sim.clock.paused = false
+	_sync_hold()
+
+
+## 지금 떠 있는 것이 현장 시계를 멈추는가: 지휘 창(보고 창은 빼고)·교육 힌트·무전 장면.
+## 악조건에서는 출동 단계(도착 전)에만 멈춘다 — 출동 시간은 실제 시간으로 따로 흐른다 (DispatchUi)
+func _holds_clock() -> bool:
+	if hud.command_ui.dispatch_visible():
+		return true
+	if realtime():
+		return false
+	return hud.command_ui.holds_clock() or (hud.hint_ui.visible_hint() and hud.hint_ui.holds) \
+		or (hud.card_ui.scene_open() and hud.card_ui.pausing())
+
+
+## 멈출 것이 생기면 시계를 멈추고, 모두 사라지면 그 전 상태로 돌린다 (2026-12-17: 창과 무전 장면이 겹쳐도 한 곳에서)
+func _sync_hold() -> void:
+	if sim == null:
 		return
-	if open:
-		_paused_before_dialog = sim.clock.paused
+	var hold := _holds_clock()
+	if hold == _held:
+		return
+	_held = hold
+	if hold:
+		_paused_before_hold = sim.clock.paused
 		sim.clock.paused = true
 	else:
-		sim.clock.paused = _paused_before_dialog
+		sim.clock.paused = _paused_before_hold
 
 
 ## 화면 분위기 (2026-11-14 사용자 결정, 프로스트펑크 느낌): 지도 위·화면 요소 아래에 화면 색을 바꾸는 겹을 하나 둔다.
@@ -914,11 +943,7 @@ func _setup_mood() -> void:
 	layer.add_child(mood_rect)
 
 
-## 무전 장면이 뜨거나 닫힘: 훈련 방식이면 그동안 현장 시간을 멈춘다 (지휘 창과 같은 방식). 다른 창이 열려 있으면 그 창이 시간을 맡는다
-var _paused_before_scene := false
-var _scene_paused := false
-
-
+## 무전 장면이 뜨거나 닫힘: 훈련·실전이면 그동안 현장 시간을 멈춘다 (지휘 창과 같은 방식 — _sync_hold). 지휘권 선언 전에는 흐른다
 func _on_radio_scene(open: bool) -> void:
 	if sim == null:
 		return
@@ -927,20 +952,10 @@ func _on_radio_scene(open: bool) -> void:
 		# 새 무전이 오면 배속을 풀어 1배로 (빨리 넘기다가 놓치지 않게)
 		if not sim.view_only and sim.clock.speed > sim.field_scale:
 			sim.clock.speed = sim.field_scale
-		if not hud.card_ui.pausing():
-			return
-		if hud.command_ui.any_dialog_open():
-			return
-		_paused_before_scene = sim.clock.paused
-		_scene_paused = true
-		sim.clock.paused = true
-	if not open and _scene_open_ms >= 0:
+	elif _scene_open_ms >= 0:
 		decision_times.append((Time.get_ticks_msec() - _scene_open_ms) / 1000.0)
 		_scene_open_ms = -1
-	if not open and _scene_paused:
-		_scene_paused = false
-		if not hud.command_ui.any_dialog_open():
-			sim.clock.paused = _paused_before_scene
+	_sync_hold()
 
 
 ## 무전 기록·팀 초상: 그 조로 화면 이동 (층도 바꾼다)
@@ -976,7 +991,7 @@ func _ensure_card_keys() -> void:
 func _card_key(event: InputEvent) -> String:
 	if not (event is InputEventKey) or not event.pressed or event.echo or sim.view_only:
 		return ""
-	if event.ctrl_pressed or event.alt_pressed or hud.command_ui.any_dialog_open():
+	if event.ctrl_pressed or event.alt_pressed or (hud.command_ui.any_dialog_open() and not hud.command_ui.reporting()):
 		return ""
 	for k in CommandCard.KEYS:
 		if event.is_action_pressed("cmd_" + k.to_lower()):

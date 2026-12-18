@@ -71,6 +71,8 @@
   "unburned_gas_max_pct": {"value": 25, "source": "추정", "note": "밀폐 구획 미연소가스 농도 상한. 교재 CO 폭발범위 12~74% 안"},
   "visibility_coeff_m2_kg": {"value": 8700, "source": "공학식", "note": "그을음 질량 소광계수"},
 
+  "flame_radiation_fraction": {"value": 0.3, "source": "공학 표준 (점광원 복사 모델 q'' = χr·Q / 4πr², Modak 1977 — 가구·플라스틱 화염의 복사 분율 χr 0.3 안팎, SFPE 핸드북)", "note": "화염 복사 (2026-12-18 사용자 결정 A안): 타는 칸의 열방출률 가운데 복사로 나가는 비율. 같은 방의 떨어진 가연물이 이 열을 받아 옮겨붙는다 — 플래시오버 전에도 소파에서 옆 가구로 번진다 (화재1 13·23쪽 복사에 의한 연소 확대)"},
+  "flame_radiation_range_m": {"value": 1.5, "source": "게임 설정값", "note": "화염 복사를 계산하는 거리(m). 바로 옆 칸(0.5m)은 neighbor_heat_ratio 가 맡으므로 두 칸(1m) 이상 떨어진 칸부터 이 거리까지만 센다 (거리 제곱으로 줄어 그 밖은 착화에 못 미침, 계산 절약)"},
   "neighbor_heat_ratio": {"value": 0.06, "source": "추정", "note": "타는 셀이 옆 셀에 전달하는 열 비율"},
   "diagonal_heat_weight": {"value": 0.7, "source": "추정"},
   "heat_dose_cooling_per_s": {"value": 0.02, "source": "추정"},

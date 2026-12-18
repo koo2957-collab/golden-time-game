@@ -74,6 +74,33 @@ func test_house_left_alone_spreads_to_upper_floor() -> void:
 	assert_true(sim.events.of_type("door_burnt_through").size() >= 1, "닫힌 나무 문이 타서 뚫림")
 
 
+func test_flame_radiation_offsets() -> void:
+	# 화염 복사 (2026-12-18 A안): 바로 옆 칸은 빼고, 멀수록 약하다 (점광원 χr·Q / 4πr²)
+	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH, false)
+	var g := sim.fire.grid
+	assert_true(not g._flame_off.is_empty(), "화염 복사 오프셋이 있음")
+	var near := 0.0
+	var far := 1e9
+	for k in g._flame_off.size():
+		var o: Vector2i = g._flame_off[k]
+		assert_true(maxi(absi(o.x), absi(o.y)) >= 2, "바로 옆 칸은 옆 칸 화염열이 맡는다 (%s)" % str(o))
+		if o == Vector2i(2, 0):
+			near = g._flame_w[k]
+		if o == Vector2i(3, 0):
+			far = g._flame_w[k]
+	assert_true(near > far and far > 0.0, "1m가 1.5m보다 강함 (%.4f > %.4f)" % [near, far])
+
+
+func test_big_open_plan_room_flashes_over() -> void:
+	# 4베이 아파트 거실·주방(37㎡)은 소파 불이 떨어진 가구로 옮겨붙어 플래시오버에 이른다.
+	# 화염 복사가 없을 때는 490℃ 안팎에서 멈춰 20분이 지나도 한 방(24칸)에만 머물렀다 (2026-12-18 점검)
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop213_3_15f_day_low.json", false, 1)
+	sim.step_ticks(roundi(720.0 / SimClock.TICK_DT))
+	var fo := sim.events.of_type("flashover")
+	assert_true(fo.size() >= 1, "12분 안에 플래시오버 (%d번)" % fo.size())
+	assert_true(fo.is_empty() or float(fo[0].time_s) > 240.0, "너무 이르지 않음 (첫 플래시오버 %.0f초)" % (float(fo[0].time_s) if not fo.is_empty() else -1.0))
+
+
 func test_wall_conduction_by_structure() -> void:
 	# 벽 너머 전도는 구조별로 다르다: 목조·패널 > 벽돌 > 철근콘크리트 (화재1 13·151쪽)
 	var cfg := FireConfig.load_files("res://data/fire/fire_params.json", "res://data/materials/materials.json")

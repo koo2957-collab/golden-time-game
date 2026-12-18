@@ -10,6 +10,8 @@ extends RefCounted
 ## - 대류: 뜨거운 연기층이 옆 구획으로 넘어가 그 구획 고온층을 데운다 (CompartmentModel)
 ## - 문 너머 복사: 열린·깨진 문으로 옆 구획 고온층이 보이면, 문 가까운 칸일수록 강하게 복사열을 받는다
 ## - 벽·바닥 너머 전도: 구획 벽체가 상부층 온도를 천천히 따라가고(구조별 시간 상수), 벽 뒤·바로 위층의 맞닿은 칸이 열을 받는다
+## 같은 구획 안 화염 복사 (2026-12-18 사용자 결정 A안): 타는 칸은 점광원(q'' = χr·Q / 4πr²)으로 같은 방의 떨어진 가연물을 데운다.
+##   바로 옆 칸은 옆 칸 화염열(_k_adj)이 맡고, 두 칸 이상 ~ flame_radiation_range_m 안의 칸만 센다 — 플래시오버 전에도 가구에서 가구로 번진다
 
 enum State { NONE, UNBURNED, BURNING, BURNT }
 
@@ -84,6 +86,9 @@ var spray_push: Dictionary = {}
 var _cond: Dictionary = {}
 ## 구획 벽체 온도 (℃)
 var wall_t: PackedFloat32Array
+## 같은 구획 화염 복사: 칸 오프셋(두 칸 이상 ~ 범위 안)과 세기 χr / (4πr²) × 칸 면적 (1/m² × m² — 열방출률 kW에 곱하면 받는 열 kW)
+var _flame_off: Array[Vector2i] = []
+var _flame_w: PackedFloat32Array
 ## 숨은 잔화 계수 (가구 ember, 기본 1 — 이불·매트·섬유·목재 더미가 큼, 화재1 260쪽)
 var ember_factor: PackedFloat32Array
 ## 이번 틱에 구획 밖에서 받은 열 (kW, 칸마다) / 값을 넣은 칸
@@ -232,6 +237,7 @@ func step(dt: float, comps: Array[Compartment], model: CompartmentModel) -> void
 	#    열을 받는 구획(타는 셀이 있거나, 고온층 복사가 기준 이상이거나, 구획 밖 열을 받는 구획)만 계산한다.
 	#    빠진 구획의 셀이 받는 열은 착화 열량의 10분의 1에도 못 미쳐 착화를 놓치지 않는다 (성능, P14)
 	_external_heat(dt, comps)
+	_flame_radiation(comps)
 	var radiation := PackedFloat32Array()
 	radiation.resize(comps.size())
 	for c in comps:
@@ -418,6 +424,49 @@ func _setup(building: BuildingData, config: FireConfig, comps: Array[Compartment
 	wall_t.fill(_t_amb)
 	_setup_door_radiation(openings, config)
 	_setup_conduction(building)
+	_setup_flame_radiation(config, building.cell_size_m)
+
+
+## 화염 복사 오프셋 표: 바로 옆(8칸)은 빼고 범위 안의 칸, 세기 = χr / (4πr²) × 칸 면적
+func _setup_flame_radiation(config: FireConfig, cell_m: float) -> void:
+	var chi := config.value("flame_radiation_fraction")
+	var reach_m := config.value("flame_radiation_range_m")
+	if chi <= 0.0 or reach_m <= 0.0:
+		return
+	var r_cells := ceili(reach_m / cell_m)
+	for dy in range(-r_cells, r_cells + 1):
+		for dx in range(-r_cells, r_cells + 1):
+			if maxi(absi(dx), absi(dy)) < 2:
+				continue
+			var d_m := Vector2(dx, dy).length() * cell_m
+			if d_m > reach_m + 0.001:
+				continue
+			_flame_off.append(Vector2i(dx, dy))
+			_flame_w.append(chi / (4.0 * PI * d_m * d_m) * CELL_AREA_FACTOR)
+
+
+## 타는 칸 → 같은 구획의 떨어진 안 탄 가연물로 가는 화염 복사 (kW, _ext 에 더한다)
+func _flame_radiation(comps: Array[Compartment]) -> void:
+	if _flame_off.is_empty():
+		return
+	for s in burning:
+		var r := room[s]
+		if r < 0 or hrr[s] <= 0.0:
+			continue
+		var q := hrr[s] * _eff(s, comps)
+		var p := cell_of(s)
+		var base := s - (p.y * width + p.x)
+		for k in _flame_off.size():
+			var x := p.x + _flame_off[k].x
+			var y := p.y + _flame_off[k].y
+			if x < 0 or y < 0 or x >= width or y >= height:
+				continue
+			var n := base + y * width + x
+			if room[n] != r or state[n] != State.UNBURNED:
+				continue
+			if _ext[n] == 0.0:
+				_ext_touched.append(n)
+			_ext[n] += q * _flame_w[k]
 
 
 ## 문마다 양쪽 구획의 가까운 가연물 칸과 세기 (거리 d → 1 / (1 + (d/d0)²))

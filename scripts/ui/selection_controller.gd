@@ -38,6 +38,8 @@ signal guide_view(level: int, exterior: bool)
 signal floor_clicked(level: int)
 ## 이미 고른 분대의 팀장을 다시 눌렀다 (선착 분대는 고른 지휘관을 다시) → 분대 편성 둥근 버튼 (2026-11-16)
 signal squad_menu(squad_id: int, screen_pos: Vector2)
+## 숫자키를 두 번 눌러 그 조로 화면을 옮긴다 (2026-12-18 묶음 3)
+signal group_jump(crew_id: int)
 
 const DRAG_THRESHOLD_PX := 6.0
 ## 안전구역을 지정하면 이어서 임시의료소 찍기로 넘어간다 (구조자 둘 곳 카드에서 시작했을 때 — 지휘관 명령 칸을 다시 찾지 않게)
@@ -150,6 +152,9 @@ var _drag_rect := Rect2()
 var _zone_from := Vector2(-1, -1)
 ## 팀 초상 줄 순서 (TeamStrip.crews) — 숫자키 1~9
 var team_order: Callable
+## 숫자키 두 번 누름 판정: 지난번 고른 조와 그 실제 시각(초)
+var _last_group_id := -1
+var _last_group_at := -1.0e9
 ## 노란 진입구 우클릭 허용 거리 (칸)
 const ENTRY_PICK_CELLS := 3.0
 ## 급수가 연결된 차 옮기기: 같은 곳(이 칸 안)을 이 시간(실제 ms) 안에 다시 우클릭하면 옮긴다 — 화면 설정값
@@ -959,14 +964,30 @@ func _update_cursor() -> void:
 		Input.set_default_cursor_shape(shape)
 
 
-## 숫자키 1~9: 팀 초상 줄 순서의 조를 고른다 (P10-1). 질문 카드가 떠 있으면 1~4는 카드가 먼저 받는다
+## 숫자키 1~9: 팀 초상 줄 순서의 조를 고른다 (P10-1). 질문 카드가 떠 있으면 1~4는 카드가 먼저 받는다.
+## (2026-12-18 묶음 3, 스타크래프트 관례) 같은 숫자를 group_double_tap_s 안에 두 번 누르면 화면이 그 조로 간다(group_jump),
+## Shift+숫자는 지금 고른 조에 더한다 (이미 있으면 뺀다)
 func _handle_group_key(event: InputEventKey) -> void:
 	if event.keycode < KEY_1 or event.keycode > KEY_9 or event.ctrl_pressed or not team_order.is_valid():
 		return
 	var order: Array = team_order.call()
 	var n := event.keycode - KEY_1
 	if n < order.size():
-		_set_selection([int(order[n])] as Array[int], [] as Array[int])
+		var id := int(order[n])
+		if event.shift_pressed:
+			var ids: Array[int] = selected.duplicate()
+			if id in ids:
+				ids.erase(id)
+			else:
+				ids.append(id)
+			_set_selection(ids, [] as Array[int])
+		else:
+			var now := Time.get_ticks_msec() / 1000.0
+			if id == _last_group_id and now - _last_group_at <= _view_params().group_double_tap_s:
+				group_jump.emit(id)
+			_set_selection([id] as Array[int], [] as Array[int])
+			_last_group_id = id
+			_last_group_at = now
 	get_viewport().set_input_as_handled()
 
 

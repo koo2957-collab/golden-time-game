@@ -98,7 +98,7 @@
     "emergency_exit": {"file": "res://assets/audio/voice/emergency_exit.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 20.0, "say": "긴급탈출! 긴급탈출! 긴급탈출!", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '긴급탈출' 확인"}
   },
   "events": {
-    "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다. 값이 {sound, seen_only} 이면 건물 안에서만 들리는 사건이라 지금 보이는 곳일 때만 낸다 (2026-12-18 — 창 깨짐·붕괴·폭발처럼 밖에서도 들리는 큰 소리는 늘 낸다)",
+    "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다. 값이 {sound, seen_only} 이면 건물 안에서만 들리는 사건이라 지금 보이는 곳일 때만 낸다 (2026-12-18 — 창 깨짐·붕괴·폭발처럼 밖에서도 들리는 큰 소리는 늘 낸다). shake_px·shake_s: 큰 사건은 화면도 짧게 흔든다 (2026-12-18 묶음 3, 게임 설정값 — 화면 px·초, 화면 설정 '화면 흔들림'으로 끌 수 있다)",
     "air_alarm": "air_alarm",
     "mayday": "mayday",
     "ff_down": "mayday",
@@ -107,10 +107,10 @@
     "window_vented": "glass_break",
     "door_forced": "door_force",
     "door_burnt_through": {"sound": "wood_crack", "seen_only": true},
-    "collapse": "collapse",
-    "backdraft": "blast",
-    "gas_explosion": "blast",
-    "flashover": {"sound": "flashover_roar", "seen_only": true}
+    "collapse": {"sound": "collapse", "shake_px": 8, "shake_s": 0.5},
+    "backdraft": {"sound": "blast", "shake_px": 12, "shake_s": 0.6},
+    "gas_explosion": {"sound": "blast", "shake_px": 12, "shake_s": 0.6},
+    "flashover": {"sound": "flashover_roar", "seen_only": true, "shake_px": 5, "shake_s": 0.4}
   },
   "bus_effects": {
     "note": "갈래에 거는 효과 (AudioSettings). 무전 갈래: 낮은 음·높은 음을 깎고 살짝 찌그러뜨리고(overdrive) 비트를 깎아(lofi — 디지털 무전기처럼 거칠게) 무전기 소리로 — 송신음·목소리·잡음 모두. 게임 설정값",

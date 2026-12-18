@@ -69,6 +69,8 @@ var split_info_width_px := 240.0
 var split_glide_s := 0.8
 ## 360° 둘러보는 동안 화면이 지휘관에게 다가가는 빠르기 (1초에 남은 거리를 이 비율로 줄인다, 0이면 따라가지 않음)
 var tour_follow_rate := 3.0
+## 숫자키를 이 시간(실제 초) 안에 두 번 누르면 그 조로 화면 이동 (2026-12-18 묶음 3, 스타크래프트 관례)
+var group_double_tap_s := 0.35
 var floor_slide_s := 0.35
 ## 멈춘 지휘관이 건물 쪽으로 몸을 돌릴 때 45°마다 걸리는 실제 초 (2026-12-12 사용자 결정, 0이면 바로)
 var commander_turn_step_s := 0.09
@@ -215,6 +217,7 @@ func apply(data: Dictionary) -> void:
 	split_info_width_px = float(_value(data, "split_info_width_px", split_info_width_px))
 	split_glide_s = float(_value(data, "split_glide_s", split_glide_s))
 	tour_follow_rate = float(_value(data, "tour_follow_rate", tour_follow_rate))
+	group_double_tap_s = float(_value(data, "group_double_tap_s", group_double_tap_s))
 	floor_slide_s = float(_value(data, "floor_slide_s", floor_slide_s))
 	commander_turn_step_s = float(_value(data, "commander_turn_step_s", commander_turn_step_s))
 	floor_toast_s = float(_value(data, "floor_toast_s", floor_toast_s))

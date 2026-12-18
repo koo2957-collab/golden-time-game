@@ -303,6 +303,21 @@ func _run() -> void:
 	_check("숫자 1 → 팀 초상 줄 첫 팀 (P10-1)", sel.selected, [world.hud.team_strip.crews()[0]])
 	_key(KEY_3)
 	_check("숫자 3 → 셋째 팀", sel.selected, [world.hud.team_strip.crews()[2]])
+	# 2026-12-18 묶음 3: 같은 숫자 두 번 = 그 조로 화면 이동, Shift+숫자 = 더하기
+	var jumps := [0]
+	var on_jump := func(_id: int) -> void: jumps[0] += 1
+	sel.group_jump.connect(on_jump)
+	_key(KEY_3)
+	_check("숫자 3 두 번 → 그 조로 화면 이동", jumps[0], 1)
+	sel.group_jump.disconnect(on_jump)
+	_key(KEY_1, false, true)
+	var both: Array[int] = [world.hud.team_strip.crews()[2], world.hud.team_strip.crews()[0]]
+	both.sort()
+	var got: Array[int] = sel.selected.duplicate()
+	got.sort()
+	_check("Shift+1 → 첫 팀을 더함", got, both)
+	_key(KEY_1, false, true)
+	_check("Shift+1 다시 → 뺌", sel.selected, [world.hud.team_strip.crews()[2]])
 
 	# R16: 시작은 외부 보기. PgUp 순서는 외부 보기 → 1층 단면 → 2층
 	_check("시작은 외부 보기", [world.view_level, world.exterior_view, world.iso_view.exterior], [1, true, true])
@@ -895,11 +910,12 @@ func _quiet_option(step: Dictionary) -> int:
 	return 0
 
 
-func _key(keycode: Key, ctrl := false) -> void:
+func _key(keycode: Key, ctrl := false, shift := false) -> void:
 	var k := InputEventKey.new()
 	k.keycode = keycode
 	k.physical_keycode = keycode
 	k.ctrl_pressed = ctrl
+	k.shift_pressed = shift
 	k.pressed = true
 	root.push_input(k, true)
 

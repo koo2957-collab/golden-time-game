@@ -465,6 +465,7 @@ func test_scene_event_sounds() -> void:
 	sd._step_events()
 	for id in ["glass_break", "door_force", "collapse", "blast"]:
 		assert_true(id in sd.played, "%s 소리 (%s)" % [id, sd.played])
+	assert_eq(sd.shakes, 2, "붕괴·백드래프트는 화면도 흔든다 (묶음 3)")
 	# 아무도 못 보는 곳의 플래시오버·문 소손은 소리 없음 (정보 안개)
 	sim.perception.enabled = true
 	sim.perception.visible_now.fill(0)

@@ -84,6 +84,8 @@ var _loop_players: Dictionary = {}
 var loop_gain: Dictionary = {}
 var loop_target: Dictionary = {}
 var _loop_check := 0.0
+## 사건으로 화면을 흔든 횟수 (테스트·점검용)
+var shakes := 0
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -472,6 +474,10 @@ func _step_events() -> void:
 			if bool(v.get("seen_only", false)) and not event_seen(e):
 				continue
 			play(str(v.get("sound", "")))
+			# 큰 사건은 화면도 짧게 흔든다 (2026-12-18 묶음 3 — 화면 설정에서 끌 수 있다, RtsCamera.shake)
+			if float(v.get("shake_px", 0.0)) > 0.0:
+				EventBus.screen_shake_requested.emit(float(v.shake_px), float(v.get("shake_s", 0.4)))
+				shakes += 1
 		else:
 			play(str(v))
 

@@ -167,6 +167,7 @@ func _ready() -> void:
 	# 팀 카드·상황판에 끌어다 놓아 임무 주기는 없앴다 (2026-11-17 — 임무는 층 우클릭 지시 창 하나로)
 	hud.radio_log.jump.connect(_jump_to_crew)
 	hud.team_strip.jump.connect(_jump_to_crew)
+	selection.group_jump.connect(_jump_to_crew)
 	hud.team_strip.picked.connect(func(id: int) -> void: selection._set_selection([id] as Array[int], [] as Array[int]))
 	selection.team_order = hud.team_strip.crews
 	hud.command_ui.team_selected.connect(_on_team_selected)

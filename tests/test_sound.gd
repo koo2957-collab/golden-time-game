@@ -25,7 +25,9 @@ func test_data_valid() -> void:
 			assert_true((file != "" and ResourceLoader.exists(file)) or str(s.get("gen", "")) in SoundSynth.KINDS, "%s 파일이 있거나 만들 수 있다" % id)
 	for t: String in d.events:
 		if t != "note":
-			assert_true(d.sounds.has(str(d.events[t])), "사건 %s → 있는 소리 %s" % [t, d.events[t]])
+			var v: Variant = d.events[t]
+			var sid := str(v.get("sound", "")) if v is Dictionary else str(v)
+			assert_true(d.sounds.has(sid), "사건 %s → 있는 소리 %s" % [t, sid])
 	for m: String in d.music:
 		if m != "note":
 			var f := str(d.music[m].get("file", ""))
@@ -447,4 +449,68 @@ func test_scba_whistle_each_breath() -> void:
 		ff.on_air = false
 	sd._step_whistle(130.0)
 	assert_eq([sd.played.count("scba_whistle"), sd.whistling.size()], [4, 0], "밖으로 나오면 멈춤")
+	sd.free()
+
+
+## 현장 효과음 (2026-12-18 묶음 2): 창 깨짐·문 강제 개방·붕괴·폭발은 늘, 건물 안 사건(문이 타서 뚫림·플래시오버)은 보이는 곳일 때만
+func test_scene_event_sounds() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var start := sim.events.entries.size()
+	sim.events.add(sim.clock.tick, "window_broken", {"room": "거실", "opening": 0})
+	sim.events.add(sim.clock.tick, "door_forced", {"opening": 0})
+	sim.events.add(sim.clock.tick, "collapse", {})
+	sim.events.add(sim.clock.tick, "backdraft", {"room": "거실"})
+	sd._step_events()
+	for id in ["glass_break", "door_force", "collapse", "blast"]:
+		assert_true(id in sd.played, "%s 소리 (%s)" % [id, sd.played])
+	# 아무도 못 보는 곳의 플래시오버·문 소손은 소리 없음 (정보 안개)
+	sim.perception.enabled = true
+	sim.perception.visible_now.fill(0)
+	var door := -1
+	for o in sim.fire.openings:
+		# 안쪽 문 (바깥 출입문은 밖에서 보여 소리가 난다)
+		if o.kind == Opening.Kind.DOOR and o.room_b != Opening.OUTSIDE:
+			door = o.index
+			break
+	var room := sim.fire.comps[0].display_name()
+	sim.events.add(sim.clock.tick, "door_burnt_through", {"opening": door, "level": 1})
+	sim.events.add(sim.clock.tick, "flashover", {"room": room})
+	sd._step_events()
+	assert_true(not "wood_crack" in sd.played and not "flashover_roar" in sd.played, "보이지 않는 곳의 소리는 없음 (%s)" % [sd.played])
+	assert_true(not sd.event_seen({"opening": door}), "개구부가 보이지 않음")
+	assert_true(sd.event_seen({}), "자리를 모르면 낸다")
+	sim.events.entries.resize(start)
+	sd._seen = start
+	# 파일 소리는 실제로 읽힌다, 반복 현장음은 반복
+	assert_true(sd.stream_of("glass_break") != null, "유리 깨짐 파일 읽음")
+	var w := sd.stream_of("water_spray")
+	assert_true(w is AudioStreamOggVorbis and (w as AudioStreamOggVorbis).loop, "물줄기는 반복")
+	sd.free()
+
+
+## 반복 현장음 (2026-12-18): 물이 나가는 수관이 있으면 물줄기·펌프, 화면 정보가 없으면 조용
+func test_water_and_pump_loops() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var quiet := sd.loop_loudness()
+	assert_eq(float(quiet.water_spray) + float(quiet.pump) + float(quiet.steam), 0.0, "화면 정보가 없으면 조용")
+	sd.view_fn = func() -> Dictionary: return {"level": 1, "interior": false}
+	assert_eq(float(sd.loop_loudness().water_spray), 0.0, "물이 안 나가면 물줄기 없음")
+	var h := HoseLine.new()
+	h.points.append(Vector3i(5, 5, 1))
+	h.spraying = true
+	h.flow_fraction = 1.0
+	sim.water.hoses.append(h)
+	var outside := sd.loop_loudness()
+	assert_true(float(outside.water_spray) > 0.0 and float(outside.pump) > 0.0, "물이 나가면 물줄기·펌프 (%s)" % outside)
+	sd.view_fn = func() -> Dictionary: return {"level": 1, "interior": true}
+	var inside := sd.loop_loudness()
+	assert_true(float(inside.water_spray) > float(outside.water_spray), "내부 화면은 물줄기가 크게")
+	assert_true(float(inside.pump) < float(outside.pump), "내부 화면은 펌프가 작게")
+	sd.view_fn = func() -> Dictionary: return {"level": 9, "interior": true}
+	assert_eq(float(sd.loop_loudness().water_spray), 0.0, "다른 층 관창은 안 들림")
+	sim.water.hoses.erase(h)
 	sd.free()

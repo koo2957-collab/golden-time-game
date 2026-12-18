@@ -23,7 +23,12 @@
     "crisis_hold_s": {"value": 45.0, "source": "게임 설정값", "note": "위기 보고를 들은 뒤 위기 곡을 유지하는 실제 시간(초)"},
     "scba_whistle_breath_s": {"value": 3.5, "source": "게임 설정값", "note": "공기호흡기 경보 호루라기가 다시 울리는 간격 = 숨 한 번 (실제 시각 초, 배속이면 그만큼 짧게). 분당 약 17회 호흡"},
     "scba_whistle_max": {"value": 2, "source": "게임 설정값", "note": "호루라기를 한꺼번에 내는 대원 수 — 고른 조·보이는 층의 대원 먼저 (여러 조가 함께 울리면 시끄럽다)"},
-    "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"}
+    "sample_rate": {"value": 22050, "source": "게임 설정값", "note": "만드는 소리(gen)의 표본 수/초 — 사무용 PC 메모리"},
+    "loop_fade_s": {"value": 0.8, "source": "게임 설정값", "note": "반복 현장음(물줄기·펌프·지글) 크기가 바뀔 때 따라가는 시간 (2026-12-18)"},
+    "water_ref_lines": {"value": 1.5, "source": "게임 설정값", "note": "물줄기·펌프 소리 크기 = 1 − e^(−물이 나가는 수관 수 ÷ 이 값). 1선이면 약 0.5, 3선이면 약 0.86"},
+    "water_outside_factor": {"value": 0.5, "source": "게임 설정값", "note": "외부 화면에서 물줄기·지글 소리를 이 배율로 작게"},
+    "pump_inside_factor": {"value": 0.25, "source": "게임 설정값", "note": "내부 화면에서 펌프차 엔진·펌프 소리를 이 배율로 작게 (차는 밖에 있다)"},
+    "steam_ref_kw": {"value": 800, "source": "게임 설정값", "note": "지글 소리 크기 = 1 − e^(−보이는 방에서 물이 식히는 열량(kW) ÷ 이 값)"}
   },
   "sounds": {
     "fire": {
@@ -71,7 +76,16 @@
       "params": {"hz": 880, "on_s": 0.06, "off_s": 0.05, "count": 2},
       "source": "게임 설정값 — 임시 합성음(대원이 판단을 물어 옴)"
     },
-    "sachil": {"files": ["res://assets/audio/voice/sachil_1.wav", "res://assets/audio/voice/sachil_2.wav", "res://assets/audio/voice/sachil_3.wav"], "bus": "Radio", "volume_db": -2.0, "cooldown_s": 0.8, "say": "사칠 (무전 약어: 알았다)", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 50c6bf21-e836-4e56-bb87-af9e12f7326c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '사칠' 확인"},
+    "glass_break": {"files": ["res://assets/audio/sfx/glass_break_1.ogg", "res://assets/audio/sfx/glass_break_2.ogg", "res://assets/audio/sfx/glass_break_3.ogg", "res://assets/audio/sfx/glass_break_4.ogg"], "bus": "SFX", "volume_db": -6.0, "cooldown_s": 0.6, "source": "CC0 — 1~3: Lavender 'CC0 Breaking, Falling & Hit SFX'(bfh1_glass_breaking_01~03), github.com/Robj1925/free-sfx-library 에서 받음 / 4: Meta Oculus Audio Pack(GLASBrk_WindowPaneSmallBreak_OS_01), github.com/facebookincubator/Meta-open-sound. 2026-12-18 받음 (C:/_game_refs/README_자료목록.md)"},
+    "door_force": {"files": ["res://assets/audio/sfx/door_force_1.ogg", "res://assets/audio/sfx/door_force_2.ogg"], "bus": "SFX", "volume_db": -5.0, "cooldown_s": 0.8, "source": "CC0 — Lavender 'CC0 Wood & Metal SFX'(wood_breaking_01·02), github.com/Robj1925/free-sfx-library. 2026-12-18 받음"},
+    "wood_crack": {"files": ["res://assets/audio/sfx/wood_crack_1.ogg", "res://assets/audio/sfx/wood_crack_2.ogg"], "bus": "SFX", "volume_db": -6.0, "cooldown_s": 1.5, "source": "CC0 — Lavender 'CC0 Wood & Metal SFX'(wood_cracking_01·02), github.com/Robj1925/free-sfx-library. 2026-12-18 받음"},
+    "collapse": {"files": ["res://assets/audio/sfx/collapse_1.ogg", "res://assets/audio/sfx/collapse_2.ogg", "res://assets/audio/sfx/collapse_3.ogg"], "bus": "SFX", "volume_db": -3.0, "cooldown_s": 2.0, "source": "CC0 — Lavender 'CC0 Breaking, Falling & Hit SFX'(bfh1_falling_01·02, bfh1_breaking_01), github.com/Robj1925/free-sfx-library. 2026-12-18 받음"},
+    "blast": {"file": "res://assets/audio/sfx/blast.ogg", "bus": "SFX", "volume_db": -3.0, "cooldown_s": 2.0, "source": "CC0 — Lavender '100 CC0 SFX'(explosion), github.com/Robj1925/free-sfx-library. 2026-12-18 받음. 백드래프트·가스 폭발"},
+    "flashover_roar": {"file": "res://assets/audio/sfx/blast.ogg", "bus": "SFX", "volume_db": -10.0, "cooldown_s": 4.0, "source": "CC0 — blast 와 같은 파일을 작게 (플래시오버는 폭발이 아니라 방 전체가 한꺼번에 불붙는 '훅' 소리)"},
+    "water_spray": {"file": "res://assets/audio/sfx/water_spray_loop.ogg", "bus": "Ambience", "loop": true, "volume_db": -6.0, "source": "CC0 — Lavender '30 CC0 SFX Loops'(water_flowing), github.com/Robj1925/free-sfx-library. 2026-12-18 받음. 관창에서 물이 나가는 동안 반복"},
+    "pump": {"file": "res://assets/audio/sfx/pump_loop.ogg", "bus": "Ambience", "loop": true, "volume_db": -10.0, "source": "CC0 — Lavender '30 CC0 SFX Loops'(pump_01), github.com/Robj1925/free-sfx-library. 2026-12-18 받음. 펌프차가 송수하는 동안 반복 (실제 펌프차 녹음으로 바꿀 수 있다)"},
+    "steam": {"file": "res://assets/audio/sfx/steam_loop.ogg", "bus": "Ambience", "loop": true, "volume_db": -8.0, "source": "CC0 — Lavender '30 CC0 SFX Loops'(water_boiling), github.com/Robj1925/free-sfx-library. 2026-12-18 받음. 물이 불을 식힐 때 지글거림"},
+    "sachil": {"files":["res://assets/audio/voice/sachil_1.wav", "res://assets/audio/voice/sachil_2.wav", "res://assets/audio/voice/sachil_3.wav"], "bus": "Radio", "volume_db": -2.0, "cooldown_s": 0.8, "say": "사칠 (무전 약어: 알았다)", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 50c6bf21-e836-4e56-bb87-af9e12f7326c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '사칠' 확인"},
     "saryuk": {"file": "res://assets/audio/voice/saryuk.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 2.0, "say": "사륙? (무전 약어: 알았나)", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '사륙' 확인"},
     "cheolsu": {"file": "res://assets/audio/voice/cheolsu.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 2.0, "say": "철수!", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '철수' 확인"},
     "arr_jinap": {"file": "res://assets/audio/voice/arr_jinap.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 3.0, "say": "진압대, 현장 도착.", "source": "Suno 음성(speech) — 2026-12-08 이 게임용으로 생성(Pro 요금제: 상업 이용 가능, 다운로드 크레딧으로 받음), 곡 id 1007e5ec-7306-4061-bcf5-1c5267d77015 에서 한 문장을 잘라 '○○,'와 '현장 도착' 사이를 0.25초로 줄임(24kHz 모노). 목소리: 30대 남자, 힘찬 목소리. Suno 듣기로 발음 확인"},
@@ -84,11 +98,19 @@
     "emergency_exit": {"file": "res://assets/audio/voice/emergency_exit.wav", "bus": "Radio", "volume_db": -2.0, "cooldown_s": 20.0, "say": "긴급탈출! 긴급탈출! 긴급탈출!", "source": "Suno 음성(speech) — 2026-12-07 이 게임용으로 생성(Pro 요금제: 상업 이용 가능), 곡 id 8b6531ca-2e1a-419d-8ba5-18de04fd6a7c 에서 낱말만 잘라 냄(24kHz 모노). Suno 받아쓰기로 '긴급탈출' 확인"}
   },
   "events": {
-    "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다",
+    "note": "시뮬레이션 사건 종류 → 소리. 같은 소리는 cooldown_s 안에 다시 내지 않는다. 값이 {sound, seen_only} 이면 건물 안에서만 들리는 사건이라 지금 보이는 곳일 때만 낸다 (2026-12-18 — 창 깨짐·붕괴·폭발처럼 밖에서도 들리는 큰 소리는 늘 낸다)",
     "air_alarm": "air_alarm",
     "mayday": "mayday",
     "ff_down": "mayday",
-    "card_asked": "card_ping"
+    "card_asked": "card_ping",
+    "window_broken": "glass_break",
+    "window_vented": "glass_break",
+    "door_forced": "door_force",
+    "door_burnt_through": {"sound": "wood_crack", "seen_only": true},
+    "collapse": "collapse",
+    "backdraft": "blast",
+    "gas_explosion": "blast",
+    "flashover": {"sound": "flashover_roar", "seen_only": true}
   },
   "bus_effects": {
     "note": "갈래에 거는 효과 (AudioSettings). 무전 갈래: 낮은 음·높은 음을 깎고 살짝 찌그러뜨리고(overdrive) 비트를 깎아(lofi — 디지털 무전기처럼 거칠게) 무전기 소리로 — 송신음·목소리·잡음 모두. 게임 설정값",

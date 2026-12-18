@@ -15,6 +15,9 @@ extends Node
 ##     무엇을 낼지는 sounds.json voice_lines. 앞뒤로 무전 시작·끝 소리 (이미 무전 중이면 그 소리)
 ##   - 공기호흡기 경보 호루라기 (2026-12-11 사용자 결정): 건물 안에서 55bar 아래인 대원이 숨 쉴 때마다(scba_whistle_breath_s) —
 ##     용기를 갈거나 밖으로 나올 때까지. 고른 조·보이는 층의 대원 먼저 scba_whistle_max 명까지
+##   - 현장 효과음 (2026-12-18 사용자 결정 — 묶음 2, CC0 공개 소리): 창 깨짐·문 강제 개방·붕괴·폭발 같은 사건 소리(events 표).
+##     건물 안에서만 들리는 사건(seen_only)은 지금 보이는 곳일 때만 — 모르는 일은 소리도 없다.
+##     반복 현장음(loops): 물줄기(관창에서 물이 나가는 수관 수), 펌프(펌프차에서 송수 중), 지글(보이는 방에서 물이 불을 식히는 열량)
 ## 같은 소리는 한 번 만들어(또는 읽어) 둔다. 한꺼번에 내는 효과음은 max_voices 까지.
 
 var sim: SimWorld
@@ -76,6 +79,11 @@ var selected_fn: Callable
 var whistling: Array[Firefighter] = []
 ## 대원(인스턴스 id) → 다음 숨 시각 (실제 시각 초)
 var _breath_at: Dictionary = {}
+## 반복 현장음 (2026-12-18): 소리 id → AudioStreamPlayer, 지금 크기(0~1), 목표 크기
+var _loop_players: Dictionary = {}
+var loop_gain: Dictionary = {}
+var loop_target: Dictionary = {}
+var _loop_check := 0.0
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -108,6 +116,7 @@ func _process(delta: float) -> void:
 		return
 	_step_siren(delta)
 	_step_fire(delta)
+	_step_loops(delta)
 	_step_radio()
 	_step_voice(Time.get_ticks_msec() / 1000.0)
 	_step_events()
@@ -151,6 +160,9 @@ func stream_of(id: String) -> AudioStream:
 		file = str(spec.files[0])
 	if file != "" and ResourceLoader.exists(file):
 		s = load(file)
+		# 반복 현장음 파일 (ogg 는 가져오기 기본값이 한 번 재생)
+		if bool(spec.get("loop", false)) and s is AudioStreamOggVorbis:
+			(s as AudioStreamOggVorbis).loop = true
 	elif spec.has("gen"):
 		s = SoundSynth.make(str(spec.gen), spec.get("params", {}), int(_mix("sample_rate", 22050)))
 	_streams[id] = s
@@ -449,10 +461,107 @@ func _step_events() -> void:
 		_seen = entries.size()
 	var table: Dictionary = AudioSettings.data().get("events", {})
 	while _seen < entries.size():
-		var t := str(entries[_seen].get("type", ""))
+		var e: Dictionary = entries[_seen]
+		var t := str(e.get("type", ""))
 		_seen += 1
-		if t != "note" and table.has(t):
-			play(str(table[t]))
+		if t == "note" or not table.has(t):
+			continue
+		# 값이 {"sound", "seen_only"} 이면 건물 안에서만 들리는 사건 — 지금 보이는 곳일 때만 (2026-12-18)
+		var v: Variant = table[t]
+		if v is Dictionary:
+			if bool(v.get("seen_only", false)) and not event_seen(e):
+				continue
+			play(str(v.get("sound", "")))
+		else:
+			play(str(v))
+
+
+## 사건 자리가 지금 보이는가 (opening → 그 개구부 칸, room → 그 방). 자리를 모르면 true
+func event_seen(e: Dictionary) -> bool:
+	var p := sim.perception
+	if e.has("opening"):
+		var oi := int(e.opening)
+		if oi < 0 or oi >= sim.fire.openings.size():
+			return true
+		var o: Opening = sim.fire.openings[oi]
+		for cell in o.cells:
+			# 개구부 칸은 벽 줄이라 양옆 칸도 본다
+			for d: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+				var c := cell + d
+				if sim.building.in_bounds(c.x, c.y) and p.is_visible(o.level, c.x, c.y):
+					return true
+		return false
+	if e.has("room"):
+		for c in sim.fire.comps:
+			if c.display_name() == str(e.room):
+				return p.room_visible(c)
+	return true
+
+
+## 반복 현장음: 목표 크기를 가끔 세고, 크기를 부드럽게 따라가며 켜고 끈다
+func _step_loops(delta: float) -> void:
+	_loop_check -= delta
+	if _loop_check <= 0.0:
+		_loop_check = _mix("fire_check_s", 0.25)
+		loop_target = loop_loudness()
+	var speed := 1.0 / maxf(0.05, _mix("loop_fade_s", 0.8))
+	for id: String in loop_target:
+		var g := move_toward(float(loop_gain.get(id, 0.0)), float(loop_target[id]), speed * delta)
+		loop_gain[id] = g
+		var p: AudioStreamPlayer = _loop_players.get(id)
+		if g <= 0.01:
+			if p != null and p.playing:
+				p.stop()
+			continue
+		if p == null:
+			var s := stream_of(id)
+			if s == null:
+				continue
+			p = AudioStreamPlayer.new()
+			p.bus = str(_sound(id).get("bus", "Ambience"))
+			p.stream = s
+			add_child(p)
+			_loop_players[id] = p
+		if not p.playing:
+			p.play()
+			_log(id)
+		p.volume_db = linear_to_db(g) + float(_sound(id).get("volume_db", 0.0))
+
+
+## 반복 현장음 목표 크기 0~1 {water_spray, pump, steam}. 끝났거나 화면 정보가 없으면 모두 0
+## - 물줄기: 관창에서 지금 물이 나가는 수관 (내부 화면은 고른 층의 관창만, 외부 화면은 모두를 작게)
+## - 펌프: 펌프차에서 송수 중인 수관 (외부 화면은 크게, 내부 화면은 작게)
+## - 지글: 보이는 방에서 물이 불을 식히는 열량 (내부 화면은 고른 층, 외부 화면은 작게)
+func loop_loudness() -> Dictionary:
+	var out := {"water_spray": 0.0, "pump": 0.0, "steam": 0.0}
+	if sim == null or sim.ended() or not view_fn.is_valid():
+		return out
+	var view: Dictionary = view_fn.call()
+	var interior := bool(view.get("interior", false))
+	var lv := int(view.get("level", 1))
+	var lines := 0.0
+	var pumping := 0.0
+	for h in sim.water.hoses:
+		if not h.spraying:
+			continue
+		if h.outlet < 0:
+			pumping += maxf(h.flow_fraction, 0.3)
+		var nz_level: int = h.points.back().z if not h.points.is_empty() else lv
+		if interior and nz_level != lv and not h.exterior:
+			continue
+		lines += maxf(h.flow_fraction, 0.3)
+	var water := 1.0 - exp(-lines / maxf(0.1, _mix("water_ref_lines", 1.5)))
+	out.water_spray = water if interior else water * _mix("water_outside_factor", 0.5)
+	var pump := 1.0 - exp(-pumping / maxf(0.1, _mix("water_ref_lines", 1.5)))
+	out.pump = pump * (_mix("pump_inside_factor", 0.25) if interior else 1.0)
+	var kw := 0.0
+	for c in sim.fire.comps:
+		if c.cooling_kw <= 0.0 or (interior and c.level != lv) or not sim.perception.room_visible(c):
+			continue
+		kw += c.cooling_kw
+	var steam := 1.0 - exp(-kw / maxf(1.0, _mix("steam_ref_kw", 800.0)))
+	out.steam = steam if interior else steam * _mix("water_outside_factor", 0.5)
+	return out
 
 
 ## 호루라기를 낼 대원: 건물 안에서 공기호흡기로 숨 쉬는 중이고 55bar 아래. 고른 조 → 보이는 층 → 공기 적은 순, scba_whistle_max 명까지

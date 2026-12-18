@@ -1677,6 +1677,10 @@ func _draw_layer() -> void:
 		for w in sim.command.survey.witnesses:
 			if w.present(sim.clock.tick):
 				_bucket(buckets, w.pos, w)
+		# 구경꾼 (그림만 — 통제선 밖 보도, 2026-12-18)
+		var crowd := _onlookers()
+		for i in crowd.size():
+			_bucket(buckets, crowd[i].pos, {"onlooker": i})
 		# 운전원 (소화전 점령·급수 연결 중에만 차에서 내려 있다)
 		for v in sim.units.vehicles:
 			var dl := _driver_layout(v)
@@ -1746,10 +1750,13 @@ func _draw_layer() -> void:
 			group.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0])
 			for item: Array in group:
 				var mass: bool = item[1] is Dictionary and item[1].has("rect")
-				if skip_live and not (item[1] is Witness or mass):
+				var crowd_i: int = int(item[1].onlooker) if item[1] is Dictionary and item[1].has("onlooker") else -1
+				if skip_live and not (item[1] is Witness or mass or crowd_i >= 0):
 					continue
 				if mass:
 					SurroundDraw.draw_chunk(self, item[1])
+				elif crowd_i >= 0:
+					_draw_onlooker(crowd_i)
 				elif item[1] is Dictionary:
 					if not skip_live:
 						if item[1].has("fan"):
@@ -5276,6 +5283,28 @@ func _draw_witness(w: Witness) -> void:
 		_draw_figure(w.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 	var label := proj.to_screen(w.pos, UNIT_LABEL_M)
 	draw_string(PlanStyle.font(), label + Vector2(-60, 0), "관계인 · %s" % w.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, PlanStyle.WITNESS_HEAD)
+
+
+## 구경꾼 자리 (지도 자료로 한 번만 고른다 — Onlookers)
+var _crowd: Array = []
+var _crowd_ready := false
+
+
+func _onlookers() -> Array:
+	if not _crowd_ready:
+		_crowd_ready = true
+		_crowd = Onlookers.place(sim.building, _footprint.get(_first_level, Rect2i()))
+	return _crowd
+
+
+## 구경꾼: 시민 그림이 건물 쪽을 보고 서서 숨쉰다 (이름표 없음 — 관계인과 구별)
+func _draw_onlooker(i: int) -> void:
+	var o: Dictionary = _crowd[i]
+	var feet := proj.to_screen(o.pos, 0.0)
+	_contact_shadow(feet, 10, 5, 0.3)
+	var art := SpriteArt.citizen_set(str(o.kind))
+	if art == null or not art.draw(self, "idle", int(o.dir), SpriteArt.frame_at("idle", art.frames("idle"), float(o.phase)), feet):
+		_draw_figure(o.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 
 
 ## 공기호흡기 잔량 막대 (경보 이하면 빨강)

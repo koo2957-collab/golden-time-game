@@ -1,0 +1,12 @@
+{
+  "_source": "화면 설정 — 2026-12-18 사용자 결정(묶음 4): 구경꾼은 그림만. 통제선 밖 보도에 몰려 서서 건물을 바라본다. 시뮬레이션·평가와 상관없음 (scripts/ui/onlookers.gd)",
+  "count": {"value": 7, "source": "화면 설정", "note": "구경꾼 수"},
+  "min_dist_m": {"value": 15.0, "source": "화면 설정", "note": "건물 바닥 둘레에서 이 거리(m)보다 가까이는 서지 않는다 — 통제선 밖 (게임 설정값, SOP 조항 아님)"},
+  "max_dist_m": {"value": 40.0, "source": "화면 설정", "note": "이보다 멀면 화면에 잘 안 보인다"},
+  "keep_clear_m": {"value": 1.5, "source": "화면 설정", "note": "현장지휘소·구급 자리 같은 구역과 소화전 둘레를 이만큼 비운다"},
+  "spacing_m": {"value": 0.8, "source": "화면 설정", "note": "구경꾼끼리 떨어진 거리 — 몰려 선 모습"},
+  "groups": {"value": 2, "source": "화면 설정", "note": "구경꾼 무리 수"},
+  "group_gap_m": {"value": 12.0, "source": "화면 설정", "note": "무리끼리 떨어진 거리"},
+  "jitter_m": {"value": 0.6, "source": "화면 설정", "note": "무리 가운데에서 가까운 순으로 고를 때 섞는 거리 (줄지어 서지 않게)"},
+  "kinds": ["man", "woman", "man", "grandma", "woman", "child", "man"]
+}

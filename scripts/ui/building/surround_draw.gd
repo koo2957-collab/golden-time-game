@@ -155,11 +155,21 @@ static func prop_mesh(proj: IsoProjection, ch: Dictionary) -> Dictionary:
 	var pm := {"pts": PackedVector2Array(), "uvs": PackedVector2Array(), "cols": PackedColorArray(), "idx": PackedInt32Array()}
 	var r: Rect2 = ch.rect
 	if item.kind == "park":
+		# 나무 + 벤치·화단 (2026-12-18 묶음 4): 화면에서 뒤(위)에 있는 것부터 그린다
+		var parts: Array = []
 		for t: Array in item.get("trees", []):
 			var at := Vector2(float(t[0]), float(t[1]))
-			if r.has_point(at):
-				var tree := PropArt.tree_at(at)
-				PropArt.add(pm.pts, pm.uvs, pm.cols, pm.idx, tree, 0, proj.turn, proj.to_screen(at, 0.0), 1.0, PropArt.tint_of(tree))
+			parts.append({"name": PropArt.tree_at(at), "at": at, "dir": 0})
+		parts.append_array(PropArt.park_extras(item))
+		var shown: Array = []
+		for pt: Dictionary in parts:
+			if r.has_point(pt.at):
+				pt["feet"] = proj.to_screen(pt.at, 0.0)
+				shown.append(pt)
+		shown.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.feet.y < b.feet.y)
+		for pt: Dictionary in shown:
+			var nm := str(pt.name)
+			PropArt.add(pm.pts, pm.uvs, pm.cols, pm.idx, nm, int(pt.dir), proj.turn, pt.feet, 1.0, PropArt.tint_of(nm))
 	elif prop(item):
 		var at := Vector2(item.rect.position) + Vector2(0.5, 0.5)
 		if r.has_point(at):

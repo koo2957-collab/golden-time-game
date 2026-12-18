@@ -1,6 +1,6 @@
 {
   "_source": "화면 설정 — 2026-12-12 사용자 결정: 실사 느낌. 나무 2종·가로등은 tools/blender/build_props.py 가 Blender 에서 만들고(나무 잎·껍질은 ambientCG LeafSet024·Bark012 사진, CC0) tools/blender/bake.py props 로 굽고 tools/import_sprites.gd 로 묶는다. 수치는 모두 보기 좋게 정한 값 (게임 규칙과 상관없음)",
-  "sprites": {"tree_large": "props_tree_large", "tree_small": "props_tree_small", "street_lamp": "props_street_lamp"},
+  "sprites": {"tree_large": "props_tree_large", "tree_small": "props_tree_small", "street_lamp": "props_street_lamp", "bench": "props_bench", "planter": "props_planter"},
   "small_tree_ratio": {"value": 0.35, "source": "화면 설정", "note": "나무 자리 가운데 작은 나무(4m) 비율, 나머지는 큰 나무(6m)"},
   "city_tree_spacing_cells": {"value": 16, "source": "화면 설정", "note": "도시 배경 가로수 간격 (칸, 8m) — 블록 보도 가운데 줄"},
   "city_lamp_spacing_cells": {"value": 40, "source": "화면 설정", "note": "도시 배경 가로등 간격 (칸, 20m) — 블록 보도 길 쪽 끝, 팔은 길 쪽으로"},
@@ -13,6 +13,9 @@
     "lamp_glow": "#ffcf7038",
     "_note": "tint = 구운 그림에 곱하는 색. 사진 재질로 구워 색이 이미 맞으므로 흰색(그대로)"
   },
+  "park_extras": {"value": ["bench", "planter"], "source": "화면 설정 — 2026-12-18 사용자 결정(묶음 4): 잔디밭 나무 사이에 벤치·화단을 번갈아 (실사 모형, tools/blender/build_props.py bench·planter)", "note": "잔디밭 띠의 긴 방향으로 [가장자리, 나무들…, 가장자리] 사이 빈 곳 가운데에 이 순서대로 번갈아 둔다"},
+  "park_extra_len_cells": {"value": {"bench": 4, "planter": 4}, "source": "화면 설정", "note": "소품이 띠 방향으로 차지하는 길이 (칸, 벤치 1.8m·화단 1.6m) — 빈 곳이 이것 + park_extra_margin_cells × 2 보다 짧으면 두지 않는다"},
+  "park_extra_margin_cells": {"value": 1.5, "source": "화면 설정", "note": "소품과 나무·잔디밭 끝 사이 여유 (칸)"},
   "lamp_head_m": {"value": 5.95, "source": "화면 설정", "note": "밤에 불 켜지는 등 머리 높이 (m) — 구운 가로등(6m) 등 아래 유리 면"},
   "lamp_reach_m": {"value": 1.86, "source": "화면 설정", "note": "기둥에서 등 머리까지 수평 거리 (m), 팔 방향"}
 }

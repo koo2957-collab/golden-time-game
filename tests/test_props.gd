@@ -121,3 +121,49 @@ func test_site_lamps_and_trees() -> void:
 	assert_true(tree_quads >= 3, "잔디 나무 그림 (%d)" % tree_quads)
 	var inside_lamps := inside.filter(func(ch: Dictionary) -> bool: return ch.item.kind == "lamp")
 	assert_eq(inside_lamps.size(), 0, "내부 화면에서는 가로등을 그리지 않는다")
+
+
+## 잔디밭 벤치·화단 (2026-12-18 묶음 4): 나무 사이 빈 곳에 놓이고, 잔디 사각형 안, 서로 겹치지 않는다
+func test_park_bench_and_planter() -> void:
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop213_3_15f_day_low.json")
+	var parks := sim.building.surroundings.filter(func(it: Dictionary) -> bool: return it.kind == "park")
+	assert_true(not parks.is_empty(), "잔디밭이 있다")
+	var names := {}
+	for it: Dictionary in parks:
+		var r: Rect2 = Rect2(it.rect as Rect2i)
+		var extras := PropArt.park_extras(it)
+		for e: Dictionary in extras:
+			names[e.name] = true
+			assert_true(r.grow(0.01).has_point(e.at), "%s 는 잔디 안 %s" % [e.name, e.at])
+			for t: Array in it.get("trees", []):
+				var tp := Vector2(float(t[0]), float(t[1])) + Vector2(0.5, 0.5)
+				assert_true(tp.distance_to(e.at) >= 2.0, "%s 가 나무 %s 와 겹치지 않는다" % [e.name, tp])
+	assert_true(names.has("bench"), "벤치가 놓인다")
+	assert_true(PropArt.has("bench"), "벤치 그림")
+	assert_true(PropArt.has("planter"), "화단 그림")
+
+
+## 구경꾼 (2026-12-18 묶음 4, 그림만): 통제선 밖 보도에, 구역·서로를 피해, 건물 쪽을 본다. 지도가 같으면 같은 자리
+func test_onlookers_outside_control_line() -> void:
+	var sim := SimWorld.from_scenario("res://data/scenarios/sop213_3_15f_day_low.json")
+	var b := sim.building
+	var lv: int = b.levels()[0]
+	var fp := b.footprint(lv)
+	var crowd := Onlookers.place(b, fp)
+	assert_eq(crowd.size(), int(Onlookers.num("count")), "정한 수만큼")
+	var lo := Onlookers.num("min_dist_m") / b.cell_size_m
+	var zones := b.surroundings.filter(func(it: Dictionary) -> bool: return it.kind == "zone")
+	for o: Dictionary in crowd:
+		var p: Vector2 = o.pos
+		assert_eq(b.cell(lv, floori(p.x), floori(p.y)), BuildingData.Cell.SIDEWALK, "보도에 %s" % p)
+		assert_true(Onlookers._rect_dist(Rect2(fp), p) >= lo, "통제선 밖 %s" % p)
+		assert_true(Onlookers._road_between(b, lv, p, Rect2(fp)), "길 건너 %s" % p)
+		for z: Dictionary in zones:
+			assert_true(not Rect2(z.rect as Rect2i).has_point(p), "%s 구역 밖 %s" % [z.name, p])
+		assert_eq(int(o.dir), SpriteArt.dir8(Rect2(fp).get_center() - p), "건물 쪽을 본다")
+		assert_true(SpriteArt.citizen_set(str(o.kind)) != null, "그림 종류 %s" % o.kind)
+		for q: Dictionary in crowd:
+			if q != o:
+				assert_true(p.distance_to(q.pos) >= Onlookers.num("spacing_m") / b.cell_size_m - 0.01, "서로 겹치지 않는다")
+	var again := Onlookers.place(b, fp)
+	assert_eq(str(again), str(crowd), "같은 지도면 같은 자리")

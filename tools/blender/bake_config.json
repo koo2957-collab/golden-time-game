@@ -816,6 +816,34 @@
     ],
     "color": "#8d949b",
     "dirs": 4
+   },
+   {
+    "name": "bench",
+    "build": "bench",
+    "note": "공원 벤치 (2026-12-18 묶음 4): 나뭇결 무늬 나무판 + 짙은 쇠 옆틀. ambientCG 받는 곳이 막혀 나뭇결은 Blender 무늬",
+    "h_m": 0.86,
+    "len_m": 1.8,
+    "seat_h_m": 0.45,
+    "depth_m": 0.45,
+    "back_h_m": 0.82,
+    "slats": 5,
+    "wood": ["#a8794a", "#6b4527"],
+    "frame_color": "#2f3336",
+    "dirs": 4
+   },
+   {
+    "name": "planter",
+    "build": "planter",
+    "note": "콘크리트 화단 (2026-12-18 묶음 4): ambientCG Concrete030 상자 + LeafSet022 잎 덤불",
+    "h_m": 0.9,
+    "size_m": [1.6, 0.8, 0.45],
+    "concrete": "Concrete030",
+    "leaf": "LeafSet022",
+    "bush_h_m": 0.45,
+    "cards": 700,
+    "card_m": 0.16,
+    "seed": 3,
+    "dirs": 4
    }
   ]
  },

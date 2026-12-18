@@ -178,6 +178,41 @@ static func arm_dir(dir: int) -> Vector2:
 	return [Vector2(0, -1), Vector2(-1, 0), Vector2(0, 1), Vector2(1, 0)][posmod(dir, 4)]
 
 
+## 잔디밭(park) 띠의 벤치·화단 자리 (2026-12-18 묶음 4): 긴 방향으로 [끝, 나무들…, 끝] 사이 빈 곳 가운데에
+## park_extras 순서대로 번갈아. 빈 곳이 소품 길이 + 여유 × 2 보다 짧으면 건너뛴다. 늘 같은 자리 (지도 자료만 본다)
+## 돌려주는 것: [{name, at (칸 좌표, 기준점), dir (0 = 칸 x 방향으로 길게, 1 = 칸 y 방향)}]
+static func park_extras(item: Dictionary) -> Array:
+	var out: Array = []
+	var v: Variant = cfg().get("park_extras", {})
+	var names: Array = (v as Dictionary).get("value", []) if v is Dictionary else []
+	if names.is_empty():
+		return out
+	var lens: Variant = cfg().get("park_extra_len_cells", {})
+	var len_of: Dictionary = (lens as Dictionary).get("value", {}) if lens is Dictionary else {}
+	var margin := num("park_extra_margin_cells", 1.5)
+	var rv: Variant = item.rect
+	var r: Array = [rv.position.x, rv.position.y, rv.size.x, rv.size.y] if rv is Rect2i else rv
+	var horizontal := int(r[2]) >= int(r[3])
+	var start := float(r[0]) if horizontal else float(r[1])
+	var end := start + (float(r[2]) if horizontal else float(r[3]))
+	var mid := (float(r[1]) + float(r[3]) / 2.0) if horizontal else (float(r[0]) + float(r[2]) / 2.0)
+	var stops: Array[float] = [start]
+	for t: Array in item.get("trees", []):
+		stops.append(float(t[0] if horizontal else t[1]) + 0.5)
+	stops.append(end)
+	stops.sort()
+	var k := 0
+	for i in stops.size() - 1:
+		var name := str(names[k % names.size()])
+		var need := float(len_of.get(name, 4)) + margin * 2.0
+		if stops[i + 1] - stops[i] < need:
+			continue
+		var c := (stops[i] + stops[i + 1]) / 2.0
+		out.append({"name": name, "at": Vector2(c, mid) if horizontal else Vector2(mid, c), "dir": 0 if horizontal else 1})
+		k += 1
+	return out
+
+
 ## 나무 종류 고르기: 자리마다 늘 같은 종류 (큰 나무·작은 나무 섞기)
 static func tree_at(cell: Vector2) -> String:
 	var small := num("small_tree_ratio", 0.35)

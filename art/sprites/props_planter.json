@@ -1,0 +1,1 @@
+{"anchor":[108.0,139.0],"anims":{"idle":{"cells":{"0_0":[0,0,0,122,125,-61,-79],"1_0":[0,369,0,122,121,-61,-75],"2_0":[0,123,0,122,125,-61,-79],"3_0":[0,246,0,122,125,-61,-79]},"frames":1,"stripe":{}}},"directions":4,"frame":[216.0,224.0],"h_m":0.9,"id":"props_planter","kind":"props","pages":["res://art/sprites/props_planter_0.png"],"scale":1.0}

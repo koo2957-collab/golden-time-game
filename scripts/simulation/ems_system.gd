@@ -118,6 +118,12 @@ var equipped: Dictionary = {}
 var arrived_order: Array[int] = []
 ## 차에 탄 것을 본 구급대 조 — 처음부터 땅에 놓인 조(시나리오·시험 판)는 장비를 갖춘 것으로 본다
 var _seen_aboard: Dictionary = {}
+## 구조자 관찰 (2026-12-19): {조 id: {victim, goal: Vector3i, arrived: bool}}
+var observers: Dictionary = {}
+## 관찰이 끝나면 돌아갈 원래 임무 {조 id: TacticalSystem.after_carry 꼴} — 관찰 끝 지시 때 돌려준다
+var resume: Dictionary = {}
+## 원래 임무 돌려주기 (조 id, info) — SimWorld가 TacticalSystem.after_carry에 넣게 잇는다
+var give_back: Callable
 var _kit_unload_s := 20.0
 ## 임시의료소장 사상자 현황 보고: 마지막 보고 글·틱
 var _chief_report_ticks := 600
@@ -261,6 +267,8 @@ func order_transport(crew_id: int, victim_id: int, tick: int) -> bool:
 
 ## 다른 명령을 받으면 처치·이송을 그만둔다 (처치 중이면 환자는 다시 처치 대기)
 func cancel(crew_id: int) -> void:
+	observers.erase(crew_id)
+	resume.erase(crew_id)
 	for p in patients:
 		if p.crew_id != crew_id:
 			continue
@@ -286,6 +294,7 @@ func cancel(crew_id: int) -> void:
 
 func step(dt: float, tick: int) -> void:
 	_step_arrivals(tick)
+	_step_observers(tick)
 	_step_chief(tick)
 	_admit(tick)
 	_auto_transport(tick)
@@ -557,7 +566,7 @@ func flow(v: Victim) -> Dictionary:
 			return {"step": FLOW_STEPS[0], "next": "%s(으)로 옮기는 중" % dest.kind, "index": 0}
 		if t.ems_crew >= 0:
 			return {"step": FLOW_STEPS[0], "next": "구급대가 넘겨받으러 오는 중", "index": 0}
-		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조 고르고 대기 ▸ 여기 내려놓기, 또는 임시의료소 지정", "index": 0}
+		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조를 고르고 여기 내려놓기, 또는 임시의료소 지정", "index": 0}
 	var p := patient_of(v.id)
 	if p == null:
 		return {"step": FLOW_STEPS[1], "next": "", "index": 1}
@@ -586,14 +595,87 @@ func flow(v: Victim) -> Dictionary:
 	return {"step": STAGE_NAMES[Stage.HANDED], "next": "", "index": 5}
 
 
-## 곁에 대원(조장)이 멈춰 서 있는가 — 구조자 관찰
+## 구조자 관찰 (2026-12-19 사용자 결정): 지휘관이 맡긴 조가 곁에 가서 무릎을 꿇고 지켜보는가, 또는 구급대가 곁에 멈춰 있는가.
+## 지나가다 곁에 선 조는 관찰이 아니다
 func observed(v: Victim) -> bool:
+	for id: int in observers:
+		var o: Dictionary = observers[id]
+		if int(o.victim) == v.id and bool(o.arrived):
+			return true
 	for c in units.crews:
-		if c.leader.incapacitated or c.leader.aboard or c.leader.level != v.level or c.leader.is_moving():
+		if not is_ems_crew(c.id) or c.leader.incapacitated or c.leader.aboard or c.leader.level != v.level or c.leader.is_moving():
 			continue
 		if c.leader.pos.distance_to(v.pos) <= _observe_cells:
 			return true
 	return false
+
+
+## 구조자 관찰을 맡긴다: 구조된(내려놓은) 사람 곁 칸으로 가서 무릎을 꿇고 지켜본다. 구급대가 처치를 시작하거나 그 사람이
+## 옮겨지거나 숨지거나, 조가 다른 지시를 받으면 끝난다 (게임 설정값 — SOP 2025에 관찰 절차 없음, 효과는 observe_factor)
+func order_observe(crew_id: int, victim_id: int, tick: int) -> bool:
+	var c := units.get_crew(crew_id)
+	if c == null or c.leader.incapacitated or c.leader.aboard or victim_id < 0 or victim_id >= rescue.victims.size():
+		return false
+	var v := rescue.victims[victim_id]
+	if v.state != Victim.State.RESCUED or v.carried_by >= 0:
+		return false
+	var vp := Vector2i(v.pos.floor())
+	var goal := pathfinder.nearest_walkable(v.level, vp + Vector2i(1, 0))
+	if goal == Pathfinder.NO_CELL:
+		return false
+	observers[crew_id] = {"victim": victim_id, "goal": Vector3i(goal.x, goal.y, v.level), "arrived": false}
+	if c.leader.level != v.level or c.leader.pos.distance_to(v.pos) > _observe_cells:
+		units.order_move([crew_id] as Array[int], Vector3i(goal.x, goal.y, v.level), pathfinder)
+	else:
+		for ff in c.members():
+			ff.path.clear()
+	events.add(tick, "observe_order", {"crew": _crew_name(c), "who": v.label()})
+	return true
+
+
+## 관찰을 그만둔다. 되돌려 줄 원래 임무(resume)가 있으면 돌려준다 (없으면 빈 것)
+func stop_observe(crew_id: int) -> Dictionary:
+	var info: Dictionary = resume.get(crew_id, {})
+	observers.erase(crew_id)
+	resume.erase(crew_id)
+	return info
+
+
+## 그 조가 관찰하는 사람 id (-1 = 관찰 안 함). arrived_only = 곁에 닿아 앉은 뒤만
+func observing(crew_id: int, arrived_only := false) -> int:
+	var o: Dictionary = observers.get(crew_id, {})
+	if o.is_empty() or (arrived_only and not bool(o.arrived)):
+		return -1
+	return int(o.victim)
+
+
+func _step_observers(tick: int) -> void:
+	# 내려놓고 관찰 (RescueSystem이 내려놓기를 마치며 남긴 것)
+	for id: int in rescue.observe_next.keys():
+		var vid := int(rescue.observe_next[id])
+		rescue.observe_next.erase(id)
+		order_observe(id, vid, tick)
+	for id: int in observers.keys():
+		var o: Dictionary = observers[id]
+		var c := units.get_crew(id)
+		var v := rescue.victims[int(o.victim)]
+		var p := patient_of(v.id)
+		# 할 일이 끝남 (구급대가 넘겨받음·옮겨짐·숨짐): 원래 임무가 있으면 돌려준다
+		var handed := v.state != Victim.State.RESCUED or v.carried_by >= 0 or (p != null and p.stage != Stage.WAITING)
+		var dropped := c == null or c.leader.incapacitated or c.leader.aboard or rescue.task_of_crew(id) != null
+		if not handed and not dropped:
+			if bool(o.arrived):
+				dropped = c.leader.is_moving()
+			elif c.leader.is_moving():
+				dropped = c.leader.path.is_empty() or c.leader.path[-1] != o.goal
+			elif c.leader.level == v.level and c.leader.pos.distance_to(v.pos) <= _observe_cells:
+				o.arrived = true
+			else:
+				dropped = true
+		if handed or dropped:
+			var info := stop_observe(id)
+			if handed and not dropped and not info.is_empty() and give_back.is_valid():
+				give_back.call(id, info)
 
 
 ## 분류 카드를 묻는 조: 현장 구급대 > 구조한 조

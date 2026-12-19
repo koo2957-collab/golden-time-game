@@ -3475,10 +3475,22 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		anim = str(al.anims.get(ff.id, "aid_a"))
 		dir = int(al.k)
 		moving = false
+	elif (ff == crew.leader or ff == crew.mate()) and sim.ems.observing(crew.id, true) >= 0 and not moving and art.frames("radio_low") > 0:
+		# 구조자 관찰 (2026-12-19 사용자): 조장·짝이 구조된 사람 곁에 한쪽 무릎을 꿇고 지켜본다.
+		# 관찰 그림이 아직 없어 낮은 자세 무전의 무릎 꿇은 첫 장을 빌려 쓴다 (가스 차단 자세는 용기까지 그려져 있다 — 나중에 관찰 그림을 구우면 바꾼다)
+		var ov := sim.rescue.victims[sim.ems.observing(crew.id, true)]
+		anim = "radio_low"
+		fixed_frame = 0
+		if (ov.pos - ff.pos).length_squared() > 0.0001:
+			dir = SpriteArt.dir8(ov.pos - ff.pos)
 	elif task is RescueSystem.CarryTask and (task as RescueSystem.CarryTask).lower_until >= 0:
 		# 내려놓기 (2026-11-26): 바닥에 눕힌 요구조자 쪽을 보고 낮은 자세로 (구조대원 그림에 무릎 꿇기가 없어 낮은 자세 걷기 첫 장)
-		var lv := sim.rescue.victims[(task as RescueSystem.CarryTask).target_id]
-		if art.frames("crouch_walk") > 0:
+		# 2026-12-19 사용자: 숙이는 건 운반한 두 사람(조장·짝)만, lower_pose_s 동안만 — 그 뒤엔 서서 인계를 기다린다
+		var lt := task as RescueSystem.CarryTask
+		var lv := sim.rescue.victims[lt.target_id]
+		var bowing := (ff == crew.leader or ff == crew.mate()) \
+			and float(sim.clock.tick - lt.lower_start) * SimClock.TICK_DT < float(HoseDraw.style().get("lower_pose_s", 2.0))
+		if bowing and art.frames("crouch_walk") > 0:
 			anim = "crouch_walk"
 			fixed_frame = 0
 		if (lv.pos - ff.pos).length_squared() > 0.0001:

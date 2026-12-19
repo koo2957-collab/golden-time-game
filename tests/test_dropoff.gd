@@ -193,16 +193,19 @@ func test_deterioration_and_observer() -> void:
 		v.state = Victim.State.RESCUED
 		v.rescued_tick = 0
 		made.append(v)
-	# 첫 사람 곁에 조 1이 서 있다 (구조자 관찰)
+	# 첫 사람 곁에 조 1이 와서 관찰한다 (2026-12-19: 지휘관이 맡긴 관찰만 — 곁에 서 있기만 해서는 아니다)
 	var c := sim.units.get_crew(1)
 	for ff in c.members():
 		ff.path.clear()
 		ff.level = 1
 		ff.pos = made[0].pos + Vector2(1, 0)
+	sim.step_ticks(2)
+	assert_true(not sim.ems.observed(made[0]), "곁에 서 있기만 하면 관찰이 아니다")
+	sim.issue(EquipmentCommand.make("observe", [1] as Array[int], -1, made[0].id))
 	sim.step_ticks(roundi(100.0 / SimClock.TICK_DT))
 	var watched := sim.ems.patient_of(made[0].id)
 	var alone := sim.ems.patient_of(made[1].id)
-	assert_true(sim.ems.observed(made[0]), "곁에 대원 = 관찰")
+	assert_true(sim.ems.observed(made[0]), "관찰을 맡긴 조가 곁에 앉음 = 관찰")
 	assert_true(alone.untreated_s > 95.0 and watched.untreated_s < alone.untreated_s * 0.6,
 		"관찰하면 악화가 느리다 (%.0f초 / %.0f초)" % [watched.untreated_s, alone.untreated_s])
 

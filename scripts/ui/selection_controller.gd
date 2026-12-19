@@ -18,7 +18,7 @@ extends Node2D
 ## 좌표 변환은 projection(상황판/입체)을 따른다.
 
 ## 대상 지정 명령 (명령 카드를 누른 뒤 목표를 좌클릭). 인명검색·화재진압은 여기 없다 — 층 우클릭 지시 창 (2026-11-17)
-enum Mode { NONE, EXTERIOR, TREAT, TRANSPORT, WAYPOINT, MONITOR, PPV, VEHICLE_CONNECT, VEHICLE_MOVE, ZONE_SAFE, ZONE_CASUALTY, ZONE_LINE, TRIAGE_POST, OBSERVE, BASKET, POST, FORWARD, FLOOR_MISSION, TARGET, PUT_DOWN }
+enum Mode { NONE, EXTERIOR, TREAT, TRANSPORT, WAYPOINT, MONITOR, PPV, VEHICLE_CONNECT, VEHICLE_MOVE, ZONE_SAFE, ZONE_CASUALTY, ZONE_LINE, TRIAGE_POST, OBSERVE, BASKET, POST, FORWARD, FLOOR_MISSION, TARGET, PUT_DOWN, PUT_OBSERVE }
 ## 송풍기 미리보기 계산 (문·조가 같으면 1초에 한 번만 — 길찾기가 들어 있다)
 var _ppv_key := ""
 var _ppv_key_ms := 0
@@ -85,12 +85,13 @@ const MODE_HINTS := {
 	Mode.ZONE_SAFE: "안전구역: 건물 밖을 끌어서 사각형 (한 번 클릭하면 그 자리에 기본 크기) — 낙하물 위험구역은 피한다",
 	Mode.ZONE_CASUALTY: "임시의료소: 안전구역 안을 클릭 (구조한 사람을 여기로 옮긴다)",
 	Mode.ZONE_LINE: "진입통제선: 선의 두 끝을 차례로 클릭",
-	Mode.OBSERVE: "구조자 관찰: 구조된 사람을 클릭 — 곁에 서 있으면 구급대가 올 때까지 악화가 느려진다",
+	Mode.OBSERVE: "구조자 관찰: 구조된 사람을 클릭 — 곁에서 무릎 꿇고 지켜보면 구급대가 처치할 때까지 악화가 느려진다",
 	Mode.TRIAGE_POST: "분류소 설치: 안전구역 안을 클릭 — 구급대가 가서 차린다 (임시의료소를 대신)",
 	Mode.VEHICLE_CONNECT: "급수 연결: 소화전·송수구(펌프차) 또는 펌프차(물탱크차)를 클릭",
 	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
 	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
 	Mode.PUT_DOWN: "여기 내려놓기: 건물 밖 땅을 클릭 — 업은 조가 가서 요구조자를 내려놓는다 (Esc·우클릭 = 취소)",
+	Mode.PUT_OBSERVE: "내려놓고 관찰: 건물 밖 땅을 클릭 — 내려놓은 뒤 곁에서 무릎 꿇고 지켜본다 (Esc·우클릭 = 취소)",
 	Mode.TARGET: "대상 지시: 노랗게 표시된 문(열고 대기)·창·펌프차·요구조자, 다른 조의 관창수(관창 교대)·놓인 관창을 클릭 (Esc·우클릭 = 취소)",
 }
 ## 창가 구조대상자 아래 이 거리(칸) 안의 땅을 우클릭하면 인명구조매트
@@ -1555,8 +1556,8 @@ func _complete_mode(world_pos: Vector2) -> void:
 				var vp := Vector2i(sim.rescue.victims[pid].pos.floor())
 				var near := sim.pathfinder.nearest_walkable(1, vp + Vector2i(1, 0))
 				if near != Pathfinder.NO_CELL:
-					sim.issue(MoveCommand.new([selected[0]] as Array[int], Vector3i(near.x, near.y, 1)))
-		Mode.PUT_DOWN:
+					sim.issue(EquipmentCommand.make("observe", [selected[0]] as Array[int], -1, pid))
+		Mode.PUT_DOWN, Mode.PUT_OBSERVE:
 			var pc := Vector2i(projection.to_cell(world_pos).floor())
 			var carriers := crews_carrying()
 			if carriers.is_empty():
@@ -1565,7 +1566,7 @@ func _complete_mode(world_pos: Vector2) -> void:
 				notice.emit("건물 밖 땅을 클릭하세요")
 				return
 			else:
-				sim.issue(EquipmentCommand.make("put_down", carriers, -1, -1, Vector3i(pc.x, pc.y, 1)))
+				sim.issue(EquipmentCommand.make("put_down", carriers, -1, 1 if mode == Mode.PUT_OBSERVE else -1, Vector3i(pc.x, pc.y, 1)))
 		Mode.TRIAGE_POST:
 			var tc := Vector2i(projection.to_cell(world_pos).floor())
 			var ems_ids: Array[int] = []

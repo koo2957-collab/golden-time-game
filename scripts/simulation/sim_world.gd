@@ -234,6 +234,8 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.tactical.perception = sim.perception
 	sim.command.tactical = sim.tactical
 	sim.tactical.ems = sim.ems
+	# 구조자 관찰이 끝나면(구급대 인계 등) 기억해 둔 원래 임무로 (2026-12-19)
+	sim.ems.give_back = func(id: int, info: Dictionary) -> void: sim.tactical.after_carry[id] = info
 	sim.cards = CardSystem.new(sim.units, sim.tactical, sim.doors, sim.rescue, sim.rekindle, sim.water, sim.fire,
 		ParamTable.from_dict(card_params), card_data, sim.events, p_seed)
 	sim._card_training_factor = ParamTable.from_dict(card_params).value("training_time_factor")
@@ -442,7 +444,7 @@ func squad_idle(crew_id: int) -> bool:
 	if c == null or c.solo or c.leader.incapacitated or c.leader.aboard or c.leader.is_moving():
 		return false
 	if tactical.task_of_crew(crew_id) or rescue.task_of_crew(crew_id) or doors.task_of_crew(crew_id) or rekindle.task_of_crew(crew_id) \
-			or rekindle.watch_of_crew(crew_id):
+			or rekindle.watch_of_crew(crew_id) or ems.observers.has(crew_id):
 		return false
 	var h := water.hose_of_crew(crew_id)
 	if h and h.flowing:
@@ -636,6 +638,8 @@ func crew_command(crew_id: int) -> String:
 		return "attack"
 	if vent != null and vent.fan_of_crew(crew_id) != null:
 		return "ppv"
+	if ems.observers.has(crew_id):
+		return "observe"
 	if tactical.holding.has(crew_id):
 		return "hold"
 	return ""

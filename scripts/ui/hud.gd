@@ -325,6 +325,13 @@ func card_set() -> String:
 	if _commander_selected and _crew_ids.is_empty() and _vehicle_ids.is_empty():
 		return "commander"
 	if not _crew_ids.is_empty():
+		# 업고 있거나 관찰 중이면 그와 관련된 명령만 (2026-12-19 사용자 결정)
+		if _crew_ids.all(func(id: int) -> bool:
+				var t := sim.rescue.carry_of(id)
+				return t != null and t.kind == "victim" and t.carrying):
+			return "carry"
+		if _crew_ids.all(func(id: int) -> bool: return sim.ems.observing(id) >= 0):
+			return "care"
 		var squad := sim.units.squad_of_crew(_crew_ids[0])
 		return "ems" if squad and squad.type == "구급대" else "team"
 	if not _vehicle_ids.is_empty():

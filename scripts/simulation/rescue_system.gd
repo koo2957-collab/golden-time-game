@@ -51,13 +51,19 @@ class CarryTask:
 	## 분류소·집결지에 닿아 내려놓는 중이면 끝나는 틱 (-1 = 아님, 2026-11-26) · 내려놓는 곳 이름
 	var lower_until := -1
 	var lower_where := ""
+	## 내려놓기를 시작한 틱 (화면이 숙이는 자세를 잠깐만 보이게, 2026-12-19)
+	var lower_start := -1
 	## 지휘관이 고른 내려놓을 곳 (2026-12-07 사용자: 안전구역이 없으면 계속 업고 있다 — '여기 내려놓기', -1 = 없음)
 	var put_cell := Vector2i(-1, -1)
 	## 넘겨받으러 오는 구급대 조 (EmsSystem이 정한다, -1 = 없음)
 	var ems_crew := -1
+	## 내려놓은 뒤 그 자리에서 구조자 관찰 (2026-12-19 '내려놓고 관찰')
+	var then_observe := false
 
 
 var fire: FireSim
+## 내려놓고 관찰을 시작할 조 {조 id: 요구조자 id} — EmsSystem이 다음 틱에 가져가 관찰을 맡긴다
+var observe_next: Dictionary = {}
 var units: UnitSystem
 var pathfinder: Pathfinder
 var perception: Perception
@@ -311,7 +317,7 @@ func order_rescue(crew_id: int, kind: String, target_id: int, tick: int) -> bool
 
 ## 여기 내려놓기 (2026-12-07 사용자 결정): 업고 있는 조가 지휘관이 고른 건물 밖 칸으로 가서 내려놓는다.
 ## 건물 안이면 먼저 출구로 나간다. 분류소·집결지보다 앞선다 (게임 설정값 — SOP 2025에 세부 절차 없음)
-func order_put_down(crew_id: int, cell: Vector3i, tick: int) -> bool:
+func order_put_down(crew_id: int, cell: Vector3i, tick: int, observe := false) -> bool:
 	var t := carry_of(crew_id)
 	if t == null or not t.carrying or t.kind != "victim" or t.lower_until >= 0:
 		return false
@@ -324,6 +330,7 @@ func order_put_down(crew_id: int, cell: Vector3i, tick: int) -> bool:
 		events.add(tick, "put_down_rejected", {"crew": _crew_name(c), "reason": "갈 수 없는 곳입니다"})
 		return false
 	t.put_cell = spot
+	t.then_observe = observe
 	t.dest = Vector2i(-1, -1)
 	t.auto_exit = true
 	t.ems_crew = -1
@@ -333,6 +340,27 @@ func order_put_down(crew_id: int, cell: Vector3i, tick: int) -> bool:
 	else:
 		_go_exit(t, c, tick)
 	events.add(tick, "put_down_order", {"crew": _crew_name(c), "who": victims[t.target_id].label()})
+	return true
+
+
+## 임시의료소로 (2026-12-19 명령판): 지휘관이 골랐던 내려놓을 곳을 지우고 원래 흐름대로 — 밖으로 나와 분류소·임시의료소로,
+## 둘 다 없으면 밖에서 구급대가 넘겨받으러 온다 (인계 장소를 쓰지 않는 훈련이면 밖으로 나와 인계)
+func order_to_medical(crew_id: int, tick: int) -> bool:
+	var t := carry_of(crew_id)
+	if t == null or not t.carrying or t.kind != "victim" or t.lower_until >= 0:
+		return false
+	var c := units.get_crew(crew_id)
+	t.put_cell = Vector2i(-1, -1)
+	t.then_observe = false
+	t.dest = Vector2i(-1, -1)
+	t.auto_exit = true
+	t.next_ask = 0
+	if not _is_outdoor(c.leader.level, Vector2i(c.leader.pos.floor())):
+		_go_exit(t, c, tick)
+	else:
+		for ff in c.members():
+			ff.path.clear()
+	events.add(tick, "to_medical_order", {"crew": _crew_name(c), "who": victims[t.target_id].label()})
 	return true
 
 
@@ -494,6 +522,7 @@ func _start_lower(t: CarryTask, c: Crew, toward: Vector2, where: String, tick: i
 	v.carried_by = -1
 	v.pos = c.leader.pos + (toward - c.leader.pos).limit_length(0.8)
 	t.lower_until = tick + _lower_ticks
+	t.lower_start = tick
 	t.lower_where = where
 	events.add(tick, "victim_lowering", {"crew": _crew_name(c), "who": v.label(), "where": where})
 
@@ -547,6 +576,8 @@ func _complete(t: CarryTask, c: Crew, tick: int, where := "") -> void:
 			v.rescued_tick = tick
 			# final: 옮기기를 마쳤다 — 층 임무가 이어지지 않고 할 일이 없으면 CardSystem이 다음 지시를 묻는다 (2026-11-17)
 			events.add(tick, "victim_rescued", {"who": v.label(), "state": Victim.STATE_NAMES[v.state_at_rescue], "by": _crew_name(c), "crew_id": c.id, "final": true})
+			if t.then_observe:
+				observe_next[c.id] = v.id
 		else:
 			events.add(tick, "victim_recovered", {"who": v.label(), "crew_id": c.id, "final": true})
 	else:

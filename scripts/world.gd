@@ -1107,8 +1107,10 @@ func _card_item_reason(item: Dictionary) -> String:
 				else "건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무·철수로 지시하세요"
 		"stop":
 			return "" if not selection.crews_spraying().is_empty() else "방수하고 있는 조가 없습니다"
-		"put_down":
-			return "" if not selection.crews_carrying().is_empty() else "요구조자를 업고 있는 조가 없습니다"
+		"put_down", "put_observe", "to_medical":
+			return "" if not selection.crews_carrying().is_empty() else "내려놓는 중이거나 업고 있는 조가 없습니다"
+		"observe_stop":
+			return "" if selection.selected.any(func(id: int) -> bool: return sim.ems.observing(id) >= 0) else "관찰 중인 조가 없습니다"
 		"elevator":
 			return "" if sim.elevator.available() else "쓸 수 있는 승강기가 없습니다"
 		"support":
@@ -1133,7 +1135,7 @@ const _MODE_CMD := {
 	SelectionController.Mode.TRANSPORT: "transport", SelectionController.Mode.WAYPOINT: "waypoint", SelectionController.Mode.MONITOR: "vehicle_monitor",
 	SelectionController.Mode.VEHICLE_CONNECT: "vehicle_connect", SelectionController.Mode.VEHICLE_MOVE: "vehicle_move",
 	SelectionController.Mode.TRIAGE_POST: "triage_post", SelectionController.Mode.BASKET: "vehicle_basket", SelectionController.Mode.OBSERVE: "observe",
-	SelectionController.Mode.PUT_DOWN: "put_down",
+	SelectionController.Mode.PUT_DOWN: "put_down", SelectionController.Mode.PUT_OBSERVE: "put_observe",
 }
 
 
@@ -1253,6 +1255,14 @@ func _on_command(id: String) -> void:
 			selection.begin_mode(SelectionController.Mode.OBSERVE)
 		"put_down":
 			selection.begin_mode(SelectionController.Mode.PUT_DOWN)
+		"put_observe":
+			selection.begin_mode(SelectionController.Mode.PUT_OBSERVE)
+		"to_medical":
+			var carriers := selection.crews_carrying()
+			if not carriers.is_empty():
+				sim.issue(EquipmentCommand.make("to_medical", carriers))
+		"observe_stop":
+			sim.issue(EquipmentCommand.make("observe_stop", selection.selected))
 		"support":
 			mission_ui.send_support(selection.selected[0])
 		"treat":

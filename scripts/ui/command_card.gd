@@ -14,7 +14,8 @@ const PATH := "res://data/commands.json"
 ## 아랫줄 Z X C V = 편성. 하위 칸(대기 등)은 앞 여섯 칸만 쓴다
 const KEYS: Array[String] = ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X", "C", "V"]
 ## commander: 지휘관을 고르면 같은 칸에 지휘관 판 (2026-12-12 사용자 결정 — 아래 바 네 묶음은 마우스용으로 그대로)
-const SET_TITLES := {"team": "팀 명령", "ems": "구급대 명령", "vehicle": "차량 명령", "commander": "지휘관 명령"}
+const SET_TITLES := {"team": "팀 명령", "ems": "구급대 명령", "vehicle": "차량 명령", "commander": "지휘관 명령",
+	"carry": "요구조자 운반", "care": "구조자 관찰"}
 
 var sets: Dictionary = {}
 var set_name := ""

@@ -11,7 +11,9 @@ extends RefCounted
 ##   door_open / door_close: 문 개방(잠긴 문은 파괴) / 폐쇄 (crew_ids, target = 문 셀). 창이면 깨서 배연
 ##   search:       인명검색 (crew_ids, target = 방 안 셀)
 ##   rescue / rescue_ff: 요구조자(other = 요구조자 id) / 쓰러진 대원(other = 대원 id) 구조 (crew_ids 중 첫 조)
-##   put_down:     업고 있는 요구조자를 건물 밖 그 칸에 내려놓기 (crew_ids 중 업고 있는 조, target = 1층 바깥 칸)
+##   put_down:     업고 있는 요구조자를 건물 밖 그 칸에 내려놓기 (crew_ids 중 업고 있는 조, target = 1층 바깥 칸, other = 1 이면 내려놓고 관찰)
+##   to_medical:   업은 조가 지정한 곳 대신 분류소·임시의료소로 (crew_ids 중 업고 있는 조)
+##   observe:      구조자 관찰 — 곁에서 무릎 꿇고 지켜본다 (crew_ids 첫 조, other = 요구조자 id) / observe_stop: 관찰 끝, 원래 임무로
 ##   overhaul:     잔불정리 (crew_ids, target = 방 안 셀, SOP 202-6)
 ##   shuttle:      물탱크차 순환보수 지정·해제 (vehicle_id, SOP 200-3.1.1.3)
 ##   fdc:          송수구 연결 (vehicle_id = 펌프차, SOP 200-3.3.1)
@@ -122,8 +124,36 @@ func execute(sim: SimWorld) -> void:
 					break
 		"put_down":
 			for id in crew_ids:
-				if sim.rescue.order_put_down(id, target, tick):
+				if sim.rescue.order_put_down(id, target, tick, other == 1):
+					# 내려놓고 관찰: 원래 임무는 관찰이 끝날 때 돌려준다 (그 전에 돌아가 버리지 않게)
+					if other == 1 and sim.tactical.after_carry.has(id):
+						sim.ems.resume[id] = sim.tactical.after_carry[id]
+						sim.tactical.after_carry.erase(id)
 					break
+		"to_medical":
+			for id in crew_ids:
+				sim.rescue.order_to_medical(id, tick)
+		"observe":
+			for id in crew_ids:
+				sim.doors.cancel(id)
+				sim.rescue.cancel(id)
+				sim.rekindle.cancel(id)
+				sim.tactical.cancel(id)
+				sim.ems.cancel(id)
+				sim.water.stop_spray(id, tick)
+				sim.command.clear_floor_goal(id)
+				if sim.ems.order_observe(id, other, tick):
+					break
+		"observe_stop":
+			for id in crew_ids:
+				if sim.ems.observing(id) < 0:
+					continue
+				var info := sim.ems.stop_observe(id)
+				var c := sim.units.get_crew(id)
+				if not info.is_empty():
+					sim.tactical.after_carry[id] = info
+				elif c != null:
+					sim.events.add(tick, "observe_end", {"crew": sim.units.crew_name(c)})
 		"overhaul":
 			for id in crew_ids:
 				sim.doors.cancel(id)

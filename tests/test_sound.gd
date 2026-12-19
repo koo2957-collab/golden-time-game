@@ -515,3 +515,96 @@ func test_water_and_pump_loops() -> void:
 	assert_eq(float(sd.loop_loudness().water_spray), 0.0, "다른 층 관창은 안 들림")
 	sim.water.hoses.erase(h)
 	sd.free()
+
+
+## 위치 소리 (2026-12-19 묶음 6): 화면 가운데는 그대로, 가장자리는 작게·한쪽으로, 화면 밖은 더 작게, 내부 화면의 다른 층은 작게
+func test_spatial_gain_and_pan() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var half := Vector2(960, 540)
+	var mid := sd.spatial(Vector2.ZERO, half)
+	assert_true(is_equal_approx(mid.x, 1.0) and is_equal_approx(mid.y, 0.0), "가운데는 그대로 (%s)" % mid)
+	var edge := sd.spatial(Vector2(960, 0), half)
+	assert_true(edge.x < 0.9 and edge.x > 0.3 and edge.y > 0.5, "오른쪽 가장자리는 작게·오른쪽으로 (%s)" % edge)
+	var left := sd.spatial(Vector2(-960, 0), half)
+	assert_true(left.y < -0.5, "왼쪽은 왼쪽으로 (%s)" % left)
+	var far := sd.spatial(Vector2(960 * 4, 0), half)
+	assert_true(far.x < edge.x and far.x >= 0.1, "화면 밖은 더 작지만 아주 끄지는 않는다 (%s)" % far)
+	var below := sd.spatial(Vector2.ZERO, half, true)
+	assert_true(below.x < 0.5, "다른 층은 작게 (%s)" % below)
+	# 사건 자리: 화면 오른쪽 밖의 창 깨짐은 작게·오른쪽으로
+	sd.where_fn = func(_level: int, _cell: Vector2) -> Dictionary: return {"offset": Vector2(960 * 2, 0), "half": half}
+	var win := -1
+	for o in sim.fire.openings:
+		if o.kind == Opening.Kind.WINDOW:
+			win = o.index
+			break
+	sim.events.add(sim.clock.tick, "window_broken", {"room": "거실", "opening": win})
+	sd._step_events()
+	assert_true("glass_break" in sd.played, "창 깨짐 소리")
+	assert_true(sd.last_place.x < 0.5 and sd.last_place.y > 0.5, "멀리 오른쪽에서 (%s)" % sd.last_place)
+	# 붕괴는 자리와 상관없이 같은 크기
+	sd.last_place = Vector2(-1, -1)
+	sim.events.add(sim.clock.tick, "collapse", {"room": "거실"})
+	sd._step_events()
+	assert_eq(sd.last_place, Vector2(-1, -1), "붕괴는 위치 소리가 아니다")
+	# 반복 현장음도 오른쪽으로
+	sd.view_fn = func() -> Dictionary: return {"level": 1, "interior": false}
+	var h := HoseLine.new()
+	h.points.append(Vector3i(5, 5, 1))
+	h.spraying = true
+	h.flow_fraction = 1.0
+	sim.water.hoses.append(h)
+	var loud := sd.loop_loudness()
+	assert_true(float(loud.water_spray) > 0.0 and float(sd.loop_pan.water_spray) > 0.5, "물줄기도 오른쪽에서 (%s, %s)" % [loud, sd.loop_pan])
+	sim.water.hoses.erase(h)
+	sd.free()
+
+
+## 대원 작업 소리 (2026-12-19 묶음 5): 잠긴 문 강제 개방·창 파괴가 진행되는 동안 공구 타격음, 관창을 여는 순간 물 터지는 소리
+func test_work_and_nozzle_sounds() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var sd := SoundDirector.new()
+	sd.setup(sim, null)
+	var door: Opening = null
+	var win: Opening = null
+	for o in sim.fire.openings:
+		if door == null and o.kind == Opening.Kind.DOOR:
+			door = o
+		if win == null and o.kind == Opening.Kind.WINDOW:
+			win = o
+	door.locked = true
+	var t := DoorSystem.Task.new()
+	t.opening = door
+	t.open = true
+	sim.doors.tasks.append(t)
+	sd._step_work()
+	assert_eq(sd.work_sounds, 0, "작업이 진행되지 않으면 조용")
+	t.progress = 1.3
+	sd._step_work()
+	assert_eq(sd.work_sounds, 1, "강제 개방이 진행되면 타격음")
+	assert_true("tool_hit" in sd.played, "공구 타격음 (%s)" % [sd.played])
+	sd._step_work()
+	assert_eq(sd.work_sounds, 1, "진행이 멈추면 더 내지 않는다")
+	var tw := DoorSystem.Task.new()
+	tw.opening = win
+	tw.open = true
+	tw.progress = 1.6
+	sim.doors.tasks.append(tw)
+	sd._step_work()
+	assert_true("tool_tap" in sd.played, "창 파괴 작업 중 치는 소리 (%s)" % [sd.played])
+	sim.doors.tasks.erase(t)
+	sim.doors.tasks.erase(tw)
+	door.locked = false
+	# 관창을 여는 순간
+	var h := HoseLine.new()
+	h.points.append(Vector3i(5, 5, 1))
+	sim.water.hoses.append(h)
+	sd._step_nozzles()
+	assert_true(not "nozzle_open" in sd.played, "물이 안 나가면 없음")
+	h.spraying = true
+	sd._step_nozzles()
+	assert_true("nozzle_open" in sd.played, "관창을 열면 물 터지는 소리")
+	sim.water.hoses.erase(h)
+	sd.free()

@@ -340,14 +340,14 @@ func _finish(t: Task, tick: int) -> void:
 	if o.kind == Opening.Kind.WINDOW:
 		o.broken = true
 		o.is_open = true
-		events.add(tick, "window_vented", {"room": _door_name(o)})
+		events.add(tick, "window_vented", {"room": _door_name(o), "opening": o.index})
 		tasks.erase(t)
 		return
 	if t.open:
 		if o.locked:
 			o.locked = false
 			o.forced = true
-			events.add(tick, "door_forced", {"room": _door_name(o)})
+			events.add(tick, "door_forced", {"room": _door_name(o), "opening": o.index})
 		else:
 			events.add(tick, "door_opened", {"opening": o.index, "kind": o.kind_name(), "room": _door_name(o)})
 		o.is_open = true

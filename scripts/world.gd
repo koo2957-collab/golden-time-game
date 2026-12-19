@@ -105,6 +105,10 @@ func _ready() -> void:
 	sound.setup(sim, hud.command_ui.dispatch)
 	# 불 소리는 화면에 보이는 층의 보이는 불로 (2026-12-07)
 	sound.view_fn = func() -> Dictionary: return {"level": view_level, "interior": not exterior_view}
+	# 위치 소리 (2026-12-19): 소리 난 곳이 화면 가운데에서 몇 px 떨어졌나 (확대 반영) — 크기·좌우를 정한다
+	sound.where_fn = func(level: int, cell: Vector2) -> Dictionary:
+		var pt := iso_view.sound_point(level, cell) if view_mode == ViewMode.ISO else projection().to_screen(cell)
+		return {"offset": (pt - camera.get_screen_center_position()) * camera.zoom, "half": get_viewport_rect().size * 0.5}
 	# 공기호흡기 경보 호루라기는 고른 조 먼저 (2026-12-11)
 	sound.selected_fn = func() -> Array: return selection.selected
 	# 상단 바의 바람 화살표: 지도 방향을 지금 화면(입체·평면)의 방향으로

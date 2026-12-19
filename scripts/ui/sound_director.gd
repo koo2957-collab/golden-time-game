@@ -18,6 +18,11 @@ extends Node
 ##   - 현장 효과음 (2026-12-18 사용자 결정 — 묶음 2, CC0 공개 소리): 창 깨짐·문 강제 개방·붕괴·폭발 같은 사건 소리(events 표).
 ##     건물 안에서만 들리는 사건(seen_only)은 지금 보이는 곳일 때만 — 모르는 일은 소리도 없다.
 ##     반복 현장음(loops): 물줄기(관창에서 물이 나가는 수관 수), 펌프(펌프차에서 송수 중), 지글(보이는 방에서 물이 불을 식히는 열량)
+##   - 위치 소리 (2026-12-19 사용자 결정 — 묶음 6, 컴퍼니 오브 히어로즈·EMERGENCY 방식): 자리를 아는 소리(창·문 사건, 작업 타격음,
+##     관창, 반복 현장음)는 화면 가운데에서 멀수록 작게, 화면 왼쪽·오른쪽으로 치우쳐 낸다(spatial_*). 내부 화면의 다른 층은 작게.
+##     좌우는 소리마다 좌우 조절 갈래(AudioEffectPanner)를 하나씩 써서 정한다
+##   - 대원 작업 소리 (2026-12-19 묶음 5): 잠긴 문 강제 개방·창 파괴가 실제로 진행되는 동안 공구 타격음(work_hit_s·window_hit_s 마다),
+##     관창을 여는 순간 물이 터지는 소리
 ## 같은 소리는 한 번 만들어(또는 읽어) 둔다. 한꺼번에 내는 효과음은 max_voices 까지.
 
 var sim: SimWorld
@@ -86,6 +91,21 @@ var loop_target: Dictionary = {}
 var _loop_check := 0.0
 ## 사건으로 화면을 흔든 횟수 (테스트·점검용)
 var shakes := 0
+## 위치 소리 (2026-12-19): (층, 칸) → {offset: 화면 가운데에서 떨어진 px(확대 반영), half: 반 화면 px} (world 가 잇는다). 없으면 모두 가운데·그대로
+var where_fn: Callable
+## 마지막 위치 소리의 (크기 배율, 좌우 -1~1) (테스트·점검용)
+var last_place := Vector2(1.0, 0.0)
+## 반복 현장음의 좌우 {소리 id: -1~1}
+var loop_pan: Dictionary = {}
+## 작업 타격음을 낸 횟수 (테스트·점검용)
+var work_sounds := 0
+var _pos_voices: Array[AudioStreamPlayer] = []
+var _next_pos := 0
+## 문·창 작업(인스턴스 id) → 이미 낸 타격 수
+var _work_hits: Dictionary = {}
+## 수관(인스턴스 id) → 지난번에 물이 나가고 있었나 (관창 여는 순간)
+var _spraying: Dictionary = {}
+const NO_PLACE := -99999
 
 
 func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
@@ -110,7 +130,156 @@ func setup(p_sim: SimWorld, p_dispatch: DispatchUi) -> void:
 	_fire = AudioStreamPlayer.new()
 	_fire.bus = _sound("fire").get("bus", "Ambience")
 	add_child(_fire)
+	# 위치 소리 재생기: 저마다 좌우 조절 갈래 하나
+	for i in int(_mix("spatial_voices", 8)):
+		var p := AudioStreamPlayer.new()
+		p.bus = pan_bus("SFX_Pos%d" % i, "SFX")
+		add_child(p)
+		_pos_voices.append(p)
+	for h in sim.water.hoses:
+		_spraying[h.get_instance_id()] = h.spraying
 	music = MusicPlayer.instance()
+
+
+## 좌우 조절 갈래 (AudioEffectPanner 하나) — 없으면 만들어 send 갈래로 보낸다. 갈래 이름을 돌려준다
+static func pan_bus(bus: String, send: String) -> String:
+	if AudioServer.get_bus_index(bus) < 0:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, bus)
+		AudioServer.set_bus_send(i, send)
+		AudioServer.add_bus_effect(i, AudioEffectPanner.new())
+	return bus
+
+
+static func set_pan(bus: String, pan: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i >= 0 and AudioServer.get_bus_effect_count(i) > 0 and AudioServer.get_bus_effect(i, 0) is AudioEffectPanner:
+		(AudioServer.get_bus_effect(i, 0) as AudioEffectPanner).pan = clampf(pan, -1.0, 1.0)
+
+
+## 화면 가운데에서 offset(px) 떨어진 소리의 (크기 배율, 좌우). half = 반 화면 px, other_level = 내부 화면의 다른 층
+## 반 화면 거리 d: spatial_inner 안은 1 → 가장자리(d = 1) spatial_edge_gain → 화면 밖은 e^(−falloff·(d−1)) 배, spatial_far_gain 아래로는 안 줄인다
+func spatial(offset: Vector2, half: Vector2, other_level := false) -> Vector2:
+	var nx := offset.x / maxf(1.0, half.x)
+	var ny := offset.y / maxf(1.0, half.y)
+	var d := sqrt(nx * nx + ny * ny)
+	var inner := _mix("spatial_inner", 0.5)
+	var edge := _mix("spatial_edge_gain", 0.6)
+	var g := 1.0
+	if d > 1.0:
+		g = maxf(_mix("spatial_far_gain", 0.12), edge * exp(-_mix("spatial_falloff", 1.5) * (d - 1.0)))
+	elif d > inner:
+		g = lerpf(1.0, edge, (d - inner) / maxf(0.01, 1.0 - inner))
+	if other_level:
+		g *= _mix("other_level_gain", 0.35)
+	return Vector2(g, clampf(nx, -1.0, 1.0) * _mix("spatial_pan", 0.7))
+
+
+## 그 층 그 칸 소리의 (크기 배율, 좌우). 화면 정보가 없으면 (1, 0)
+func place(level: int, cell: Vector2) -> Vector2:
+	if not where_fn.is_valid():
+		return Vector2(1.0, 0.0)
+	var w: Dictionary = where_fn.call(level, cell)
+	var view: Dictionary = view_fn.call() if view_fn.is_valid() else {}
+	var other := bool(view.get("interior", false)) and int(view.get("level", level)) != level
+	return spatial(w.get("offset", Vector2.ZERO), w.get("half", Vector2(960, 540)), other)
+
+
+## 위치 소리 하나: 그 자리의 크기·좌우로. 거의 안 들리면 내지 않는다
+func play_at(id: String, level: int, cell: Vector2, ignore_cool := false) -> bool:
+	if _pos_voices.is_empty():
+		return play(id, ignore_cool)
+	var pl := place(level, cell)
+	last_place = pl
+	if pl.x <= 0.01:
+		return false
+	var spec := _sound(id)
+	if spec.is_empty():
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	var cool := float(spec.get("cooldown_s", 0.0))
+	if not ignore_cool and cool > 0.0 and now < float(_cool.get(id, -1.0e9)) + cool:
+		return false
+	var stream := _next_stream(id)
+	if stream == null:
+		return false
+	_cool[id] = now
+	var p := _pos_voices[_next_pos]
+	_next_pos = (_next_pos + 1) % _pos_voices.size()
+	p.stop()
+	p.stream = stream
+	p.volume_db = float(spec.get("volume_db", 0.0)) + linear_to_db(pl.x)
+	set_pan(p.bus, pl.y)
+	p.play()
+	_log(id)
+	return true
+
+
+## 사건 자리 (x, y, 층): opening → 그 개구부 가운데, room → 그 방 가운데. 모르면 z = NO_PLACE
+func event_where(e: Dictionary) -> Vector3:
+	if e.has("opening"):
+		var oi := int(e.opening)
+		if oi >= 0 and oi < sim.fire.openings.size():
+			var o: Opening = sim.fire.openings[oi]
+			var c := _opening_center(o)
+			return Vector3(c.x, c.y, o.level)
+	if e.has("room"):
+		for c in sim.fire.comps:
+			if c.display_name() == str(e.room):
+				var r := Vector2(c.rect.position) + Vector2(c.rect.size) * 0.5
+				return Vector3(r.x, r.y, c.level)
+	return Vector3(0, 0, NO_PLACE)
+
+
+func _opening_center(o: Opening) -> Vector2:
+	var c := Vector2.ZERO
+	for cell in o.cells:
+		c += Vector2(cell) + Vector2(0.5, 0.5)
+	return c / maxf(1.0, o.cells.size())
+
+
+## 대원 작업 소리 (묶음 5): 잠긴 문 강제 개방·창 파괴가 실제로 진행된 만큼(현장 시간) 공구 타격음 — 화면 가운데에 가까운 work_max 곳만
+func _step_work() -> void:
+	var cand: Array = []
+	var alive := {}
+	for t in sim.doors.tasks:
+		var key := t.get_instance_id()
+		alive[key] = true
+		var window := t.opening.kind == Opening.Kind.WINDOW
+		var forcing := t.open and t.opening.locked and t.opening.kind == Opening.Kind.DOOR
+		if not (window or forcing):
+			continue
+		var hits := floori(t.progress / maxf(0.1, _mix("window_hit_s" if window else "work_hit_s", 1.2)))
+		var last := int(_work_hits.get(key, 0))
+		_work_hits[key] = hits
+		if hits <= last:
+			continue
+		var at := _opening_center(t.opening)
+		cand.append([place(t.opening.level, at).x, "tool_tap" if window else "tool_hit", t.opening.level, at])
+	for key: int in _work_hits.keys():
+		if not alive.has(key):
+			_work_hits.erase(key)
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	for i in mini(cand.size(), int(_mix("work_max", 2))):
+		if play_at(str(cand[i][1]), int(cand[i][2]), cand[i][3], true):
+			work_sounds += 1
+
+
+## 관창을 여는 순간 (묶음 5): 물이 나가지 않던 수관이 나가기 시작하면 그 관창 자리에서 물 터지는 소리
+func _step_nozzles() -> void:
+	var alive := {}
+	for h in sim.water.hoses:
+		var key := h.get_instance_id()
+		alive[key] = true
+		if h.spraying and not bool(_spraying.get(key, false)) and not h.points.is_empty():
+			var nz: Vector3i = h.points.back()
+			play_at("nozzle_open", nz.z, Vector2(nz.x, nz.y) + Vector2(0.5, 0.5))
+		_spraying[key] = h.spraying
+	if _spraying.size() > alive.size() * 2 + 8:
+		for key: int in _spraying.keys():
+			if not alive.has(key):
+				_spraying.erase(key)
 
 
 func _process(delta: float) -> void:
@@ -119,6 +288,8 @@ func _process(delta: float) -> void:
 	_step_siren(delta)
 	_step_fire(delta)
 	_step_loops(delta)
+	_step_work()
+	_step_nozzles()
 	_step_radio()
 	_step_voice(Time.get_ticks_msec() / 1000.0)
 	_step_events()
@@ -470,16 +641,25 @@ func _step_events() -> void:
 			continue
 		# 값이 {"sound", "seen_only"} 이면 건물 안에서만 들리는 사건 — 지금 보이는 곳일 때만 (2026-12-18)
 		var v: Variant = table[t]
+		# 자리를 아는 사건은 위치 소리 (2026-12-19 묶음 6) — spatial: false(붕괴·폭발)는 현장 전체가 같은 크기로 듣는다
+		var at := event_where(e) if not (v is Dictionary and not bool(v.get("spatial", true))) else Vector3(0, 0, NO_PLACE)
 		if v is Dictionary:
 			if bool(v.get("seen_only", false)) and not event_seen(e):
 				continue
-			play(str(v.get("sound", "")))
+			_play_event(str(v.get("sound", "")), at)
 			# 큰 사건은 화면도 짧게 흔든다 (2026-12-18 묶음 3 — 화면 설정에서 끌 수 있다, RtsCamera.shake)
 			if float(v.get("shake_px", 0.0)) > 0.0:
 				EventBus.screen_shake_requested.emit(float(v.shake_px), float(v.get("shake_s", 0.4)))
 				shakes += 1
 		else:
-			play(str(v))
+			_play_event(str(v), at)
+
+
+func _play_event(id: String, at: Vector3) -> void:
+	if int(at.z) == NO_PLACE:
+		play(id)
+	else:
+		play_at(id, int(at.z), Vector2(at.x, at.y))
 
 
 ## 사건 자리가 지금 보이는가 (opening → 그 개구부 칸, room → 그 방). 자리를 모르면 true
@@ -524,7 +704,7 @@ func _step_loops(delta: float) -> void:
 			if s == null:
 				continue
 			p = AudioStreamPlayer.new()
-			p.bus = str(_sound(id).get("bus", "Ambience"))
+			p.bus = pan_bus("Loop_%s" % id, str(_sound(id).get("bus", "Ambience")))
 			p.stream = s
 			add_child(p)
 			_loop_players[id] = p
@@ -532,6 +712,7 @@ func _step_loops(delta: float) -> void:
 			p.play()
 			_log(id)
 		p.volume_db = linear_to_db(g) + float(_sound(id).get("volume_db", 0.0))
+		set_pan(p.bus, float(loop_pan.get(id, 0.0)))
 
 
 ## 반복 현장음 목표 크기 0~1 {water_spray, pump, steam}. 끝났거나 화면 정보가 없으면 모두 0
@@ -545,17 +726,27 @@ func loop_loudness() -> Dictionary:
 	var view: Dictionary = view_fn.call()
 	var interior := bool(view.get("interior", false))
 	var lv := int(view.get("level", 1))
+	# 위치 소리 (2026-12-19): 소리 나는 곳마다 화면 자리 크기 배율을 곱해 더하고, 좌우는 크기로 가중 평균
+	var pan_sum := {"water_spray": 0.0, "pump": 0.0, "steam": 0.0}
+	var w_sum := {"water_spray": 0.0, "pump": 0.0, "steam": 0.0}
 	var lines := 0.0
 	var pumping := 0.0
 	for h in sim.water.hoses:
 		if not h.spraying:
 			continue
+		var f := maxf(h.flow_fraction, 0.3)
 		if h.outlet < 0:
-			pumping += maxf(h.flow_fraction, 0.3)
+			var pl := place(h.points.front().z, Vector2(h.points.front().x, h.points.front().y)) if not h.points.is_empty() else Vector2(1.0, 0.0)
+			pumping += f * pl.x
+			pan_sum.pump += f * pl.x * pl.y
+			w_sum.pump += f * pl.x
 		var nz_level: int = h.points.back().z if not h.points.is_empty() else lv
 		if interior and nz_level != lv and not h.exterior:
 			continue
-		lines += maxf(h.flow_fraction, 0.3)
+		var pn := place(nz_level, Vector2(h.points.back().x, h.points.back().y)) if not h.points.is_empty() else Vector2(1.0, 0.0)
+		lines += f * pn.x
+		pan_sum.water_spray += f * pn.x * pn.y
+		w_sum.water_spray += f * pn.x
 	var water := 1.0 - exp(-lines / maxf(0.1, _mix("water_ref_lines", 1.5)))
 	out.water_spray = water if interior else water * _mix("water_outside_factor", 0.5)
 	var pump := 1.0 - exp(-pumping / maxf(0.1, _mix("water_ref_lines", 1.5)))
@@ -564,9 +755,14 @@ func loop_loudness() -> Dictionary:
 	for c in sim.fire.comps:
 		if c.cooling_kw <= 0.0 or (interior and c.level != lv) or not sim.perception.room_visible(c):
 			continue
-		kw += c.cooling_kw
+		var pc := place(c.level, Vector2(c.rect.position) + Vector2(c.rect.size) * 0.5)
+		kw += c.cooling_kw * pc.x
+		pan_sum.steam += c.cooling_kw * pc.x * pc.y
+		w_sum.steam += c.cooling_kw * pc.x
 	var steam := 1.0 - exp(-kw / maxf(1.0, _mix("steam_ref_kw", 800.0)))
 	out.steam = steam if interior else steam * _mix("water_outside_factor", 0.5)
+	for id: String in pan_sum:
+		loop_pan[id] = float(pan_sum[id]) / float(w_sum[id]) if float(w_sum[id]) > 0.0 else 0.0
 	return out
 
 

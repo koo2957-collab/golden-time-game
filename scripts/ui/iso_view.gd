@@ -239,6 +239,11 @@ func shown_levels() -> Array[int]:
 
 
 ## 외부 보기에서 외관 꼭대기 높이 (m, 카메라 범위용)
+## 소리 자리 (SoundDirector 위치 소리): 그 층 그 칸이 화면에 그려지는 전역 좌표
+func sound_point(level: int, cell: Vector2) -> Vector2:
+	return layers[0].sound_point(level, cell) if not layers.is_empty() else Vector2.ZERO
+
+
 func shell_top_m() -> float:
 	return layers[0].shell_top_m() if not layers.is_empty() else 0.0
 

@@ -1390,6 +1390,13 @@ func _draw_shell_markers() -> void:
 		draw_arc(at, 7.0, 0.0, TAU, 16, Color.WHITE, 1.2)
 
 
+## 소리 자리 (2026-12-19 위치 소리): 그 층 그 칸이 그려지는 전역 좌표 — 외부 화면은 그 층 높이(외벽 띠 가운데), 내부 화면은 바닥.
+## 외벽 띠가 없는 층(가려짐)은 바닥 높이로
+func sound_point(lv: int, cell: Vector2) -> Vector2:
+	var h := _marker_height(lv) if _outside() else 0.0
+	return to_global(proj.to_screen(cell, maxf(h, 0.0)))
+
+
 func _marker_height(lv: int) -> float:
 	if lv == _first_level:
 		return CEILING_M * 0.5

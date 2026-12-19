@@ -91,14 +91,18 @@ func test_heat_stressed_idle_crew_backs_off_to_cool_spot() -> void:
 	sim.step_ticks(8 * 600)
 	var cond := sim.conditions
 	var routine: float = 1.7
-	# 따뜻하지만(일상 수준 위) 위험 상한의 0.6 아래인 칸
+	# 따뜻하지만(일상 수준 위) 위험 상한의 0.5 아래이고, 뜨거운 칸을 밟지 않고 식은 곳으로 걸어 나갈 수 있는 칸
+	# (2026-12-18 — 같은 방 화염 복사로 불이 빨리 커져, 처음 찾은 칸이 뜨거운 복도 너머에 갇혀 식은 곳에 닿지 못했다)
 	var warm := Vector2i(-1, -1)
+	var trail: float = (sim.units.get_crew(0).list.size() - 1) * sim.units.line_gap_cells
 	for y in sim.building.height:
 		for x in sim.building.width:
 			if warm.x < 0 and sim.pathfinder.passable(1, x, y):
 				var q := cond.heat_at(1, Vector2i(x, y), false)
 				if q > routine * 1.5 and q < cond.hazard_kw_m2() * 0.5:
-					warm = Vector2i(x, y)
+					cond._cool_cell(1, Vector2i(x, y), trail, {})
+					if cond._cool_found:
+						warm = Vector2i(x, y)
 	assert_true(warm.x >= 0, "따뜻한 칸이 있다")
 	var c := _place(sim, 0, Vector2(warm) + Vector2(0.5, 0.5))
 	c.partner.pos = c.leader.pos

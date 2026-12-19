@@ -1155,7 +1155,10 @@ func _on_entry_received(tick: int, squad_id: int) -> void:
 	for cr in units.squads[squad_id].crews:
 		var w: Dictionary = _entry_waiting.get(cr.id, {})
 		var goal: Vector3i = w.get("goal", Vector3i(-1, -1, -1))
-		if goal.x >= 0 and not cr.leader.is_moving():
+		# 아직 입구(멈출 칸)로 걷는 중이어도 다시 보낸다 — 그 길 끝은 입구라, 닿으면 임무를 든 채 서 있었다 (2026-12-18 봇 점검).
+		# 다른 곳으로 걷는 중이면(지휘관이 새로 보냄) 건드리지 않는다
+		var to_stop: bool = cr.leader.is_moving() and cr.leader.path[-1] == w.get("stop", Vector3i(-1, -1, -1))
+		if goal.x >= 0 and (not cr.leader.is_moving() or to_stop):
 			units.order_move([cr.id], goal, pathfinder)
 		_entry_waiting.erase(cr.id)
 	var squad := units.squads[squad_id]

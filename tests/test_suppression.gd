@@ -115,9 +115,20 @@ func test_fully_developed_room_needs_a_minute_or_more() -> void:
 		sim.step_ticks(1)
 	assert_true(reached, "물이 거실에 닿는 자리로 전진한다")
 	before = _burning_cells(sim, living)
+	# 20초 동안 물줄기가 닿는 둘레(떨어지는 곳에서 reach_m 안)의 불을 잰다 (2026-12-18 — 같은 방 화염 복사로 거실 안쪽까지
+	# 다 타고 있어, 복도에서 닿지 않는 안쪽 칸까지 세면 줄어드는 비율이 작게 나왔다. 닿지 않는 칸은 아래 마지막 줄의 '진입해서 마저 끈다')
+	var reach_m := 2.0
+	var near := {}
+	for id in [0, 1]:
+		var h: HoseLine = sim.water.hose_of_crew(id)
+		for i in sim.fire.grid.cells_in_radius(1, Vector2(h.impact.x, h.impact.y), reach_m / sim.building.cell_size_m):
+			near[i] = true
+	var near_burning := func() -> int:
+		return near.keys().filter(func(i: int) -> bool: return sim.fire.grid.state[i] == FuelGrid.State.BURNING).size()
+	var near_before: int = near_burning.call()
 	sim.step_ticks(200)
-	var after := _burning_cells(sim, living)
-	assert_true(after < before * 0.7, "2선이면 20초 안에 크게 줄어듦 (%d → %d)" % [before, after])
+	var near_after: int = near_burning.call()
+	assert_true(near_before > 0 and near_after < near_before * 0.7, "2선이면 물줄기가 닿는 곳은 20초 안에 크게 줄어듦 (%d → %d)" % [near_before, near_after])
 	sim.step_ticks(100)
 	assert_true(_burning_cells(sim, living) > before * 0.1, "30초로는 진압되지 않음 (%d/%d)" % [_burning_cells(sim, living), before])
 	# 복도에서는 물줄기가 닿지 않는 칸이 남는다 — 연소가 옆방(주방)으로 번진 최성기 화재는 진입해서 마저 꺼야 한다 (2026-11-10 화재 확산 보강)

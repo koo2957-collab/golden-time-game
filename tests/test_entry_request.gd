@@ -104,3 +104,43 @@ func test_timeout_asks_again() -> void:
 	assert_true(sim.command.entry_requests.is_empty(), "요청을 비운다")
 	sim.step_ticks(roundi(35.0 / SimClock.TICK_DT))
 	assert_true(sim.events.of_type("entry_request").size() >= 2, "잠시 뒤 다시 요청")
+
+
+## 입구로 걸어가는 중에 허가가 나도 원래 가려던 곳으로 간다 (2026-12-18 — 걷는 중이면 다시 보내기를 건너뛰어,
+## 입구에 닿은 뒤 임무를 든 채 서 있었다: 15층 야간 봇 검사에서 구조1 2조가 10분 넘게 1층 입구에 서 있었다)
+func test_grant_while_walking_to_entrance_still_goes_in() -> void:
+	var sim := _sim()
+	var c := _ask(sim)
+	assert_true(c != null, "입구에 오면 진입 허가 요청 카드")
+	var w: Dictionary = sim.command._entry_waiting.get(0, {})
+	assert_true(not w.is_empty(), "입구에서 기다리는 조로 기록")
+	# 아직 입구(멈출 칸)로 걸어가는 중인 것처럼: 길이 40칸 넘는 바깥 칸으로 돌려놓고 멈출 칸까지의 길을 준다 — 허가 무전이 닿을 때도 걷는 중
+	var crew := sim.units.get_crew(0)
+	var stop: Vector3i = w.stop
+	var start := Vector2.ZERO
+	for y in sim.building.height:
+		for x in sim.building.width:
+			if start == Vector2.ZERO and sim.building.cell(stop.z, x, y) in BuildingData.OUTDOOR and sim.pathfinder.passable(stop.z, x, y):
+				var p := sim.pathfinder.find_path(Vector3i(x, y, stop.z), stop)
+				if p.size() > 40:
+					start = Vector2(x, y) + Vector2(0.5, 0.5)
+	assert_true(start != Vector2.ZERO, "멀리 떨어진 바깥 칸")
+	for ff in crew.list:
+		ff.pos = start
+		ff.prev_pos = ff.pos
+		ff.path.clear()
+	crew.leader.set_path(sim.pathfinder.find_path(crew.leader.cell3(), stop))
+	assert_true(crew.leader.is_moving(), "입구로 걷는 중")
+	_answer(sim, c, "entry_grant")
+	for i in 600:
+		if sim.command.can_enter(0):
+			break
+		sim.step_ticks(1)
+	assert_true(crew.leader.is_moving() and crew.leader.path[-1] == stop, "허가가 닿을 때 아직 입구로 걷는 중 (재현 조건) — 걷는 중 %s, 길 끝 %s, 멈출 칸 %s, 지금 %s, 처음 %s" % [crew.leader.is_moving(), crew.leader.path.back() if not crew.leader.path.is_empty() else null, stop, crew.leader.pos, start])
+	var inside := false
+	for i in 900:
+		sim.step_ticks(1)
+		if crew.leader.pos.distance_to(Vector2(LIVING.x, LIVING.y)) < 4.0:
+			inside = true
+			break
+	assert_true(inside, "허가 뒤 원래 가려던 거실까지 간다 (지금 %s, 멈출 칸 %s)" % [crew.leader.pos, stop])

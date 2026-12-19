@@ -329,6 +329,8 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.floor_overhaul = sim._start_floor_overhaul
 	sim.command.floor_watch = sim.rekindle.order_watch
 	sim.tactical.knockdown_tick = func() -> int: return sim.phases.knockdown_tick
+	# 교차탐색 위험지역(발화층·직상층) 판단 (SOP 202-5.2, 2026-12-19)
+	sim.tactical.fire_level = sim.fire_floor_reported
 	sim.perception.update(0)
 	return sim
 

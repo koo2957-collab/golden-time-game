@@ -1438,9 +1438,9 @@ func all_clear_checklist() -> String:
 				total += 1
 				if ph.secondary.has(c.index):
 					done += 1
-				if ph.secondary_cross.has(c.index):
+				if ph.secondary_cross.has(c.index) or ph.primary_cross.has(c.index):
 					cross += 1
-		# 교차탐색 (SOP 202-5.2): 처음 검색한 출동대와 다른 출동대가 다시 본 방 수 (감점 없이 표시)
+		# 교차탐색 (SOP 202-5.2): 처음 검색한 출동대와 다른 출동대가 다시 본 방 수 — 초진 전·2차 검색 모두 (감점 없이 표시)
 		lines.append("%s %s(%s) 2차 검색 %d/%d · 다른 출동대가 교차탐색 %d" % ["✓" if done == total else "✗", pair[1], sim.building.floor_name(lv), done, total, cross])
 	var seen := 0
 	for i in sim.fire.grid.burning:

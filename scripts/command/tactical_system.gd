@@ -100,6 +100,8 @@ var reported_rooms: Dictionary = {}
 var heard_rooms: Dictionary = {}
 ## 검색 순서 한 단계를 거리로 바꾼 값 (칸) — 층 안에서는 순위가 거리보다 늘 먼저다 (게임 설정값: 가장 큰 층보다 넓게)
 const SEARCH_RANK_GAP := 1000.0
+## 교차탐색으로 다시 보는 방의 순위 더하기 — 그 층 나머지 방(3) 다음
+const CROSS_RANK := 4
 ## 직하층 확인으로 얻은 추정 구조 {위 세대 이름: {from: 아래 세대, variant: 아래 세대 변형, furnish, tick}} — 지휘관이 아는 정보
 var unit_estimates: Dictionary = {}
 ## 초진 틱 (PhaseSystem.knockdown_tick, SimWorld가 넣는다 — 2차 검색 판정)
@@ -109,6 +111,11 @@ var _search_since: Dictionary = {}
 ## 층 검색 중 화염·열기로 들어가지 못한 방 {구획 index: 틱} (2026-11-26 사용자·현직 소방관: 화점실이 화염으로 검색 불가면
 ## 문을 닫고 다른 실을 차례로 검색한다). search_heat_skip_s 동안·초진 전까지는 층 검색이 그 방을 건너뛴다
 var heat_skipped: Dictionary = {}
+## 층 검색 중 화염·열기로 막힌 방 너머에 있어 가지 못한 방 {구획 index: 틱} (2026-12-19 — 예전에는 층 검색 전체를 멈추고 지시를 기다렸다).
+## heat_skipped 와 같은 시간 동안 건너뛴다
+var beyond_skipped: Dictionary = {}
+## 신고·보고된 발화층 (SimWorld.fire_floor_reported, SimWorld가 넣는다) — 교차탐색(SOP 202-5.2) 위험지역 = 발화층·직상층
+var fire_level: Callable
 ## 건너뛴 뒤 물러나는 중인 조 {조 id: {floor, action, room, door (개구부 index, -1 없음), closing}} — 멈추면 문을 닫고 다음 방으로
 var _heat_waits: Dictionary = {}
 var _heat_skip_ticks := 0
@@ -168,6 +175,7 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_water: WaterSystem, p_doors: 
 	_heat_skip_ticks = roundi(float(mission_data.get("search_heat_skip_s", {}).get("value", 180.0)) / SimClock.TICK_DT)
 	_victim_hear_cells = float(mission_data.get("search_victim_divert_m", {}).get("value", 6.0)) / units.cell_size_m
 	_door_close_wait_ticks = roundi(float(mission_data.get("search_door_close_wait_s", {}).get("value", 20.0)) / SimClock.TICK_DT)
+	rescue.partial_retries = int(mission_data.get("search_partial_retries", {}).get("value", 1))
 	_relief_reach = float(mission_data.get("relief_reach_m", {}).get("value", 1.5)) / units.cell_size_m
 	_relief_limit_ticks = roundi(float(mission_data.get("relief_limit_s", {}).get("value", 600.0)) / SimClock.TICK_DT)
 
@@ -660,6 +668,8 @@ func _step_working(t: Task, c: Crew, tick: int) -> void:
 				# 방 하나 검색: 아무도 없으면 그렇게 보고하고 끝 (예전에는 말없이 끝났다, 2026-11-17)
 				if t.floor < 0 and t.unit_check.is_empty():
 					var e := {"crew": _crew_name(c), "text": "%s 검색 완료 — 이상 없음" % fire.comps[t.room].display_name()}
+					if str(rescue.last_result.get(t.crew_id, "")) == "partial":
+						e.text = "%s 검색 — 길이 막혀 일부 미검색, 지시 바람" % fire.comps[t.room].display_name()
 					e.merge(_final(c, "search", fire.comps[t.room].level))
 					events.add(tick, "tactical_done", e)
 				return
@@ -811,12 +821,10 @@ func halt_for_heat(crew_id: int, tick: int, place: String, at := Vector3i(-1, -1
 	# 층 검색 (2026-11-26): 지시를 기다리지 않고 그 방을 건너뛴다 — 물러난 뒤 문을 닫고 다음 방으로 (_step_heat_waits)
 	if t != null and t.action == "search" and t.floor >= 0 and t.floor_action == "search_floor" and t.room >= 0:
 		# 막힌 곳이 검색할 그 방이 아니라 가는 길의 다른 방이면: 그 너머 방들도 갈 수 없다 — 건너뛰지 않고 한 번 알리고 지시를 기다린다
+		# 막힌 곳이 검색할 그 방이 아니라 가는 길의 다른 방이면 (2026-12-19): 그 방도 못 지나가는 방으로 기억하고, 검색할 방은 '너머 미검색'으로
+		# 건너뛴다 — 층 검색은 멈추지 않고 그 방을 지나지 않고 갈 수 있는 다른 실을 이어 검색한다 (예전에는 층 검색 전체를 멈추고 지시를 기다렸다)
 		var through := _room_through(at, t.room, c)
-		if through != null and through.index != t.room:
-			_halt(t, c, tick, "화염·열기로 %s을(를) 지나갈 수 없어 %s 검색 중단 — 다른 진입구 또는 엄호 방수 필요, 지시 바람" % [
-				through.display_name(), fire.building.floor_name(t.floor)], true, "heat")
-			return
-		_skip_for_heat(t, c, tick, at)
+		_skip_for_heat(t, c, tick, at, through if through != null and through.index != t.room else null)
 		return
 	if t != null:
 		_halt(t, c, tick, reason, true, "heat")
@@ -845,18 +853,24 @@ func _room_through(at: Vector3i, target: int, c: Crew) -> Compartment:
 
 ## 층 검색이 화염·열기로 들어가지 못한 방을 건너뛴다: 그 방을 기억하고(heat_skipped), 무전으로 알리고,
 ## 물러난 뒤(CrewConditionSystem 이 식은 곳으로 데려간다) 그 방의 열린 문을 닫고 다음 방을 검색한다
-func _skip_for_heat(t: Task, c: Crew, tick: int, at := Vector3i(-1, -1, -1)) -> void:
+## blocked: 검색할 방이 아니라 가는 길에 막힌 방 (null 이면 검색할 방 자체가 막혔다)
+func _skip_for_heat(t: Task, c: Crew, tick: int, at := Vector3i(-1, -1, -1), blocked: Compartment = null) -> void:
 	t.phase = Phase.DONE
 	t.halted = true
-	heat_skipped[t.room] = tick
-	var room := fire.comps[t.room]
-	# 닫을 문: 막힌 바로 그 문(조가 선 쪽에서 화점실로 들어가는 문)이 먼저 — 없으면 그 방의 다른 열린 문
+	var target := fire.comps[t.room]
+	var room := target if blocked == null else blocked
+	heat_skipped[room.index] = tick
+	if blocked != null:
+		beyond_skipped[t.room] = tick
+	# 닫을 문: 막힌 바로 그 문(조가 선 쪽에서 막힌 방으로 들어가는 문)이 먼저 — 없으면 그 방의 다른 열린 문
 	var door := fire.opening_at(at) if at.x >= 0 else null
-	if door == null or door.kind != Opening.Kind.DOOR or not door.is_open or door.forced or not (door.room_a == t.room or door.room_b == t.room):
+	if door == null or door.kind != Opening.Kind.DOOR or not door.is_open or door.forced or not (door.room_a == room.index or door.room_b == room.index):
 		door = _open_door_of(room, c.leader.pos)
-	_heat_waits[c.id] = {"floor": t.floor, "action": t.floor_action, "room": t.room, "door": door.index if door != null else -1, "closing": false}
-	events.add(tick, "search_skipped", {"crew": _crew_name(c), "crew_id": c.id, "room": room.display_name(),
-		"text": "%s 화염·열기로 진입 불가 — %s다음 실 검색" % [room.display_name(), "문 닫고 " if door != null else ""]})
+	_heat_waits[c.id] = {"floor": t.floor, "action": t.floor_action, "room": room.index, "door": door.index if door != null else -1, "closing": false}
+	var text := "%s 화염·열기로 진입 불가 — %s다음 실 검색" % [room.display_name(), "문 닫고 " if door != null else ""]
+	if blocked != null:
+		text = "화염·열기로 %s을(를) 지나갈 수 없어 %s 건너뜀 — %s다른 실 검색" % [room.display_name(), target.display_name(), "문 닫고 " if door != null else ""]
+	events.add(tick, "search_skipped", {"crew": _crew_name(c), "crew_id": c.id, "room": room.display_name(), "text": text})
 
 
 ## 닫을 문: 그 방의 열린 문 가운데 집 안쪽(다른 실)으로 이어진 문을 먼저 — 불이 나머지 실로 번지는 것을 막는 문이다.
@@ -914,9 +928,23 @@ func _step_heat_waits(tick: int) -> void:
 
 ## 층 검색이 지금 건너뛰는 방인가: 화염·열기로 못 들어간 뒤 search_heat_skip_s 안이고 그 뒤 초진 전
 func heat_skipping(room_index: int, tick: int) -> bool:
-	if not heat_skipped.has(room_index):
+	return _skipping(heat_skipped, room_index, tick)
+
+
+## 막힌 방 너머라 건너뛰는 방인가 (heat_skipping 과 같은 시간)
+func beyond_skipping(room_index: int, tick: int) -> bool:
+	return _skipping(beyond_skipped, room_index, tick)
+
+
+## 길이 막혀 일부만 본 방을 잠시 건너뛰는가 (RescueSystem.partial_rooms, 초진과 상관없이 같은 시간)
+func partial_skipping(room_index: int, tick: int) -> bool:
+	return rescue.partial_rooms.has(room_index) and tick - int(rescue.partial_rooms[room_index]) < _heat_skip_ticks
+
+
+func _skipping(table: Dictionary, room_index: int, tick: int) -> bool:
+	if not table.has(room_index):
 		return false
-	var at: int = heat_skipped[room_index]
+	var at: int = table[room_index]
 	var k := knockdown_tick.call() as int if knockdown_tick.is_valid() else -1
 	if k >= at:
 		return false
@@ -956,12 +984,7 @@ func _order_floor(action: String, c: Crew, lv: int, tick: int, first: bool) -> b
 		else:
 			var e := {"crew": _crew_name(c), "text": "%s %s 완료" % [floor_name, "검색" if action == "search_floor" else "화점 진압"]}
 			if action == "search_floor":
-				var left: PackedStringArray = []
-				for idx: int in heat_skipped:
-					if fire.comps[idx].level == lv and heat_skipping(idx, tick):
-						left.append(fire.comps[idx].display_name())
-				if not left.is_empty():
-					e.text += " — %s 화염으로 미검색" % ", ".join(left)
+				e.text += _floor_left_text(c, lv, tick)
 			e.merge(_final(c, "search" if action == "search_floor" else "attack", lv))
 			events.add(tick, "tactical_done", e)
 		return not first or action == "search_floor"
@@ -1024,40 +1047,152 @@ func _next_unit_room(c: Crew, rooms: Array[int], check: Dictionary, tick: int) -
 
 
 ## 층 검색: 아직 검색하지 않은 방을 교재 순서로 (_search_rank), 같은 순위면 조에게서 가까운 곳부터.
+## - 다른 조가 지금 검색하러 가는(검색 중인) 방은 뺀다 — 같은 층의 조들이 나눠 맡는다 (2026-12-19, 소방전술2 구조 5편 1장 2절
+##   '복도 양쪽을 두 조가 한쪽씩', 소방전술1 고층 '층을 반·1/4로 나눠 할당')
+## - 화염·열기로 막힌 방, 막힌 방을 지나야만 갈 수 있는 방, 길이 막혀 일부만 본 방은 잠시 건너뛴다
+## - 교차탐색 (SOP 202-5.2): 초진 전 발화층·직상층은 다른 출동대가 본 방도 다시 본다 — 아직 아무도 안 본 방 다음 순서
 ## 층 진압: 타는 방 — 가까운 곳부터
 func _next_floor_room(c: Crew, action: String, lv: int, tick := 0) -> Compartment:
 	var search := action == "search_floor"
 	var fire_rooms := _fire_rooms(lv) if search else {}
 	var best: Compartment = null
 	var best_d := INF
-	# 층 임무는 그 조가 있는 건물 안에서만 — 화재 건물의 층 검색이 옆집으로 넘어가지 않게 (2026-11-17)
-	var here := fire.compartment_at(c.leader.level, floori(c.leader.pos.x), floori(c.leader.pos.y))
-	var in_exposure := fire.is_exposure_comp(here)
-	for room in fire.comps:
-		if room.level != lv or room.cells.is_empty() or fire.is_exposure_comp(room) != in_exposure:
-			continue
-		if search and room_searched(room, _search_since.get(c.id, -1)):
-			continue
-		if search and heat_skipping(room.index, tick):
+	var taken := _rooms_taken(c.id) if search else {}
+	var reach := _reachable_rooms(c, tick) if search else {}
+	for room in _floor_rooms(c, lv):
+		if search and (room_searched(room, _search_since.get(c.id, -1), c.squad_id) or taken.has(room.index)
+				or heat_skipping(room.index, tick) or beyond_skipping(room.index, tick) or partial_skipping(room.index, tick)
+				or not reach.has(room.index)):
 			continue
 		if action == "attack_floor" and not _room_burning(room.index):
 			continue
 		var d := c.leader.pos.distance_to(Vector2(room.rect.get_center())) + absi(lv - c.leader.level) * 8.0
 		if search:
 			d += _search_rank(room, fire_rooms) * SEARCH_RANK_GAP
+			# 교차탐색으로 다시 보는 방은 아직 아무도 안 본 방 다음
+			if room.searched_tick >= 0 and not _secondary(_search_since.get(c.id, -1)):
+				d += CROSS_RANK * SEARCH_RANK_GAP
 		if d < best_d:
 			best_d = d
 			best = room
 	return best
 
 
+## 층 임무가 다룰 그 층의 방 — 그 조가 있는 건물 안에서만 (화재 건물의 층 검색이 옆집으로 넘어가지 않게, 2026-11-17)
+func _floor_rooms(c: Crew, lv: int) -> Array[Compartment]:
+	var here := fire.compartment_at(c.leader.level, floori(c.leader.pos.x), floori(c.leader.pos.y))
+	var in_exposure := fire.is_exposure_comp(here)
+	var out: Array[Compartment] = []
+	for room in fire.comps:
+		if room.level == lv and not room.cells.is_empty() and fire.is_exposure_comp(room) == in_exposure:
+			out.append(room)
+	return out
+
+
+## 다른 조가 지금 검색하러 가거나 검색 중인 방 {구획 index: 조 id}
+func _rooms_taken(crew_id: int) -> Dictionary:
+	var out := {}
+	for t in tasks:
+		if t.crew_id != crew_id and t.action == "search" and t.phase != Phase.DONE and t.room >= 0:
+			out[t.room] = t.crew_id
+	for st in rescue.searches:
+		if st.crew_id != crew_id:
+			out[st.room] = st.crew_id
+	return out
+
+
+## 조가 선 방에서 화염·열기로 막힌 방(heat_skipping)을 지나지 않고 닿는 방 {구획 index: true} — 문·통로로 이어진 구획을 따라간다.
+## 밖(OUTSIDE)도 지날 수 있다 (1층은 다른 출입구로 돌아 들어간다). 조가 선 방은 막혔어도 넣는다
+func _reachable_rooms(c: Crew, tick: int) -> Dictionary:
+	var adj := {}
+	for o in fire.openings:
+		if o.kind == Opening.Kind.WINDOW:
+			continue
+		if not adj.has(o.room_a):
+			adj[o.room_a] = []
+		if not adj.has(o.room_b):
+			adj[o.room_b] = []
+		adj[o.room_a].append(o.room_b)
+		adj[o.room_b].append(o.room_a)
+	var here := fire.compartment_at(c.leader.level, floori(c.leader.pos.x), floori(c.leader.pos.y))
+	var start := here.index if here != null else Opening.OUTSIDE
+	var seen := {start: true}
+	var queue: Array[int] = [start]
+	while not queue.is_empty():
+		var r: int = queue.pop_front()
+		for n: int in adj.get(r, []):
+			if seen.has(n):
+				continue
+			seen[n] = true
+			# 막힌 방은 닿기는 하지만(그 방 자체는 위에서 건너뛴다) 그 너머로는 가지 않는다
+			if n != Opening.OUTSIDE and heat_skipping(n, tick):
+				continue
+			queue.append(n)
+	return seen
+
+
+## 층 검색 완료 보고에 붙이는 남은 방: 화염으로 미검색 · 막힌 방 너머 미검색 · 길 막혀 일부 미검색 · 다른 조가 검색 중
+func _floor_left_text(c: Crew, lv: int, tick: int) -> String:
+	var hot: PackedStringArray = []
+	var beyond: PackedStringArray = []
+	var part: PackedStringArray = []
+	var others: PackedStringArray = []
+	var taken := _rooms_taken(c.id)
+	var reach := _reachable_rooms(c, tick)
+	var since: int = _search_since.get(c.id, -1)
+	for room in _floor_rooms(c, lv):
+		if room_searched(room, since, c.squad_id):
+			# 받아들인 일부 미검색 (다시 가 봐도 막혔다)
+			continue
+		var name := room.display_name()
+		if heat_skipping(room.index, tick):
+			hot.append(name)
+		elif beyond_skipping(room.index, tick) or not reach.has(room.index):
+			beyond.append(name)
+		elif partial_skipping(room.index, tick):
+			part.append(name)
+		elif taken.has(room.index):
+			others.append(name)
+	var out := ""
+	if not hot.is_empty():
+		out += " — %s 화염으로 미검색" % ", ".join(hot)
+	if not beyond.is_empty():
+		out += " — %s 화염 너머 미검색, 엄호 방수 필요" % ", ".join(beyond)
+	if not part.is_empty():
+		out += " — %s 일부 미검색(길 막힘)" % ", ".join(part)
+	if not others.is_empty():
+		out += " — %s 다른 조 검색 중" % ", ".join(others)
+	return out
+
+
 ## 검색을 마친 방인가. 초진 뒤에 받은 검색(ordered_tick ≥ 초진)은 2차 검색이라 초진 전에 한 검색은 치지 않는다
 ## (소방전술 I 8단계 ⑤, SOP 202-6.3 — 예전에는 초진 전에 검색한 층을 다시 보내면 바로 '검색 완료'로 끝났다, 2026-11-17)
-func room_searched(room: Compartment, ordered_tick: int) -> bool:
-	var k := knockdown_tick.call() as int if knockdown_tick.is_valid() else -1
-	if k >= 0 and ordered_tick >= k:
+## squad_id ≥ 0 이면 교차탐색 (SOP 202-5.2, 2026-12-19): 초진 전 발화층·직상층의 방은 다른 출동대만 본 방이면 이 출동대에게는 아직이다
+## (출동대 둘이 보면 끝 — 예전에는 후착대를 같은 층에 보내면 선착대가 본 방을 건너뛰고 바로 '검색 완료'를 보고했다)
+func room_searched(room: Compartment, ordered_tick: int, squad_id := -1) -> bool:
+	if _secondary(ordered_tick):
+		var k := knockdown_tick.call() as int
 		return room.searched_tick >= k
-	return room.searched_tick >= 0
+	if room.searched_tick < 0:
+		return false
+	if squad_id < 0 or not _danger_level(room.level):
+		return true
+	var by: Dictionary = rescue.room_searchers.get(room.index, {})
+	return by.is_empty() or by.has(squad_id) or by.size() >= 2
+
+
+## 초진 뒤에 받은 검색인가 (2차 검색)
+func _secondary(ordered_tick: int) -> bool:
+	var k := knockdown_tick.call() as int if knockdown_tick.is_valid() else -1
+	return k >= 0 and ordered_tick >= k
+
+
+## 교차탐색 위험지역: 발화층·직상층 (SOP 202-5.1·5.2)
+func _danger_level(lv: int) -> bool:
+	if not fire_level.is_valid():
+		return false
+	var f := fire_level.call() as int
+	return lv == f or lv == f + 1
 
 
 ## 임무가 끝났다는 표시 (완료 보고 사건에 붙인다 — CardSystem이 잠시 뒤 할 일 없이 서 있으면 다음 지시를 묻는다).

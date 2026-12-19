@@ -111,6 +111,7 @@ const REPORT_PRIORITY := {
 	"fire_found": Radio.Priority.KEY_FACTOR,
 	"spray_push": Radio.Priority.SAFETY,
 	"search_skipped": Radio.Priority.KEY_FACTOR,
+	"search_partial": Radio.Priority.KEY_FACTOR,
 	"door_left_open": Radio.Priority.KEY_FACTOR,
 	"watch_start": Radio.Priority.TACTICS,
 	"rekindle_found": Radio.Priority.KEY_FACTOR,

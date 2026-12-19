@@ -31,6 +31,8 @@ class SearchTask:
 	var next2 := 0
 	var retry2 := 0
 	var tries2 := 0
+	## 길이 없어 건너뛴 검색 지점 수 (둘레 일부를 보지 못했다)
+	var missed := 0
 
 
 class CarryTask:
@@ -102,6 +104,15 @@ var _touch_cells := 3.0
 var _child_hide_age := 12
 ## 벽 너머로 소리를 들은 방 {구획 id: 들은 조 이름} — 위치는 모르고 '그 방 쪽'만 (상황판·화면 표시)
 var heard_rooms: Dictionary = {}
+## 방을 검색한 출동대 {구획 index: {분대 id: 틱}} — 교차탐색(SOP 202-5.2: 위험지역은 선착대와 후착대가 교차 탐색) 판단용 (2026-12-19)
+var room_searchers: Dictionary = {}
+## 길이 막혀 둘레를 다 돌지 못한 방 {구획 index: 틱} — 검색 완료로 치지 않고 나중에 다시 간다 (2026-12-19,
+## 소방전술2 구조 5편 1장 2절 ⑦ '검색하지 못하는 장소가 있으면 즉시 보고'). partial_retries 번까지 다시 가고, 그래도 막히면 '일부 미검색'으로 마친다
+var partial_rooms: Dictionary = {}
+var _partial_tries: Dictionary = {}
+var partial_retries := 1
+## 조의 마지막 방 검색 결과 {조 id: "done" | "partial"} — 방 하나 검색 보고 문구용
+var last_result: Dictionary = {}
 
 
 func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_perception: Perception, params: ParamTable, p_events: SimEventLog) -> void:
@@ -251,6 +262,7 @@ func order_search(crew_id: int, cell: Vector3i, tick: int) -> bool:
 	if c == null or room == null or _busy_carrying(crew_id):
 		return false
 	cancel(crew_id)
+	last_result.erase(crew_id)
 	var t := SearchTask.new()
 	t.crew_id = crew_id
 	t.room = room.index
@@ -604,6 +616,7 @@ func _step_search(t: SearchTask, tick: int) -> void:
 			_go_first(t, c, t.waypoints[t.next])
 			if c.leader.is_moving():
 				return
+			t.missed += 1
 		t.next += 1
 		# 선두가 방의 첫 지점에 닿았다 → 4명 분대면 남은 지점을 두 짝이 나눈다
 		if t.next == 1:
@@ -615,9 +628,31 @@ func _step_search(t: SearchTask, tick: int) -> void:
 	if t.next2 < t.waypoints2.size():
 		return
 	var room := fire.comps[t.room]
-	room.searched_tick = tick
 	searches.erase(t)
-	events.add(tick, "search_done", {"crew": _crew_name(c), "room": room.display_name()})
+	# 둘레 일부를 길이 막혀 보지 못했다: 완료로 치지 않고 알린 뒤 나중에 다시 (정한 횟수까지)
+	if t.missed > 0 and int(_partial_tries.get(t.room, 0)) < partial_retries:
+		_partial_tries[t.room] = int(_partial_tries.get(t.room, 0)) + 1
+		partial_rooms[t.room] = tick
+		last_result[t.crew_id] = "partial"
+		events.add(tick, "search_partial", {"crew": _crew_name(c), "crew_id": c.id, "room": room.display_name(), "missed": t.missed,
+			"text": "%s 일부(%d곳) 길이 막혀 미검색 — 다른 실 먼저, 나중에 다시" % [room.display_name(), t.missed]})
+		return
+	mark_searched(room, c, tick, t.missed > 0)
+
+
+## 방 검색 완료: 검색 틱·검색한 출동대를 적고 보고한다. cross = 다른 출동대가 먼저 본 방을 다시 봤다 (교차탐색), partial = 일부 미검색인 채 마침
+func mark_searched(room: Compartment, c: Crew, tick: int, partial := false) -> void:
+	var by: Dictionary = room_searchers.get(room.index, {})
+	var cross := false
+	for sid: int in by:
+		if sid != c.squad_id:
+			cross = true
+	by[c.squad_id] = tick
+	room_searchers[room.index] = by
+	room.searched_tick = tick
+	partial_rooms.erase(room.index)
+	last_result[c.id] = "partial" if partial else "done"
+	events.add(tick, "search_done", {"crew": _crew_name(c), "crew_id": c.id, "room": room.display_name(), "cross": cross, "partial": partial})
 
 
 ## 남은 검색 지점을 두 짝이 나눈다: 둘레 지점의 앞 절반 + 마지막(방 가운데)은 첫째 짝이 그대로,

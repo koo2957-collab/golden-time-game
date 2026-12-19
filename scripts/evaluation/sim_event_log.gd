@@ -135,7 +135,10 @@ static func describe_text(e: Dictionary) -> String:
 		"search_start":
 			text = "인명검색 시작 — %s: %s" % [e.crew, e.room]
 		"search_done":
-			text = "검색 완료 — %s (%s)" % [e.room, e.crew]
+			text = "검색 완료 — %s%s%s (%s)" % [e.room, " · 교차탐색" if bool(e.get("cross", false)) else "",
+				" · 일부 미검색(길 막힘)" if bool(e.get("partial", false)) else "", e.crew]
+		"search_partial":
+			text = "%s — %s" % [e.text, e.crew]
 		"rollover_sign":
 			text = "롤오버 징후 (천장 화염, 플래시오버 임박) — %s" % e.room
 		"flameover_sign":

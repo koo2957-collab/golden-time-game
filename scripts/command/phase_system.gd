@@ -29,6 +29,8 @@ var secondary: Dictionary = {}
 ## 교차탐색 (SOP 202-5.2): 방 번호 -> 처음(초진 전) 검색한 출동대 이름 / 2차 검색을 다른 출동대가 한 방
 var primary_by: Dictionary = {}
 var secondary_cross: Dictionary = {}
+## 초진 전에 다른 출동대가 다시 본 방 (교차탐색, 2026-12-19) {구획 index: true}
+var primary_cross: Dictionary = {}
 var end_suggested := false
 
 var _hold_ticks: int
@@ -143,8 +145,13 @@ func _scan_searches() -> void:
 		if knockdown_tick < 0 or int(e.tick) < knockdown_tick:
 			# 초진 전 검색 = 우선탐색. 누가 했는지 적어 둔다 (교차탐색 판단용)
 			for c in fire.comps:
-				if c.display_name() == e.room and not primary_by.has(c.index):
+				if c.display_name() != e.room:
+					continue
+				if not primary_by.has(c.index):
 					primary_by[c.index] = _squad_of(str(e.get("crew", "")))
+				elif bool(e.get("cross", false)):
+					# 초진 전 교차탐색 (SOP 202-5.2, 2026-12-19): 후착대가 선착대가 본 위험지역 방을 다시 봤다
+					primary_cross[c.index] = true
 			continue
 		for c in fire.comps:
 			if c.display_name() == e.room and not secondary.has(c.index):

@@ -556,6 +556,15 @@ func _run() -> void:
 	await process_frame
 	_click(u.get_crew(1).leader.pos, MOUSE_BUTTON_LEFT, false, false, true)
 	await process_frame
+	# 그 사이 요구조자를 업었으면 '요구조자 운반' 판 (2026-12-19) — 확인한 뒤 내려놓게 하고 팀 판을 본다
+	var carry1 := sim.rescue.carry_of(1)
+	print("  (조 1 운반: %s)" % ("없음" if carry1 == null else "%s·업음 %s" % [carry1.kind, carry1.carrying]))
+	if carry1 != null and carry1.kind == "victim" and carry1.carrying:
+		_check("업고 있으면 요구조자 운반 판", world.hud.card.set_name, "carry")
+		sim.rescue._drop(carry1)
+		sel._set_selection([1] as Array[int], [] as Array[int])
+		await process_frame
+		await process_frame
 	_check("팀 명령 카드 (진압대)", world.hud.card.set_name, "team")
 	await _mission(KEY_W, Vector2(24.5, 17.5))
 	sim.step_ticks(1)

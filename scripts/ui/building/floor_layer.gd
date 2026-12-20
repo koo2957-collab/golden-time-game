@@ -327,6 +327,21 @@ const SETTLE_KEY := -400000
 const WALK_K_KEY := -500000
 const SETTLE_DIR_KEY := -600000
 const ANIM_HOLD_KEY := -700000
+## 들것 이송 (2026-12-20 사용자: 들것을 옮길 때 앞 대원이 이상하게 움직인다): 조장이 지나온 길 COT_PATH_KEY − 조장 id ([층, [점]]),
+##   들것 방향(여유각) COT_K_KEY − 조장 id, 그리는 들것 각도 COT_TURN_KEY − 조장 id ([라디안, 밀리초])
+const COT_PATH_KEY := -800000
+const COT_K_KEY := -900000
+const COT_TURN_KEY := -1000000
+## 방수 방향이 바뀐 뒤 뒤 사람 다시 서기 (2026-12-20 사용자): SPRAY_REGROUP_KEY − 조 id ([자리 잡은 방향, 지금 방향, 지금 방향이 된 밀리초, 마지막 밀리초])
+const SPRAY_REGROUP_KEY := -1100000
+## 화면 시간 (밀리초). 테스트는 ui_ms_override 로 시간을 정한다 (0 이상이면 그 값)
+var ui_ms_override := -1
+
+
+func _ui_ms() -> int:
+	return ui_ms_override if ui_ms_override >= 0 else Time.get_ticks_msec()
+
+
 ## 화면 시간으로 움직이는 보정(옮겨 서기·동작 유지)을 쓰는가. 창이 없는 테스트(headless)에서는 화면 시간이 흐르지 않아 끈다 — 테스트가 직접 켠다
 var smooth := DisplayServer.get_name() != "headless"
 
@@ -364,7 +379,7 @@ func _hyst_k(key: int, v: Vector2, fallback: int) -> int:
 ## 방수 배치의 자리를 화면 시간으로 미끄러지게: 방향이 바뀌어 자리가 바뀌면 spray_regroup_mps 빠르기로 새 자리로 옮겨 간다.
 ## 잠깐(0.5초) 넘게 그리지 않았거나 멀리(spray_regroup_snap_m) 떨어졌으면 바로 그 자리
 func _glide_spots(out: Dictionary) -> void:
-	var now := Time.get_ticks_msec()
+	var now := _ui_ms()
 	var cell_m := sim.units.cell_size_m
 	var speed := float(HoseDraw.style().get("spray_regroup_mps", 1.2)) / cell_m
 	var snap := float(HoseDraw.style().get("spray_regroup_snap_m", 3.0)) / cell_m
@@ -3642,8 +3657,12 @@ func _unit_pose(ff: Firefighter, crew: Crew, art: SpriteArt.SpriteSet) -> Array:
 		var el := _ems_carry_layout(crew, art)
 		anim = str(el.anims.get(ff.id, "cot_a"))
 		dir = int(el.k)
-		if bool(el.get("still", false)):
-			moving = false
+		# 둘이 한 들것을 옮긴다 — 걷는지는 조장 걸음으로 (2026-12-20 사용자: 앞 대원이 이상하게 움직인다 — 제 걸음으로 장을 넘겨
+		# 박자가 어긋나고, 멈춰 있을 때도 제자리걸음을 했다). 멈추면 첫 장으로 서 있다
+		var cl := crew.leader
+		moving = cl.level == cl.prev_level and (cl.pos - cl.prev_pos).length_squared() > 0.000001 and not bool(el.get("still", false))
+		if not moving and anim in ["cot_a", "cot_b", "scoop_a", "scoop_b"]:
+			fixed_frame = 0
 	elif not _aid_layout(crew, art).is_empty():
 		# 응급처치 (A9, 2026-11-15 사용자가 블렌더에서 확인): 조장은 환자 머리 옆에서 산소마스크·기도, 짝은 팔 옆에서 맥박.
 		# 둘 다 두 무릎을 꿇고 앉아 숙인다. 자리는 구울 때 적은 값 (환자 가운데 기준)
@@ -4483,12 +4502,13 @@ func _ems_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Di
 		if art.frames("cot_a") <= 0 or vart.frames("cot_v") <= 0:
 			return {}
 	var d := lead.pos - lead.prev_pos
-	var k := SpriteArt.dir8(d) if lead.level == lead.prev_level and d.length_squared() > 0.000001 else int(_facing.get(lead.id, 1))
+	var k := _cot_k(lead, SpriteArt.dir8(d) if lead.level == lead.prev_level and d.length_squared() > 0.000001 else int(_facing.get(lead.id, 1)))
 	# 구급차에 싣는 중 (2026-12-10): 들것 머리가 뒷문(차 쪽)을 향한다
 	var amb := sim.units.get_vehicle(p.vehicle_id)
 	if p.cot_phase == EmsSystem.COT_LOAD and amb != null:
 		k = SpriteArt.dir8(amb.heading)
-	var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
+	# 자리는 조장 둘레를 돌아가며 옮긴다 (그림 방향 k 는 바로)
+	var facing := _cot_facing(lead.id, k)
 	var cell := sim.units.cell_size_m
 	var lp := UnitsView.display_pos(lead, alpha)
 	var out := {"kind": kind, "k": k, "anims": {lead.id: kind + "_a"}, "spots": {},
@@ -4522,11 +4542,11 @@ func _ems_fetch_layout(crew: Crew, art: SpriteArt.SpriteSet, p: EmsSystem.Patien
 			if p.cot_phase == EmsSystem.COT_PUSH:
 				var d := lead.pos - lead.prev_pos
 				still = not (lead.level == lead.prev_level and d.length_squared() > 0.000001)
-				k = SpriteArt.dir8(d) if not still else SpriteArt.dir8(v.pos - lead.pos)
+				k = _cot_k(lead, SpriteArt.dir8(d)) if not still else SpriteArt.dir8(v.pos - lead.pos)
 			elif amb != null:
 				# 내린 들것은 차 뒤쪽(차에서 멀어지는 쪽)을 향한다
 				k = SpriteArt.dir8(-amb.heading)
-			var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
+			var facing := _cot_facing(lead.id, k)
 			var out := {"kind": "cot", "k": k, "anims": {lead.id: "cot_a"}, "spots": {}, "still": still,
 				"cot": {"pos": stand_spot(lp, facing, cart.stand("cot_e"), cell), "k": k}}
 			if mate != null:
@@ -4547,6 +4567,48 @@ func _ems_fetch_layout(crew: Crew, art: SpriteArt.SpriteSet, p: EmsSystem.Patien
 				out.spots[mate.id] = stand_spot(v.pos, facing, art.stand("aid_b"), cell)
 			return out
 	return {}
+
+
+## 들것 방향 (2026-12-20 사용자: 들것을 옮길 때 앞 대원이 이상하게 움직인다): 한 걸음 방향(대각선 길에서 칸마다 바뀐다) 대신
+## 조장이 지나온 carry_dir_m 길의 방향 + 여유각 (호스 끼고 걷기와 같은 방식). 아직 그만큼 걷지 않았으면 fallback, 멈춰 있으면 기억한 방향
+func _cot_k(lead: Firefighter, fallback: int) -> int:
+	var key := COT_PATH_KEY - lead.id
+	var rec: Variant = _facing.get(key)
+	var pts: Array = (rec[1] as Array) if rec is Array and int(rec[0]) == lead.level else []
+	if not pts.is_empty() and (pts[pts.size() - 1] as Vector2).distance_to(lead.pos) > 3.0:
+		pts = []  # 멀리 뛰었으면 (다른 이송) 새로
+	if pts.is_empty():
+		_facing.erase(COT_K_KEY - lead.id)
+	if pts.is_empty() or (pts[pts.size() - 1] as Vector2).distance_to(lead.pos) > 0.2:
+		pts.append(lead.pos)
+	var look := float(HoseDraw.style().get("carry_dir_m", 1.5)) / sim.units.cell_size_m
+	while pts.size() > 2 and (pts[1] as Vector2).distance_to(lead.pos) >= look:
+		pts.pop_front()
+	_facing[key] = [lead.level, pts]
+	var v := lead.pos - (pts[0] as Vector2)
+	if v.length() < look * 0.5:
+		if _facing.has(COT_K_KEY - lead.id):
+			return int(_facing[COT_K_KEY - lead.id])
+		return fallback
+	return _hyst_k(COT_K_KEY - lead.id, v, fallback)
+
+
+## 들것 자리를 놓는 방향 (단위 벡터): 그림 방향 k 가 바뀌면 앞 대원·들것이 조장 둘레를 cot_turn_dps 빠르기로 돌아간다 (화면 시간).
+## 처음이거나 잠깐(0.5초) 넘게 그리지 않았으면 바로 그 방향
+func _cot_facing(lead_id: int, k: int) -> Vector2:
+	var want := k * PI / 4.0
+	var key := COT_TURN_KEY - lead_id
+	var now := _ui_ms()
+	var g: Variant = _facing.get(key)
+	if not smooth or not g is Array or now - int(g[1]) > 500:
+		_facing[key] = [want, now]
+		return Vector2.from_angle(want)
+	var a := float(g[0])
+	var diff := wrapf(want - a, -PI, PI)
+	var step := deg_to_rad(float(HoseDraw.style().get("cot_turn_dps", 240.0))) * float(now - int(g[1])) / 1000.0
+	a = want if absf(diff) <= step else a + signf(diff) * step
+	_facing[key] = [a, now]
+	return Vector2.from_angle(a)
 
 
 ## 옮겨 눕히는 동안 빈 들것을 환자 옆 이만큼(m)에 둔다 — 화면 설정
@@ -4828,10 +4890,72 @@ func _spray_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> Dictio
 		_spray_tidy(out, line.slice(chained), art, trail, chain.spots, float(out.get("ground_end", trail.dist[trail.dist.size() - 1])), cell_m, alpha)
 	# 관창수 뒤 사람들은 방향이 바뀌면 걸어서 새 자리로 (관창수는 그 자리에서 돈다)
 	var lead_spot: Variant = out.spots.get(lead.id)
-	_glide_spots(out)
+	_spray_regroup(crew.id, out, lead.id, k, str(line_names[0]), trail, lp, cell_m, lead.crouched or indoor)
 	if lead_spot != null:
 		out.spots[lead.id] = lead_spot
 	return out
+
+
+## 방수 방향이 바뀌면 (2026-12-20 사용자: 방향을 바꿀 때 호스와 분리되어 이상하다 — 뒤 사람은 걸어가서 방수 자세를 다시 잡는다):
+##   관창수는 바로 돌고, 뒤 사람은 일어서서(건물 안은 낮은 자세) 기다리다가 새 방향이 spray_regroup_hold_s 넘게 이어지면
+##   새 자리로 걸어가 도착하면 방수 자세로 돌아간다. 그동안 바닥 호스는 관창수 손(관창 결합구)까지 올라간다 (문 앞 방수태세와 같은 그림).
+##   자리를 잡은 상태면 예전처럼 미끄러짐(_glide_spots)만 한다. out 의 spots·anims·ks·walk·ground_* 를 고친다
+func _spray_regroup(crew_id: int, out: Dictionary, lead_id: int, k: int, lead_anim: String, trail: Dictionary, lp: Vector2, cell_m: float, low: bool) -> void:
+	var walkers: Dictionary = out.get("walk", {})
+	var targets: Dictionary = (out.spots as Dictionary).duplicate()
+	var now := _ui_ms()
+	var key := SPRAY_REGROUP_KEY - crew_id
+	var st: Variant = _facing.get(key)
+	if not smooth or not st is Array or now - int(st[3]) > 500:
+		# 처음 그리거나 오래 안 그렸으면 (다른 곳에서 새로 방수) 그 자리에 바로 선다
+		_facing[key] = [k, k, now, now]
+		_glide_spots(out)
+		return
+	var settled := int(st[0])
+	var since := int(st[2]) if k == int(st[1]) else now
+	var hold_ms := float(HoseDraw.style().get("spray_regroup_hold_s", 1.0)) * 1000.0
+	var holding := k != settled and float(now - since) < hold_ms
+	if holding:
+		# 새 방향이 이어지는지 보는 동안은 제자리 (미끄러짐 시간만 새로)
+		for id: int in targets.keys():
+			if id == lead_id or walkers.has(id):
+				continue
+			var g: Variant = _facing.get(SPRAY_GLIDE_KEY - id)
+			if g is Array:
+				out.spots[id] = g[0]
+				_facing[SPRAY_GLIDE_KEY - id] = [g[0], now]
+	else:
+		_glide_spots(out)
+	var away := false
+	for id: int in targets.keys():
+		if id != lead_id and not walkers.has(id) and (out.spots[id] as Vector2).distance_to(targets[id]) > 0.02:
+			away = true
+	if k != settled and not holding and not away:
+		settled = k
+	_facing[key] = [settled, k, since, now]
+	if settled == k and not away:
+		return
+	# 다시 서는 중: 뒤 사람은 호스를 놓고 걷는 그림, 바닥 호스는 관창수의 관창 결합구까지
+	for id: int in targets.keys():
+		if id == lead_id or walkers.has(id):
+			continue
+		var cur: Vector2 = out.spots[id]
+		var to_go: Vector2 = (targets[id] as Vector2) - cur
+		var going := not holding and to_go.length() > 0.02
+		out.anims[id] = "crouch_walk" if low else ("walk" if going else "idle")
+		var look := to_go if going else lp - cur
+		out.ks[id] = SpriteArt.dir8(look) if look.length_squared() > 0.0001 else k
+		walkers[id] = going and not sim.clock.paused
+	out.walk = walkers
+	var back: Variant = HoseDraw.end_of(lead_anim, "back")
+	if back == null or trail.is_empty():
+		return
+	var facing := Vector2.RIGHT.rotated(k * PI / 4.0)
+	var tail := HoseDraw.end_spot(lp, facing, back, cell_m)
+	out.ground_tail = tail
+	out.tail_dir = facing
+	out.tail_h = (back as Vector3).z
+	out.ground_end = clampf(_tail_dist(trail, tail, (back as Vector3).z, lp, cell_m), float(trail.dist[0]), float(trail.dist[trail.dist.size() - 1]))
 
 
 ## 방수 줄이 벽을 넘으면 간격을 좁힌다: 뒤 사람이 앞사람과 벽 사이에 들어오도록 앞사람 쪽으로 당긴다 (spray_min_gap_m 까지).

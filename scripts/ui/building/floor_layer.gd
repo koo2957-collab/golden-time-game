@@ -652,7 +652,6 @@ func _face_quad(face: String, a: float, b: float, h0: float, h1: float, color: C
 
 
 func _draw_shell() -> void:
-	var fp := _shell_fp
 	# 외벽 색 = 외장재 색 (2026-11-30 사용자 결정 — 붉은 벽돌·콘크리트·드라이비트·패널·커튼월)
 	var wall: Color = THERMAL_STRUCTURE if thermal else (_facade.get("wall", SHELL_WALL) as Color)
 	var band: Color = _facade.get("band", FLOOR_BAND)
@@ -1077,6 +1076,14 @@ func _draw_roof(wall: Color) -> void:
 ## 화면 배율 (카메라 확대 포함) — 멀리서 보면 무늬를 생략한다
 func _view_scale() -> float:
 	return get_global_transform_with_canvas().get_scale().x
+
+
+## 화면 밖 건너뛰기에 쓰는 이 층 좌표의 화면 범위 (칸 물체 바닥점이 이 안이면 그린다). 좌우는 넓은 물체, 아래는 위로 솟은 물체만큼 여유
+func _cull_rect() -> Rect2:
+	var r := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var side := stack.params.cull_side_m * IsoProjection.PX_PER_M
+	var tall := stack.params.cull_tall_m * IsoProjection.PX_PER_M
+	return Rect2(r.position.x - side, r.position.y - side, r.size.x + side * 2.0, r.size.y + side + tall)
 
 
 ## 지금 그리는 바깥벽 색: 외부 보기는 외장재 색 (2026-11-30), 실내 보기는 벽 색
@@ -1869,10 +1876,15 @@ func _draw_layer() -> void:
 	# 외부 화면은 앞 바깥벽·바깥 칸만 그린다 (_draw_mask). 앞 바깥벽 칸끼리는 화면에서 겹치지 않으므로 벽 텍스처를 모아 두었다가
 	# 바깥 칸 물체(소화전 등)·사람·차를 그리기 직전에만 한 번에 (그 물체가 벽 앞에 서도 순서가 맞는다)
 	_defer_tex = _outside()
+	# 화면 밖 건너뛰기 (2026-12-20 성능): 외부 화면은 매 프레임 다시 그리므로 카메라에 들어오지 않는 칸 물체는 그리지 않는다.
+	# (흑백 바탕·이웃 층처럼 가끔만 다시 그리는 겹은 화면을 옮겨도 다시 그리지 않으므로 건너뛰지 않는다)
+	var view := _cull_rect() if _outside() and depth == 0 else Rect2()
 	for d: int in diags:
 		if proj.turn != 0:
 			for c: Vector2i in turned.get(d, []):
 				if not _mask_now.is_empty() and _mask_now[c.y * b.width + c.x] == 0:
+					continue
+				if view.size.x > 0.0 and not view.has_point(proj.to_screen(Vector2(c) + Vector2(0.5, 0.5))):
 					continue
 				if _defer_tex and not _tx_pts.is_empty() and b.cell(level, c.x, c.y) in BuildingData.OUTDOOR:
 					_flush_tex()
@@ -1886,6 +1898,8 @@ func _draw_layer() -> void:
 				xs = merged[d]
 			for x in xs:
 				if not _mask_now.is_empty() and _mask_now[(d - x) * b.width + x] == 0:
+					continue
+				if view.size.x > 0.0 and not view.has_point(proj.to_screen(Vector2(x + 0.5, d - x + 0.5))):
 					continue
 				if _defer_tex and not _tx_pts.is_empty() and b.cell(level, x, d - x) in BuildingData.OUTDOOR:
 					_flush_tex()

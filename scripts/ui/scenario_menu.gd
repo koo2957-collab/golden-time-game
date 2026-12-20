@@ -234,7 +234,7 @@ func open_profile() -> void:
 		t.add_theme_font_size_override("font_size", 24)
 		v.add_child(t)
 		var n := Label.new()
-		n.text = "이름과 소속은 결과 파일·결과 CSV(교관 제출용)에만 들어갑니다.\n순위는 만들지 않습니다."
+		n.text = "이름·소속은 결과 파일·CSV(교관 제출용)에만\n순위 없음"
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		n.custom_minimum_size = Vector2(420, 0)
 		v.add_child(n)

@@ -261,9 +261,9 @@ func _ready() -> void:
 		var t := int(replay_tick * SimClock.TICK_DT)
 		if sim.view_only:
 			_build_view_banner()
-			hud.show_notice("리플레이 보기: %02d:%02d부터 — Space 재생/정지 · F2·F3 배속 · T 열화상(온도) · M 입체/평면 · Esc 끝내기" % [t / 60, t % 60])
+			hud.show_notice("리플레이 %02d:%02d부터 — Space 재생/정지 · F2·F3 배속 · T 열화상 · M 입체/평면 · Esc 끝" % [t / 60, t % 60])
 		else:
-			hud.show_notice("다시 하기: %02d:%02d 시점입니다.\nSpace로 다시 진행하세요." % [t / 60, t % 60])
+			hud.show_notice("다시 하기: %02d:%02d 시점\nSpace = 진행" % [t / 60, t % 60])
 	else:
 		hud.command_ui.show_dispatch()
 		# 출동 단계: 도시를 멀리서 본다 → 도착하면 확대 (기획안 4-4).
@@ -337,7 +337,7 @@ func _process_sim(delta: float) -> void:
 		sim.rescue.zone_prompt = false
 		selection.begin_mode(SelectionController.Mode.ZONE_CASUALTY if sim.zones.safe_ordered() else SelectionController.Mode.ZONE_SAFE)
 		selection.casualty_after_safe = not sim.zones.safe_ordered()
-		hud.show_notice("구조한 조가 입구에서 기다립니다 — %s" % ("안전구역 안에 임시의료소를 찍으세요" if sim.zones.safe_ordered() else "먼저 건물 밖을 끌어서 안전구역을 지정하세요 — 이어서 임시의료소를 찍습니다"))
+		hud.show_notice("구조한 조가 입구에서 기다립니다 — %s" % ("안전구역 안에 임시의료소를 찍으세요" if sim.zones.safe_ordered() else "안전구역 먼저 (건물 밖 끌기) → 이어서 임시의료소"))
 	if sim and sim.view_only:
 		# 리플레이 보기: 한 틱씩 진행하며 기록된 명령을 그 틱에 넣는다
 		for i in sim.clock.consume(delta):
@@ -861,7 +861,7 @@ func _graded_later() -> bool:
 func toggle_pause() -> void:
 	# 악조건은 일시정지 없음 (다시 하기로 멈춰 있을 때 다시 진행하는 것만 허용)
 	if realtime() and not sim.clock.paused:
-		hud.show_notice("%s 난이도는 일시정지할 수 없습니다 — 현장은 멈추지 않습니다" % sim.realism)
+		hud.show_notice("%s 난이도는 일시정지 없음" % sim.realism)
 	else:
 		sim.clock.paused = not sim.clock.paused
 
@@ -888,7 +888,7 @@ func decision_lines() -> Array:
 		longest = maxf(longest, t)
 	return ["무전 판단 %d건 · 평균 %.1f초 · 가장 길었던 판단 %.1f초 · 모두 %d분 %02d초" % [decision_times.size(), total / decision_times.size(), longest,
 		int(total) / 60, int(total) % 60],
-		"지휘권 선언 뒤에는 판단하는 동안 현장이 멈춰 있었습니다 (실제 현장에서는 이 시간만큼 불이 더 진행됩니다)." if not realtime() else "판단하는 동안에도 현장은 계속 진행됐습니다."]
+		"※ 선언 뒤 판단 중에는 현장이 멈춰 있었음 (실제로는 그만큼 불이 진행)" if not realtime() else "판단하는 동안에도 현장은 계속 진행됐습니다."]
 
 
 ## 도착 연출 (기획안 4-4): 출동 단계에는 도시 전체를 멀리서 보고, 선착대가 도착하면(출동 중 장면이 끝나면) 화재 건물로 확대.
@@ -1104,7 +1104,7 @@ func _card_item_reason(item: Dictionary) -> String:
 			return "" if selection.selected.any(func(id: int) -> bool: return not sim.units.get_crew(id).leader.aboard) else "아직 차에 타고 있습니다"
 		"target":
 			return "" if not selection.selected.is_empty() and selection._outside_crews().size() == selection.selected.size() \
-				else "건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무·철수로 지시하세요"
+				else "건물 안 조는 대상 지시 불가 — 임무·철수로"
 		"stop":
 			return "" if not selection.crews_spraying().is_empty() else "방수하고 있는 조가 없습니다"
 		"put_down", "put_observe", "to_medical":
@@ -1269,7 +1269,7 @@ func _on_command(id: String) -> void:
 			selection.begin_mode(SelectionController.Mode.TREAT)
 		"triage_post":
 			if not sim.zones.has_safe():
-				hud.show_notice("안전구역이 아직 없습니다 — 지휘관이 먼저 안전구역을 지정해야 분류소를 차립니다")
+				hud.show_notice("안전구역 없음 — 안전구역 먼저 (분류소는 그 안에)")
 			else:
 				selection.begin_mode(SelectionController.Mode.TRIAGE_POST)
 		"transport":
@@ -1315,7 +1315,7 @@ func _commander_command(id: String) -> bool:
 	match id:
 		"declare":
 			if sim.command.declared():
-				hud.show_notice("이미 지휘권을 선언했습니다 — 새로 알게 된 것은 상황 보완 보고로 전파합니다")
+				hud.show_notice("이미 선언함 — 새 정보는 상황 보완 보고로")
 			else:
 				ui.open_command_dialog()
 		"update_report":
@@ -1335,7 +1335,7 @@ func _commander_command(id: String) -> bool:
 			if sim.transfer.transferred():
 				hud.show_notice("이미 지휘권을 이양했습니다")
 			elif not sim.transfer.arrived():
-				hud.show_notice("지휘대가 아직 도착하지 않았습니다 — 지휘권을 넘겨받을 사람이 없습니다")
+				hud.show_notice("지휘대 미도착 — 넘겨받을 사람 없음")
 			else:
 				ui.open_transfer_dialog()
 		"end":
@@ -1379,7 +1379,7 @@ func _commander_command(id: String) -> bool:
 			selection.begin_mode(SelectionController.Mode.ZONE_SAFE)
 		"zone_casualty":
 			if not sim.zones.safe_ordered():
-				hud.show_notice("안전구역을 먼저 지정하세요 (지휘관 명령 칸 '구역'의 안전구역)")
+				hud.show_notice("안전구역 먼저 ('구역' ▸ 안전구역)")
 			else:
 				selection.begin_mode(SelectionController.Mode.ZONE_CASUALTY)
 		"zone_staging":
@@ -1399,7 +1399,7 @@ func _commander_command(id: String) -> bool:
 			if chief < 0:
 				chief = sim.ems.senior_crew()
 			if chief < 0:
-				hud.show_notice("현장에 도착한 구급대가 없습니다 — 구급대가 오면 지정하세요")
+				hud.show_notice("도착한 구급대 없음")
 			elif chief == sim.zones.medical_chief:
 				hud.show_notice("이미 임시의료소장입니다")
 			else:
@@ -1564,7 +1564,7 @@ func _export_report() -> void:
 ## 리플레이 보기 표시줄 (화면 위)
 func _build_view_banner() -> void:
 	var l := Label.new()
-	l.text = "▶ 리플레이 보기 — 명령은 받지 않습니다 (기록대로 진행). Space 재생/정지 · T 열화상(온도) · Esc 끝내기"
+	l.text = "▶ 리플레이 — 명령 불가 · Space 재생/정지 · T 열화상 · Esc 끝"
 	l.add_theme_font_size_override("font_size", 18)
 	l.add_theme_color_override("font_color", Color("fde68a"))
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1595,7 +1595,7 @@ func _build_game_menu() -> void:
 		get_tree().quit())
 	result_button = Button.new()
 	result_button.text = "결과 보기 — 전소가 확실합니다"
-	result_button.tooltip_text = "불붙은 곳이 모두 최성기·쇠퇴기이고 한동안 방수가 없습니다.\n지금 상태를 '전소'로 확정하고 디브리핑으로 갑니다 (기획안 8-3)"
+	result_button.tooltip_text = "모든 불이 최성기·쇠퇴기 · 한동안 방수 없음\n'전소'로 확정 → 디브리핑"
 	result_button.focus_mode = Control.FOCUS_NONE
 	result_button.add_theme_font_size_override("font_size", 18)
 	result_button.custom_minimum_size = Vector2(360, 44)

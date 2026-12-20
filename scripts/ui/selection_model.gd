@@ -180,7 +180,7 @@ func _crew_warns(m: Dictionary, c: Crew) -> void:
 		if not ff.incapacitated and ff.exit_air_l > 0.0 and ff.air_l <= ff.exit_air_l:
 			short = true
 	if short:
-		m.warns.append({"icon": "warn", "text": "출구까지 공기 부족", "tip": "지금 나가도 출구 전에 공기가 떨어질 수 있습니다 — 철수하세요"})
+		m.warns.append({"icon": "warn", "text": "출구까지 공기 부족", "tip": "출구 전 공기 부족 우려 — 철수"})
 
 
 func _member(ff: Firefighter, c: Crew) -> Dictionary:
@@ -322,7 +322,7 @@ static func _thousands(value: float) -> String:
 func _commander_model() -> Dictionary:
 	var cmd := sim.command
 	var m := {"title": "현장지휘관", "chips": [], "bars": [], "warns": [], "groups": [], "compact": []}
-	m.title_tip = "%s %s\n우클릭: 이동 (건물 안으로는 혼자 들어가지 않음) · 관계인 우클릭: 다가가 질문" % [cmd.commander.rank, cmd.commander_title]
+	m.title_tip = "%s %s\n우클릭: 이동 · 관계인 우클릭: 질문" % [cmd.commander.rank, cmd.commander_title]
 	m.chips.append({"icon": "pin", "text": cmd.commander_position_text(), "color": SidePanelStyle.TEXT, "tip": "지휘 위치"})
 	m.chips.append({"icon": "person", "text": cmd.commander_title, "color": style.accent, "tip": ""})
 	var ask := cmd.survey.asking()

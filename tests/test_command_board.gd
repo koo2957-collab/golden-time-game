@@ -12,7 +12,9 @@ func test_board_has_four_groups() -> void:
 	for g in groups:
 		assert_true((g.get("items", []) as Array).size() >= 1, "%s 묶음에 명령이 있다" % g.label)
 		for it: Dictionary in g.items:
-			assert_true(str(it.get("label", "")) != "" and str(it.get("hint", "")) != "", "%s: 이름과 설명" % it.get("id", "?"))
+			# 설명은 이름만으로 모를 때만, 짧게 개조식으로 (2026-12-20 사용자 결정 — 서술형 안내 줄이기)
+			assert_true(str(it.get("label", "")) != "", "%s: 이름" % it.get("id", "?"))
+			assert_true(str(it.get("hint", "")).length() <= 50, "%s: 설명은 50자 이하 (%d자)" % [it.get("id", "?"), str(it.get("hint", "")).length()])
 			assert_true(not it.has("sub") and not it.has("key"), "%s: 2단 메뉴·단축키 없음" % it.id)
 
 
@@ -115,3 +117,24 @@ func test_commander_card_covers_board() -> void:
 	var src := FileAccess.get_file_as_string(WORLD_SRC)
 	assert_true(src.contains("\"to_post\":"), "world.gd 가 지휘소로(to_post)를 처리한다")
 	assert_true(src.contains("KEY_QUOTELEFT"), "` 키 = 지휘관 고르기")
+
+
+## 명령 설명은 모두 짧게 (2026-12-20 사용자 결정: 서술형 안내를 개조식으로, 이름만 봐도 아는 것은 설명 없음)
+func test_hints_short() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/commands.json"))
+	var long: Array[String] = []
+	var stack: Array = [data.sets, data.commander_board, data.commander_tools]
+	while not stack.is_empty():
+		var o: Variant = stack.pop_back()
+		if o is Dictionary:
+			if (o as Dictionary).has("hint") and str(o.hint).length() > 50:
+				long.append(str(o.get("id", "?")))
+			for v: Variant in (o as Dictionary).values():
+				if v is Dictionary or v is Array:
+					stack.append(v)
+		elif o is Array:
+			stack.append_array(o)
+	assert_eq(long, [] as Array[String], "50자 넘는 명령 설명")
+	for hint: String in SelectionController.MODE_HINTS.values():
+		assert_true(hint.length() <= 60, "대상 고르기 안내 60자 이하: %s" % hint)
+

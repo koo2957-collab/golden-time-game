@@ -57,7 +57,7 @@ func _ready() -> void:
 			row.add_child(b)
 		box.add_child(row)
 	var note := Label.new()
-	note.text = "잠긴 장도 훈련 시작에서 자유 연습으로 할 수 있습니다.\n진행은 내 기록(결과 파일)의 최고 등급으로 계산합니다."
+	note.text = "잠긴 장도 자유 연습 가능\n진행 = 내 기록의 최고 등급"
 	note.add_theme_color_override("font_color", Color("64748b"))
 	box.add_child(note)
 	var close := Button.new()

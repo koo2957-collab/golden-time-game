@@ -702,7 +702,7 @@ func _build_emergency() -> void:
 	_vignette.draw.connect(_draw_vignette)
 	add_child(_vignette)
 	_emergency_button = Button.new()
-	_emergency_button.text = "⚠ 긴급탈출 상황 — 눌러서 전원 긴급탈출 지시 (RIT 투입은 긴급탈출 무전에 답해서)"
+	_emergency_button.text = "⚠ 긴급탈출 — 눌러서 전원 긴급탈출 (RIT 투입은 무전 답으로)"
 	_emergency_button.focus_mode = Control.FOCUS_NONE
 	_emergency_button.custom_minimum_size = Vector2(620, 48)
 	_emergency_button.add_theme_font_size_override("font_size", 18)
@@ -806,7 +806,7 @@ func _build_console() -> void:
 	commander_button = Button.new()
 	commander_button.focus_mode = Control.FOCUS_NONE
 	commander_button.custom_minimum_size = Vector2(64, 64)
-	commander_button.tooltip_text = "현장지휘관 — 누르면 지휘관을 고릅니다 (지휘 위치는 지도에서 우클릭으로 옮깁니다)"
+	commander_button.tooltip_text = "현장지휘관 고르기 (`) · 땅 우클릭 = 이동"
 	commander_button.pressed.connect(func() -> void: commander_pressed.emit())
 	var face := TextureRect.new()
 	face.texture = _portrait_texture("지휘")
@@ -843,10 +843,10 @@ func _build_console() -> void:
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(gap)
 	# 전술상황판 · 무전 기록 단추
-	_board_button = _bar_button("board", "상황판", "전술상황판 (Tab·M) — 무전으로 보고된 것만 그린 평면도와 현황")
+	_board_button = _bar_button("board", "상황판", "전술상황판 (Tab·M) — 보고된 것만")
 	_board_button.pressed.connect(board.toggle)
 	row.add_child(_board_button)
-	radio_button = _bar_button("radio", "무전", "무전 기록을 화면 오른쪽에 펴거나 접습니다.\n숫자는 접어 둔 동안 들어온 긴급 무전 수입니다")
+	radio_button = _bar_button("radio", "무전", "무전 기록 펴기·접기\n숫자 = 접은 동안 온 긴급 무전")
 	radio_button.toggle_mode = true
 	radio_button.toggled.connect(set_radio_open)
 	row.add_child(radio_button)
@@ -955,9 +955,9 @@ func _build_split_controls() -> void:
 	_span_row.visible = false
 	_span_row.add_theme_constant_override("separation", 2)
 	var tips: Array[String] = [
-		"고른 층만 가운데에 크게 봅니다 (위·아래층은 잘려 보임)",
-		"고른 층과 바로 위층을 함께 봅니다 (맨 위층이면 아래층과).\n보고 있는 두 층 안에서는 어느 층을 눌러도 화면이 그대로이고, 그 밖의 층을 누르면 한 층만 따라갑니다",
-		"고른 층과 바로 위·아래층이 한 화면에 다 들어오게 축소합니다",
+		"고른 층만 크게",
+		"두 층 함께 보기 (고른 층 + 위층)",
+		"고른 층 + 위·아래층 함께",
 	]
 	for i in tips.size():
 		var span := i + 1
@@ -1128,9 +1128,10 @@ func _make_board_button(item: Dictionary) -> CmdButton:
 	var hint := str(item.get("hint", ""))
 	var key := CommandCard.commander_key_of(id)
 	if key != "":
-		hint += "\n단축키: 지휘관을 고르고(` 키) %s" % key
+		hint += "\n단축키: ` 다음 %s" % key
+	hint = hint.strip_edges()
 	b.set_meta("hint", hint)
-	b.tooltip_text = "%s\n%s" % [str(item.label), hint]
+	b.tooltip_text = str(item.label) + ("\n" + hint if hint != "" else "")
 	b.pressed.connect(func() -> void:
 		board_pressed.emit(id)
 		open_board_group(""))
@@ -1173,7 +1174,8 @@ func _refresh_board() -> void:
 		b.done = was_done
 		b.disabled = sim.view_only or was_done or _locked(id)
 		b.state = int(board_state_fn.call(id)) if board_state_fn.is_valid() else CmdButton.STATE_NONE
-		b.tooltip_text = "%s\n%s%s" % [b.label_text, str(b.get_meta("hint", "")), "\n\n이미 했습니다" if was_done else ""]
+		var hint := str(b.get_meta("hint", ""))
+		b.tooltip_text = b.label_text + ("\n" + hint if hint != "" else "") + ("\n\n이미 했습니다" if was_done else "")
 		if b.state == CmdButton.STATE_TARGET:
 			targeting[id] = true
 	# 대상을 고르는 중인 명령이 있으면 그 묶음 단추도 깜빡인다 (목록은 접혀 있으므로)

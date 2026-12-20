@@ -297,19 +297,19 @@ func _gui_input(event: InputEvent) -> void:
 func _get_tooltip(at_position: Vector2) -> String:
 	match _button_at(at_position):
 		"left":
-			return "외부 화면 왼쪽으로 돌리기 ( , 키)" if rotatable else "내부 화면은 늘 기본 방향입니다 (무전·상황판과 같은 방향)"
+			return "외부 화면 왼쪽으로 돌리기 ( , 키)" if rotatable else "내부 화면은 기본 방향 고정 (상황판과 같음)"
 		"right":
-			return "외부 화면 오른쪽으로 돌리기 ( . 키)" if rotatable else "내부 화면은 늘 기본 방향입니다 (무전·상황판과 같은 방향)"
+			return "외부 화면 오른쪽으로 돌리기 ( . 키)" if rotatable else "내부 화면은 기본 방향 고정 (상황판과 같음)"
 		"auto":
-			return "자동 돌리기: 지휘관이 건물 모퉁이를 돌아 안 보이던 면 쪽으로 가면 그 면이 보이게 화면을 돌립니다"
+			return "자동 돌리기: 지휘관이 간 면이 보이게"
 	var it := _row_at(at_position)
 	if it.is_empty():
 		return ""
 	match it.kind:
 		"gap":
-			return "%s — 이 판에서는 계단·승강기로 지나가는 층 (상세 계산 없음)" % it.text
+			return "%s — 지나가는 층 (상세 계산 없음)" % it.text
 		"ground":
-			return "외부 (%s 바깥) — 클릭: 외부 화면\n휠: 한 층씩 오르내림 (PgUp·PgDn)" % sim.building.floor_name(int(it.level))
+			return "외부 (%s 바깥)\n클릭: 외부 화면 · 휠: 층 이동" % sim.building.floor_name(int(it.level))
 	var lv := int(it.level)
 	var parts: PackedStringArray = [sim.building.floor_name(lv)]
 	if fire.has(lv):
@@ -317,7 +317,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 	elif smoke.has(lv):
 		parts.append("짙은 연기 확인")
 	parts.append("대원 %d명" % int(crews.get(lv, 0)))
-	return " · ".join(parts) + "\n클릭: 이 층 내부 화면 · 우클릭: 고른 분대에게 이 층 임무 · 휠: 한 층씩 오르내림 (PgUp·PgDn)"
+	return " · ".join(parts) + "\n클릭: 내부 화면 · 우클릭: 이 층 임무 · 휠: 층 이동"
 
 
 func _draw() -> void:

@@ -438,7 +438,7 @@ func span_text() -> String:
 	var parts: PackedStringArray = []
 	var n := cmd.direct_count()
 	if n > cmd.org.span_ideal:
-		parts.append("직접 지휘 %d (적정 %d) — 명령 %.0f초 지연, 단위대를 지정하세요" % [n, cmd.org.span_ideal, cmd.span_delay_s()])
+		parts.append("직접 지휘 %d (적정 %d) — 명령 %.0f초 지연 → 단위대 지정" % [n, cmd.org.span_ideal, cmd.span_delay_s()])
 	if cmd.held_count() > 0:
 		parts.append("실행 대기 명령 %d건" % cmd.held_count())
 	return " · ".join(parts)

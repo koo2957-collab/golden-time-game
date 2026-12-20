@@ -566,7 +566,7 @@ func flow(v: Victim) -> Dictionary:
 			return {"step": FLOW_STEPS[0], "next": "%s(으)로 옮기는 중" % dest.kind, "index": 0}
 		if t.ems_crew >= 0:
 			return {"step": FLOW_STEPS[0], "next": "구급대가 넘겨받으러 오는 중", "index": 0}
-		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 업은 조를 고르고 여기 내려놓기, 또는 임시의료소 지정", "index": 0}
+		return {"step": FLOW_STEPS[0], "next": "내려놓을 곳 지정 필요 — 여기 내려놓기 또는 임시의료소", "index": 0}
 	var p := patient_of(v.id)
 	if p == null:
 		return {"step": FLOW_STEPS[1], "next": "", "index": 1}
@@ -574,20 +574,20 @@ func flow(v: Victim) -> Dictionary:
 	match p.stage:
 		Stage.WAITING:
 			if rescue.dropoff_enabled and p.asked and p.tag < 0:
-				return {"step": FLOW_STEPS[2], "next": "분류 카드(무전)에 답하세요 — 답하면 구급대가 처치", "index": 2}
+				return {"step": FLOW_STEPS[2], "next": "분류 카드에 답하기 → 구급대 처치", "index": 2}
 			if p.tag == Triage.DELAYED:
 				return {"step": "지연(흑색)", "next": "처치하지 않음", "index": 2}
 			if not ems_here:
-				return {"step": STAGE_NAMES[Stage.WAITING], "next": "구급대 도착 대기 — 오면 알아서 처치 (곁에 대원을 세우면 악화가 느림)", "index": 2}
+				return {"step": STAGE_NAMES[Stage.WAITING], "next": "구급대 도착 대기 (관찰 대원 있으면 악화 느림)", "index": 2}
 			return {"step": STAGE_NAMES[Stage.WAITING], "next": "구급대가 곧 처치 (급한 분류부터)", "index": 2}
 		Stage.TREATING:
 			return {"step": FLOW_STEPS[3], "next": "처치가 끝나면 이송 대기", "index": 3}
 		Stage.TREATED:
 			if _order_auto or p.auto_transport:
-				return {"step": FLOW_STEPS[4], "next": "빈 구급차가 있으면 분류 순서(긴급 → 응급 → 비응급)대로 이송 — 서두르려면 구급대 고르고 환자 클릭", "index": 4}
-			return {"step": FLOW_STEPS[4], "next": "구급대 고르고 이송 — 처치한 환자를 클릭", "index": 4}
+				return {"step": FLOW_STEPS[4], "next": "긴급 → 응급 → 비응급 순 이송 (서두르려면 구급대 고르고 환자 클릭)", "index": 4}
+			return {"step": FLOW_STEPS[4], "next": "구급대 고르고 처치한 환자 클릭", "index": 4}
 		Stage.FETCHING:
-			return {"step": FLOW_STEPS[5], "next": "구급차에서 들것을 가져와 옮겨 눕히는 중", "index": 5}
+			return {"step": FLOW_STEPS[5], "next": "들것 가져와 옮기는 중", "index": 5}
 		Stage.CARRYING:
 			return {"step": FLOW_STEPS[5], "next": "구급차로 옮기는 중", "index": 5}
 		Stage.AWAY:

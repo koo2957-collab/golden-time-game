@@ -340,7 +340,7 @@ func _issue_order(kind: String, crews: Array[int], lv: int, entry: int, new_hose
 	if kind == "watch":
 		text = "%s 재발화 감시 — 탄 방을 차례로 돌며 확인" % sim.building.floor_name(lv)
 	if _overhaul_now(kind, lv):
-		text = "%s 잔불정리 — 초진 뒤 불이 보이지 않아 탄 방을 차례로 열화상으로 확인·정리" % sim.building.floor_name(lv)
+		text = "%s 잔불정리 — 탄 방 차례로 열화상 확인" % sim.building.floor_name(lv)
 	notice.emit("%s, %s%s" % [" · ".join(names), "%s로 진입 — " % via_name if via_name != "" else "", text])
 
 

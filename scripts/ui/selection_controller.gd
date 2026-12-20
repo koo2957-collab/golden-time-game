@@ -73,27 +73,29 @@ const PING_MOVE: Array[String] = ["vehicle_move", "commander_move", "approach", 
 const VEHICLE_PICK_HEIGHT_M := 1.0
 const HYDRANT_PICK_HEIGHT_M := 0.6
 const MODE_HINTS := {
-	Mode.EXTERIOR: "경계: 창·개구부·인접 건물 쪽을 클릭 (관창 배치, 불이 다가오면 방수)",
-	Mode.TREAT: "처치: 구조된 환자를 클릭 (구급대가 가서 응급처치)",
-	Mode.TRANSPORT: "이송: 처치한 환자를 클릭 (들것으로 구급차에 태워 병원으로)",
-	Mode.WAYPOINT: "이동: 갈 곳을 클릭 (건물 안 조에게는 무전으로 전달)",
-	Mode.MONITOR: "방수포: 바깥 창·문을 클릭 — 진입대원이 있는 방에는 쓰지 않는다 (SOP 207-1.1)",
-	Mode.POST: "현장지휘소: 건물 밖을 클릭 — 현장이 보이고, 낙하물 위험반경(발화층 높이 1/2) 밖이며, 차량 동선을 막지 않는 곳 (SOP 104-1.3)",
-	Mode.FORWARD: "직전대기 장소: 진입구 가까운 건물 밖을 클릭 — 후착대가 여기 모인다 (SOP 103-2.1.3)",
-	Mode.BASKET: "바스켓 구조: 그 층 단면에서 창가의 요구조자를 클릭 (작업 높이·수평 거리 안, 첫 사용은 전개 시간)",
-	Mode.PPV: "송풍기 양압배연: 놓을 문을 클릭 — 바깥 출입문은 운전원이, 안쪽 문은 고른 조가 차에서 가져온다. 반대편 창(배출구)을 먼저 확보",
-	Mode.ZONE_SAFE: "안전구역: 건물 밖을 끌어서 사각형 (한 번 클릭하면 그 자리에 기본 크기) — 낙하물 위험구역은 피한다",
-	Mode.ZONE_CASUALTY: "임시의료소: 안전구역 안을 클릭 (구조한 사람을 여기로 옮긴다)",
-	Mode.ZONE_LINE: "진입통제선: 선의 두 끝을 차례로 클릭",
-	Mode.OBSERVE: "구조자 관찰: 구조된 사람을 클릭 — 곁에서 무릎 꿇고 지켜보면 구급대가 처치할 때까지 악화가 느려진다",
-	Mode.TRIAGE_POST: "분류소 설치: 안전구역 안을 클릭 — 구급대가 가서 차린다 (임시의료소를 대신)",
-	Mode.VEHICLE_CONNECT: "급수 연결: 소화전·송수구(펌프차) 또는 펌프차(물탱크차)를 클릭",
-	Mode.VEHICLE_MOVE: "자리 옮기기: 차를 옮길 곳을 클릭",
-	Mode.FLOOR_MISSION: "임무: 층을 클릭 — 외벽 띠·내부 화면의 층·층 막대 (Esc·우클릭 = 취소)",
-	Mode.PUT_DOWN: "여기 내려놓기: 건물 밖 땅을 클릭 — 업은 조가 가서 요구조자를 내려놓는다 (Esc·우클릭 = 취소)",
-	Mode.PUT_OBSERVE: "내려놓고 관찰: 건물 밖 땅을 클릭 — 내려놓은 뒤 곁에서 무릎 꿇고 지켜본다 (Esc·우클릭 = 취소)",
-	Mode.TARGET: "대상 지시: 노랗게 표시된 문(열고 대기)·창·펌프차·요구조자, 다른 조의 관창수(관창 교대)·놓인 관창을 클릭 (Esc·우클릭 = 취소)",
+	Mode.EXTERIOR: "경계 — 창·개구부·인접 건물 클릭",
+	Mode.TREAT: "처치 — 구조된 환자 클릭",
+	Mode.TRANSPORT: "이송 — 처치한 환자 클릭",
+	Mode.WAYPOINT: "이동 — 갈 곳 클릭",
+	Mode.MONITOR: "방수포 — 바깥 창·문 클릭 · 대원 있는 방 금지 (SOP 207-1.1)",
+	Mode.POST: "현장지휘소 — 건물 밖 클릭 · 낙하물 반경(발화층 높이 ½) 밖 (SOP 104-1.3)",
+	Mode.FORWARD: "직전대기 — 진입구 가까운 건물 밖 클릭 (SOP 103-2.1.3)",
+	Mode.BASKET: "바스켓 구조 — 창가 요구조자 클릭",
+	Mode.PPV: "양압배연 — 놓을 문 클릭 · 배출구 창 먼저",
+	Mode.ZONE_SAFE: "안전구역 — 끌어서 사각형 (클릭 = 기본 크기)",
+	Mode.ZONE_CASUALTY: "임시의료소 — 안전구역 안 클릭",
+	Mode.ZONE_LINE: "진입통제선 — 두 끝 차례로 클릭",
+	Mode.OBSERVE: "구조자 관찰 — 구조된 사람 클릭",
+	Mode.TRIAGE_POST: "분류소 — 안전구역 안 클릭",
+	Mode.VEHICLE_CONNECT: "급수 연결 — 소화전·송수구·펌프차 클릭",
+	Mode.VEHICLE_MOVE: "자리 옮기기 — 갈 곳 클릭",
+	Mode.FLOOR_MISSION: "임무 — 층 클릭",
+	Mode.PUT_DOWN: "내려놓기 — 건물 밖 땅 클릭",
+	Mode.PUT_OBSERVE: "내려놓고 관찰 — 건물 밖 땅 클릭",
+	Mode.TARGET: "대상 지시 — 노란 대상 클릭",
 }
+## 대상 고르기 안내 끝에 붙는 취소 방법 (모든 모드 같음)
+const MODE_CANCEL := "  (Esc·우클릭 취소)"
 ## 창가 구조대상자 아래 이 거리(칸) 안의 땅을 우클릭하면 인명구조매트
 const MAT_PICK_CELLS := 6.0
 ## 비상용승강기 승강장에서 이 거리(칸) 안의 조만 승강기를 탄다
@@ -207,7 +209,8 @@ func begin_floor_mission(kind: String) -> void:
 
 func begin_mode(p_mode: Mode) -> void:
 	mode = p_mode
-	EventBus.command_mode_changed.emit(MODE_HINTS.get(mode, ""))
+	var hint: String = MODE_HINTS.get(mode, "")
+	EventBus.command_mode_changed.emit(hint + MODE_CANCEL if hint != "" else "")
 
 
 func cancel_mode() -> void:
@@ -828,7 +831,7 @@ func _supply_tip(out: Dictionary, what: String, v: Vehicle, dist_cells: float, h
 	var plan: Array = sim.water.supply_plan(v, dist_cells, hydrant)
 	var n := int(plan[0])
 	if n < 0:
-		out["text"] = "%s 못 함 — 약 %dm, 수관 %d본 모자람 (차를 옮기려면 땅 우클릭)" % [what, int(plan[1]), -n]
+		out["text"] = "%s 못 함 — 약 %dm, 수관 %d본 모자람" % [what, int(plan[1]), -n]
 		out["bad"] = true
 		return
 	var s := roundi(sim.water.supply_seconds(v, dist_cells, hydrant))
@@ -1084,7 +1087,7 @@ func _issue_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) -> vo
 	# 분대를 고른 채 우클릭: 누른 곳에 따라 지시 (2026-11-16). 시킬 일이 없는 곳이면 알림만 (지휘관은 움직이지 않는다)
 	if not commander_selected and not selected.is_empty():
 		if not _issue_crew_right_click(world_pos, screen_pos):
-			notice.emit("여기서는 시킬 일이 없습니다 — 방·외벽 층·노란 진입구·바깥 땅을 우클릭 (지휘관을 옮기려면 지휘관을 고르세요)")
+			notice.emit("시킬 일 없음 — 층·노란 진입구·바깥 땅 우클릭")
 		return
 	# 아무것도 안 골랐으면 우클릭은 아무 일도 하지 않는다 — 고른 것만 움직인다 (2026-11-16 사용자 결정: 헷갈리지 않게)
 	if not commander_selected:
@@ -1093,7 +1096,7 @@ func _issue_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) -> vo
 		if asked >= 0:
 			_ask_target(asked)
 			return
-		notice.emit("고른 대상이 없습니다 — 지휘관을 옮기려면 지휘관(파란 헬멧)이나 아래 바의 지휘관 그림을 먼저 고르세요")
+		notice.emit("고른 대상 없음 — 지휘관 이동은 지휘관(`) 먼저")
 		return
 	# 지휘관을 고른 채 관계인 우클릭 = 걸어가서 묻기 (2026-11-26 사용자 결정): 질문 거리 안에 들어서면 멈춰 질문 창을 연다
 	var witness := _witness_at(world_pos)
@@ -1145,7 +1148,7 @@ func _confirm_move(vid: int, cell: Vector2i) -> bool:
 		return true
 	_move_confirm = {"vid": vid, "cell": cell, "ms": now}
 	var v := sim.units.get_vehicle(vid)
-	notice.emit("%s을(를) 옮기면 %s이(가) 끊깁니다 — 옮기려면 같은 곳을 한 번 더 우클릭" % [v.display_name(sim.units.squads[v.squad_id].name), ", ".join(cut)])
+	notice.emit("%s을(를) 옮기면 %s 끊김 — 다시 우클릭 = 옮기기" % [v.display_name(sim.units.squads[v.squad_id].name), ", ".join(cut)])
 	return false
 
 
@@ -1208,7 +1211,7 @@ func _hose_target(world_pos: Vector2) -> Dictionary:
 		if h != null and sim.water.laid(h):
 			var oc := sim.units.get_crew(other)
 			return {"kind": "relieve", "crew": other, "pos": oc.leader.pos,
-				"text": "우클릭: 관창 교대 — %s 곁으로 가서 쏘는 채로 넘겨받는다 (넘겨준 조는 밖으로)" % sim.units.crew_name(oc)}
+				"text": "우클릭: 관창 교대 — %s 넘겨받기 (넘겨준 조는 밖으로)" % sim.units.crew_name(oc)}
 	var cell_f := projection.to_cell(world_pos)
 	var best: HoseLine = null
 	var best_d := HOSE_PICK_CELLS
@@ -1222,8 +1225,8 @@ func _hose_target(world_pos: Vector2) -> Dictionary:
 		return {}
 	var end := Vector2(best.points[-1].x, best.points[-1].y) + Vector2(0.5, 0.5)
 	if sim.water.fire_burning():
-		return {"kind": "take", "hose_id": best.id, "pos": end, "text": "우클릭: 놓인 관창 이어받기 — 호스를 따라 가서 잡고 이 층 화점 진압"}
-	return {"kind": "recover", "hose_id": best.id, "pos": end, "text": "우클릭: 수관 회수 — 호스를 따라 가서 관창부터 거두며 펌프차로"}
+		return {"kind": "take", "hose_id": best.id, "pos": end, "text": "우클릭: 놓인 관창 이어받기 → 이 층 화점 진압"}
+	return {"kind": "recover", "hose_id": best.id, "pos": end, "text": "우클릭: 수관 회수 → 거두며 펌프차로"}
 
 
 ## 고른 조 중 깔린 수관을 들고 있지 않은 첫 조 (-1 = 없음)
@@ -1283,7 +1286,7 @@ func _issue_floor_mission(lv: int) -> void:
 		if c and not c.leader.aboard and default_kind(id) != "":
 			ids.append(id)
 	if ids.is_empty():
-		notice.emit("임무를 줄 수 있는 분대가 없습니다 (차에 타고 있거나 구급대)")
+		notice.emit("임무 줄 분대 없음 (차 안이거나 구급대)")
 		return
 	floor_mission.emit(mission_kind, ids, lv)
 	mission_kind = ""
@@ -1314,8 +1317,8 @@ func order_floor(lv: int, screen_pos := Vector2(-1, -1)) -> bool:
 		if default_kind(id) != "":
 			ids.append(id)
 	if ids.is_empty():
-		notice.emit("아직 차에 타고 있습니다 — 내린 뒤 지시하세요 (출동 중이면 '도착 후 임무'로 정할 수 있습니다)" if riding > 0 \
-			else "고른 대원은 건물 안 임무가 없습니다 (구급대) — 오른쪽 명령 칸으로 지시")
+		notice.emit("아직 차 안 — 내린 뒤 지시 (출동 중이면 '도착 후 임무')" if riding > 0 \
+			else "구급대는 건물 안 임무 없음 — 명령 칸으로")
 		return true
 	floor_order.emit(ids, lv, screen_pos)
 	return true
@@ -1626,7 +1629,7 @@ func _complete_mode(world_pos: Vector2) -> void:
 			if _issue_hose_click(world_pos):
 				return
 			if _outside_crews().size() != selected.size():
-				notice.emit("건물 안에 있는 조는 대상 지시를 받지 않습니다 — 임무(Q·W)나 철수로 지시하세요")
+				notice.emit("건물 안 조는 대상 지시 불가 — 임무(Q·W)·철수로")
 				return
 			# 바깥 출입문: 문만 연다 (2026-12-09 사용자 — 구조대가 열고 진압대가 들어갈 수도 있다). 우클릭은 '열고 진입'
 			var od := _entry_door_at(world_pos)
@@ -1634,7 +1637,7 @@ func _complete_mode(world_pos: Vector2) -> void:
 				open_door_only(od)
 				return
 			if not _issue_target_click(world_pos):
-				notice.emit("누를 수 있는 대상이 아닙니다 — 노랗게 표시된 문·창·펌프차·요구조자·진입구를 누르세요")
+				notice.emit("대상 아님 — 노란 표시 클릭")
 		Mode.PPV:
 			# 송풍기 (2026-12-08): 바깥 출입문은 운전원이, 안쪽 문은 고른 조가 나른다. 송풍기가 있는 문을 누르면 끈다
 			var door := _door_at(world_pos)
@@ -1948,11 +1951,11 @@ func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commande
 	if mode == Mode.NONE and sim != null:
 		var hint := ""
 		if with_commander:
-			hint = "우클릭 — 땅: 지휘관 이동 · 관계인·주민: 가서 묻기"
+			hint = "우클릭 — 땅: 이동 · 관계인·주민: 묻기"
 		elif not selected.is_empty():
 			hint = "우클릭 — 건물: 임무 · 문: 진입 · 땅: 이동" \
 				if _outside_crews().size() == selected.size() \
-				else "우클릭 — 층: 임무(무전) · 곁의 문: 문 행동 · 바깥 땅: 철수(가까운 출구로 나와 그 자리로)"
+				else "우클릭 — 층: 임무 · 문: 문 행동 · 바깥 땅: 철수"
 		EventBus.command_mode_changed.emit(hint)
 	EventBus.selection_changed.emit(selected.duplicate())
 	EventBus.vehicle_selection_changed.emit(selected_vehicles.duplicate())
@@ -2297,7 +2300,7 @@ func _watch_guide_events() -> void:
 			continue
 		# 계단 묻기는 질문 카드(STAIR-01)가 맡는다 — 여기서는 층 묻기만 안내한다
 		if e.type == "floor_ask":
-			EventBus.command_mode_changed.emit("진입 허가 — %s: 분대를 고르고 맡길 층을 우클릭 (외벽·내부 화면·층 막대)" % e.squad)
+			EventBus.command_mode_changed.emit("진입 허가 — %s: 분대 고르고 층 우클릭" % e.squad)
 
 
 ## 노랗게: 진입구(밖의 조), 마우스 아래 층

@@ -51,15 +51,15 @@ func _ready() -> void:
 
 	_fps = _option(DisplaySettings.FPS_OPTIONS.map(func(f: int) -> String: return "%d프레임%s" % [f, " (저사양 PC 권장)" if f < 60 else " (기본)"]))
 	_fps.select(DisplaySettings.FPS_OPTIONS.find(int(s.fps)))
-	_row(grid, "화면 갱신", _fps, "30프레임이면 화면을 그리는 횟수가 절반이라 내장그래픽·저사양 PC에서 부드럽게 돕니다 (시뮬레이션 속도는 같음)")
+	_row(grid, "화면 갱신", _fps, "내장그래픽·저사양 PC용 (시뮬레이션 속도는 같음)")
 	_low_spec = CheckBox.new()
 	_low_spec.text = "켜기"
 	_low_spec.button_pressed = bool(s.get("low_spec", false))
-	_row(grid, "저사양 모드", _low_spec, "30프레임 고정 + 효과 축소(단면 보기에서 함께 쌓는 층 수를 줄임). 교육장 PC가 느릴 때 (기획안 9-5)")
+	_row(grid, "저사양 모드", _low_spec, "30프레임 고정 + 단면 층 수 줄임 · 느린 PC용")
 	_shake = CheckBox.new()
 	_shake.text = "켜기"
 	_shake.button_pressed = bool(s.get("screen_shake", true))
-	_row(grid, "화면 흔들림", _shake, "긴급탈출 같은 위급한 순간에 화면을 짧게 흔듭니다.\n어지러우면 끄세요")
+	_row(grid, "화면 흔들림", _shake, "긴급탈출 등 위급할 때 화면 흔들림")
 
 	# 소리 음량 (2026-12-07)
 	var vol := AudioSettings.load_settings()
@@ -131,7 +131,7 @@ func _save() -> void:
 	var ok := DisplaySettings.save_settings(data)
 	AudioSettings.apply(collect_audio())
 	ok = AudioSettings.save_settings(collect_audio()) and ok
-	_status.text = "적용하고 저장했습니다.\n다음 실행 때도 이 설정으로 시작합니다." if ok else "적용했지만 저장하지 못했습니다."
+	_status.text = "저장함 · 다음 실행에도 적용" if ok else "적용했지만 저장하지 못했습니다."
 
 
 func _reset() -> void:

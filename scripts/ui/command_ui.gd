@@ -637,7 +637,7 @@ func _refresh_radio() -> void:
 	for id in sim.command.safety.par_no_response:
 		var c := sim.units.get_crew(id)
 		silent.append("%s (%s)" % [sim.units.crew_name(c), sim.building.floor_name(c.leader.level)])
-	_par_alert.text = "⚠ 인원 점검 무응답: %s — 긴급탈출 상황 선포·RIT 투입을 판단하세요" % ", ".join(silent)
+	_par_alert.text = "⚠ 인원 점검 무응답: %s → 긴급탈출·RIT 투입 판단" % ", ".join(silent)
 	_par_alert.visible = not silent.is_empty()
 	var bottom := board_bottom if board_bottom > 0.0 else size.y - 16.0
 	var room := maxf(160.0, bottom - 64.0 - 60.0)
@@ -676,7 +676,7 @@ func _refresh_radio() -> void:
 	var n := cmd.direct_count()
 	var span := "직접 지휘 %d (적정 %d, 한계 %d)" % [n, cmd.org.span_ideal, cmd.org.span_max]
 	if n > cmd.org.span_ideal:
-		span += " — 초과: 명령 %.0f초 지연. 단위대를 지정하세요 (지휘관 명령 칸 '지원')" % cmd.span_delay_s()
+		span += " — 초과: 명령 %.0f초 지연 → 단위대 지정 ('지원')" % cmd.span_delay_s()
 	if cmd.held_count() > 0:
 		span += "  · 실행 대기 명령 %d건" % cmd.held_count()
 	_span_label.text = span
@@ -694,7 +694,7 @@ func _entry_text() -> String:
 	var lines: PackedStringArray = ["전략: %s%s" % [CommandSystem.STRATEGY_NAMES[cmd.strategy],
 		"" if cmd.declared() else "  (지휘권 미선언)"]]
 	if cmd.safety.emergency():
-		lines.insert(0, "⚠ 긴급탈출 상황 — 무선 침묵 (SOP 109). 쓰러진 대원에게 RIT·가까운 조 투입 (우클릭)")
+		lines.insert(0, "⚠ 긴급탈출 — 무선 침묵 (SOP 109) · 쓰러진 대원에 RIT·가까운 조 투입 (우클릭)")
 	var res := cmd.resources
 	for squad in sim.units.squads:
 		if squad.hidden:
@@ -818,7 +818,7 @@ func _arrive() -> void:
 
 func _build_report() -> void:
 	# 옆 패널 (2026-11-27 사용자 결정: 가운데 창이 건물을 가려 바깥을 보며 체크할 수 없다 → 출동 지령 창과 같은 왼쪽 자리, 칩으로 한 번에 고르기)
-	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 시간은 계속 흐릅니다. 건물을 돌며 확인하세요.\n모르면 '확인 중'.")
+	_report = _side_dialog("지휘권 선언 · 최초 상황보고", "SOP 101-2.1 · 시간 계속 흐름\n모르면 '확인 중'")
 	var head: VBoxContainer = _side_head(_report)
 	var prog := HBoxContainer.new()
 	prog.add_theme_constant_override("separation", 10)
@@ -863,7 +863,7 @@ func _build_report() -> void:
 	_row_option(body, "⑦ 전략", "strategy", ["공격", "방어", "병행"])
 	_row_option(body, "⑧ 지원 요청", "support", opts.support)
 	# 차량 진입·회차는 2025년판 8개 항목에 없다 (SOP 101-2.1 — docs/sop2025_gap.md A5): 골라도 되고 비워도 되는 참고 항목
-	body.add_child(_row_title("참고 · 차량 진입·회차 (8개 항목 밖 — 비워도 됩니다)"))
+	body.add_child(_row_title("참고 · 차량 진입·회차 (선택)"))
 	var access := ChipGroup.new().setup(opts.access)
 	body.add_child(access)
 	_optional["access"] = access
@@ -896,7 +896,7 @@ func _build_strategy() -> void:
 
 
 func _build_confirm() -> void:
-	_confirm = _card_dialog("방어 전략 중 진입", "SOP 106-2.1.3 · 방어 전략에서는 내부 진입을 하지 않습니다")
+	_confirm = _card_dialog("방어 전략 중 진입", "SOP 106-2.1.3 · 방어 전략 = 내부 진입 없음")
 	var l := _label("병행 전략으로 바꿔 전파하고 진입 명령을 내리시겠습니까?", 17, SidePanelStyle.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_card_body(_confirm).add_child(l)
@@ -910,7 +910,7 @@ func _build_confirm() -> void:
 
 
 func _build_org() -> void:
-	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장 한 명이 출동대를 묶어 지휘합니다.\n단위대는 통솔범위에서 1로 셉니다.")
+	_org = _side_dialog("단위대 지정", "SOP 105 · 출동대장이 출동대를 묶어 지휘\n단위대 = 통솔범위 1")
 	var body := _side_body(_org)
 	body.add_child(_row_title("단위대"))
 	_org_name = ChipGroup.new().setup(Organization.division_names(sim.building))
@@ -1187,7 +1187,7 @@ func _build_witness() -> void:
 	box.custom_minimum_size = Vector2(CardUi.TEXT_W, 0)
 	box.add_theme_constant_override("separation", 8)
 	scene.add_child(box)
-	var tag := _label("관계인 · 말은 틀릴 수도 있습니다 (SOP 101-2.2②)", 14, WITNESS_COLOR)
+	var tag := _label("관계인 · 진술은 틀릴 수 있음 (SOP 101-2.2②)", 14, WITNESS_COLOR)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(tag)
 	var orn := Control.new()
@@ -1239,7 +1239,7 @@ func _rebuild_witness() -> void:
 	_witness_title.text = w.label()
 	_witness_portrait.texture = CardUi._texture(citizen_portrait_path(w))
 	var near := survey.in_ask_range(_witness_index)
-	_witness_status.text = "" if near else "지휘관이 가까이(3m) 가야 물을 수 있습니다 — '지휘관 이동'을 누르거나 관계인을 우클릭하세요."
+	_witness_status.text = "" if near else "3m 안에서만 질문 — '지휘관 이동' 또는 관계인 우클릭"
 	_witness_status.visible = not near
 	_witness_move.visible = not near
 	var heard: Array[String] = []
@@ -1307,7 +1307,7 @@ func _build_info() -> void:
 
 
 func _build_update() -> void:
-	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 확인한 사실로 다시 보고합니다.\n전략은 그대로입니다.")
+	_update = _side_dialog("상황 보완 보고", "SOP 101-2.2① · 확인한 사실로 재보고\n전략은 그대로")
 	var body := _side_body(_update)
 	body.add_child(_row_title("② 구조대상자"))
 	_update_victims = ChipGroup.new().setup(CommandSystem.REPORT_OPTIONS.victims)
@@ -1329,7 +1329,7 @@ func _build_update() -> void:
 
 
 func _build_end() -> void:
-	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동을 끝내고 디브리핑으로 갑니다.\n남은 불·구조대상자는 그대로 평가됩니다.")
+	_end = _side_dialog("활동 종료 선언", "SOP 113-1.1 · 활동 종료 → 디브리핑\n남은 불·구조대상자는 그대로 평가")
 	var body := _side_body(_end)
 	_end_warning = _label("", 15, WARN_COLOR)
 	_end_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1351,19 +1351,19 @@ func _build_end() -> void:
 func end_warnings() -> PackedStringArray:
 	var out: PackedStringArray = []
 	if sim.phases.all_clear.is_empty():
-		out.append("⚠ 아직 완진 선언 전입니다.\n그대로 종료하면 지금 상태로 평가합니다 (완진 선언 → 인원점검 → 감시 지정 → 종료가 원칙).")
+		out.append("⚠ 완진 선언 전 — 지금 상태로 평가\n순서: 완진 선언 → 인원점검 → 감시 지정 → 종료")
 	var burning: Array[Compartment] = sim.seen_burning_rooms()
 	if not burning.is_empty():
 		out.append("⚠ 연소 중으로 본 곳 %d곳: %s" % [burning.size(), _room_list(burning)])
 	var unsearched: Array[Compartment] = sim.unsearched_rooms()
 	if not unsearched.is_empty():
-		out.append("⚠ 검색하지 않은 곳 %d곳: %s — 남은 구조대상자는 미구조로 처리됩니다 (기획안 8-3)" % [unsearched.size(), _room_list(unsearched)])
+		out.append("⚠ 미검색 %d곳: %s — 남은 구조대상자는 미구조 처리" % [unsearched.size(), _room_list(unsearched)])
 	# 구조·인계·인원점검 (2026-11-13: 작전 완료 조건)
 	for gap in sim.completion_gaps():
 		if gap.contains("구조") or gap.contains("인원점검"):
 			out.append("⚠ %s" % gap)
 	if not out.is_empty():
-		out.append("→ 지금 종료하면 '조기 종료'로 기록됩니다.\n모두 마치면 '작전 완료'입니다.")
+		out.append("→ 지금 종료 = '조기 종료'\n모두 마치면 '작전 완료'")
 	return out
 
 
@@ -1382,7 +1382,7 @@ func _rebuild_end() -> void:
 	for ff in sim.units.firefighters:
 		if not sim.building.cell(ff.level, floori(ff.pos.x), floori(ff.pos.y)) in BuildingData.OUTDOOR:
 			inside += 1
-	var par_text := "%s" % ("하지 않음 — 지휘관 명령 칸 '안전'의 인원 점검으로 먼저 확인하세요 (SOP 200-4.1)" if pars.is_empty()
+	var par_text := "%s" % ("안 함 — '안전' ▸ 인원 점검 먼저 (SOP 200-4.1)" if pars.is_empty()
 		else "마지막 %s (%s)" % [_time(pars[-1].tick), "이상 없음" if pars[-1].missing == 0 and pars[-1].indoor == 0 else "건물 안 %d명, 미확인 %d명" % [pars[-1].indoor, pars[-1].missing]])
 	_end_status.text = "%s\n지금 건물 안 대원: %d명" % [par_text, inside]
 	_end_warning.text = "\n".join(end_warnings())
@@ -1453,14 +1453,14 @@ func all_clear_checklist() -> String:
 
 
 func _build_all_clear() -> void:
-	_all_clear = _side_dialog("완진 선언", "SOP 202-6, 소방전술 I 8단계 ⑥ · 발화층·직상층·진압 구역을 모두 확인했으면 선언합니다.\n남은 불은 그대로 평가됩니다.")
+	_all_clear = _side_dialog("완진 선언", "SOP 202-6 · 발화층·직상층·진압 구역 확인 뒤 선언\n남은 불은 그대로 평가")
 	var body := _side_body(_all_clear)
 	body.add_child(_row_title("확인 목록 (지휘관이 아는 것만)"))
 	_all_clear_status = _label("", 17, SidePanelStyle.TEXT)
 	_all_clear_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_all_clear_status)
 	body.add_child(_spacer(6))
-	var after := _label("선언 뒤에는 인원 점검(지휘관 명령 칸 '안전')과 활동 종료(재발화 감시 지정)로 마무리합니다.", 14, SidePanelStyle.DIM)
+	var after := _label("선언 뒤: 인원 점검('안전') → 활동 종료(감시 지정)", 14, SidePanelStyle.DIM)
 	after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(after)
 	var go := _button("완진 선언 (무전)", confirm_all_clear)
@@ -1470,7 +1470,7 @@ func _build_all_clear() -> void:
 
 ## 안전 임무 창: 조 단추만 있다. 누르면 무전으로 지정하고 닫는다
 func _build_role() -> void:
-	_role = _card_dialog("", "맡길 조를 누르세요.\n맡은 조는 다른 임무를 받지 않고 밖에서 대기합니다.\n이미 맡은 조를 누르면 해제합니다")
+	_role = _card_dialog("", "맡길 조 클릭 (다시 클릭 = 해제)\n맡은 조는 밖에서 대기 전담")
 	_role_title = _card_title(_role)
 	_role_box = HFlowContainer.new()
 	_role_box.add_theme_constant_override("h_separation", 6)
@@ -1790,7 +1790,7 @@ func _refresh_team_cards() -> void:
 			b.add_theme_font_size_override("font_size", 13)
 			b.custom_minimum_size = Vector2(RADIO_WIDTH - 16, 0)
 			b.mouse_filter = Control.MOUSE_FILTER_STOP
-			b.tooltip_text = "클릭: 선택 · 더블클릭: 화면 이동 (임무는 지도에서 층 우클릭)"
+			b.tooltip_text = "클릭: 선택 · 더블클릭: 화면 이동"
 			b.gui_input.connect(_on_team_input.bind(c.id, b))
 			_team_box.add_child(b)
 			_team_buttons[c.id] = b
@@ -1889,7 +1889,7 @@ func open_transfer_dialog() -> void:
 		_side_panels.erase(_transfer)
 		_transfer.queue_free()
 	_transfer = _side_dialog("지휘권 이양 브리핑 — %s 도착" % str(t.unit.get("name", "지휘대")),
-		"SOP 112 · 항목마다 확인한 사실을 고르세요.\n모르면 '확인 중'.")
+		"SOP 112 · 항목마다 확인한 사실\n모르면 '확인 중'")
 	var body := _side_body(_transfer)
 	var opts := t.options()
 	var rng := RandomNumberGenerator.new()

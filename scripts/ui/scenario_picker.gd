@@ -142,9 +142,9 @@ func _build_detail() -> Control:
 	_more.add_theme_constant_override("separation", 6)
 	v.add_child(_more)
 	_realism = _option(["난이도: 훈련 (카드 시간 2배·일시정지)", "난이도: 실전 (1배속 고정)", "난이도: 악조건 (강풍·지연·소화전 고장)"], maxi(0, ["훈련", "실전", "악조건"].find(GameManager.realism)))
-	_realism.tooltip_text = "훈련·실전: 무전에 답하거나 창을 연 동안 현장이 멈춥니다(판단은 지휘관의 시간). 단 지휘권을 선언할 때까지와 상황보고 창을 쓰는 동안은 계속 흐릅니다. 훈련은 답의 등급을 그 자리에서 알려 줍니다.\n악조건: 현장이 멈추지 않고 일시정지도 없습니다.\n실전·악조건은 출동 중 정한 시간(약 90초)이 지나면 결정을 기다리지 않고 도착합니다 — 정하지 않은 것은 준비하지 않은 것으로 남습니다.\n배속(1·2·4배)은 어느 난이도에서나 쓸 수 있습니다."
+	_realism.tooltip_text = "훈련: 판단 중 정지 · 답 등급 바로 표시\n실전: 판단 중 정지 · 등급은 디브리핑에서\n악조건: 멈추지 않음 · 일시정지 없음\n※ 지휘권 선언 전·상황보고 창은 늘 흐름\n※ 실전·악조건은 출동 약 90초 뒤 자동 도착\n배속 1·2·4배는 모두 가능"
 	_judgment = _option(["대원 판단: 직접 고름 (전 직원 훈련)", "대원 판단: 대원이 알아서 (지휘관 훈련)"], 0 if GameManager.crew_judgment else 1)
-	_judgment.tooltip_text = "롤오버 징후·문 개방·주수 방법처럼 대원이 스스로 판단할 일을 조장의 눈으로 직접 고를지, 대원이 SOP대로 알아서 하게 할지"
+	_judgment.tooltip_text = "롤오버 징후·문 개방·주수 방법\n직접 고르기 / 대원이 SOP대로"
 	_difficulty = _option(["자동화: 시나리오 난이도", "자동화: 입문 (문·이송 자동)", "자동화: 중급 (보고 후 대기)", "자동화: 상급 (직접 지휘)"], maxi(0, ["", "입문", "중급", "상급"].find(GameManager.difficulty)))
 	set_more_open(false)
 	_start = Button.new()

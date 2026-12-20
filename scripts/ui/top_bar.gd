@@ -388,7 +388,7 @@ func _get_tooltip(at: Vector2) -> String:
 		"wind":
 			return "%s (화살표 = 바람이 불어 가는 쪽)" % wind_name()
 		"seg_pause":
-			return "Space — 현장을 멈춘다 (멈춘 채로 고르고 지시할 수 있다)" if pause_enabled() else "악조건: 멈출 수 없다"
+			return "Space — 일시정지 (멈춘 채 지시 가능)" if pause_enabled() else "악조건: 멈출 수 없다"
 		"seg_0", "seg_1", "seg_2", "seg_3":
 			var i := int(_region_at(at).substr(4))
 			if i < steps.size():

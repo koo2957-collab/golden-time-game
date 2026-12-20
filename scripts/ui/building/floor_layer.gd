@@ -133,6 +133,14 @@ var _bq_cols := PackedColorArray()
 var _bq_idx := PackedInt32Array()
 var _bl_pts := PackedVector2Array()
 var _bl_cols := PackedColorArray()
+## 외관 고정 그림 저장 (2026-12-20 성능 — 15층 외부 화면에서 매 프레임 벽·띠·창틀을 새로 만드는 데 약 9ms):
+## 벽·층 띠·외장 무늬·창틀·난간·층 이름은 화면 방향·확대·창 열림/깨짐이 바뀔 때만 다시 만들고,
+## 매 프레임에는 유리 색(불빛 깜빡임·연기·시야)과 창 안 불꽃만 칠한다. 겹치는 순서는 예전 그대로 (벽 → 유리 → 난간 → 선)
+var _shell_static := false  # 고정 그림을 만드는 중 — 창의 바뀌는 부분은 _shell_dyn 에 자리만 적는다
+var _shell_dyn: Array = []  # 창마다 {o, face, a, b, g0, g1, glass(4점), dark(4점), shine(2점)}
+var _shell_cache: Dictionary = {}  # 만든 고정 그림 배열 (tx·under·over·lines·texts)
+var _shell_key: Array = []
+var _shell_ver := 0  # _build_shell 이 외관 층 목록을 다시 만들 때마다 +1
 ## 다른 층 (F01, 2026-11-11 사용자 결정): 고른 층 외의 위·아래 층은 벽 선(외곽·방 벽)만 얇은 반투명으로,
 ## 불을 아는 방의 벽만 주황, 대원은 몸 테두리만 노랑, 발견한 요구조자는 빨강. 가구·바닥·불·연기는 그리지 않는다
 var ghost := false:
@@ -512,6 +520,7 @@ func _build_shell() -> void:
 		h += fh
 		prev = n
 	_shell_top = h + PARAPET_M
+	_shell_ver += 1
 	# 바깥 창을 네 면 모두 모은다 (창 칸 옆 바깥 칸의 방향으로 판단 — 건물 범위 값이 벽과 한 칸 어긋나도 된다).
 	# 그릴 때 보는 쪽 두 면만 그린다 (외부 화면 돌리기, 2026-12-11)
 	for o in sim.fire.openings:
@@ -661,7 +670,38 @@ func _draw_shell() -> void:
 		else:
 			_quad(nr[0], nr[1], nr[2], nr[3], Color(neighbor.darkened(0.15), 1.0))
 		draw_polyline(PackedVector2Array([nr[0], nr[1], nr[2], nr[3], nr[0]]), SHELL_LINE, 1.0)
-	# 외벽 면·층 띠·창은 한 번에 묶어 그리고, 글자·창 상태 표시(불꽃·사람)는 그 위에 (R17 성능)
+	_prof_mark("외관:이웃 지붕")
+	# 외벽 면·층 띠·창틀은 저장해 둔 그림을 다시 보내고(바뀌었을 때만 다시 만든다), 유리 색·창 안 불꽃만 매 프레임 (2026-12-20 성능)
+	var key := _shell_cache_key(faces)
+	if key != _shell_key:
+		_shell_key = key
+		_build_shell_cache(faces, wall, band, corner)
+	_prof_mark("외관:벽·띠·창 만들기")
+	_draw_shell_cached()
+	_prof_mark("외관:묶음 보내기")
+	for t: Array in _shell_cache.get("texts", []):
+		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
+	_draw_shop_signs()
+	_prof_mark("외관:글자·간판")
+	_draw_shell_overlays(faces, wall)
+
+
+## 외관 저장 그림을 다시 만들어야 하는 조건: 외관 층 목록·화면 방향·열화상·확대(외장 무늬 굵기)·창 열림/깨짐·외장재·사진 텍스처
+func _shell_cache_key(faces: Array[String]) -> Array:
+	var st := 0
+	for lv: int in _ext_windows:
+		for w: Dictionary in _ext_windows[lv]:
+			var o: Opening = w.o
+			st = (st * 31 + (1 if o.is_open else 0) + (2 if o.broken else 0)) % 1000000007
+	return [_shell_ver, proj.turn, thermal, faces, snappedf(_view_scale(), 0.01), st, _facade.hash(), _tex_name("wall"),
+		DisplaySettings.low_spec, SurfaceArt.texture() != null]
+
+
+## 외관 고정 그림(벽·층 띠·외장 무늬·창틀·난간·층 이름)을 만들어 _shell_cache 에 둔다. 창의 바뀌는 부분은 _shell_dyn 에 자리만
+func _build_shell_cache(faces: Array[String], wall: Color, band: Color, corner: Vector2) -> void:
+	_shell_cache = {}
+	_shell_dyn.clear()
+	_shell_static = true
 	_batching = true
 	var texts: Array = []
 	# 1층 위 바닥판 (1층 외벽 위로 위층이 없을 때는 지붕)
@@ -705,10 +745,62 @@ func _draw_shell() -> void:
 		var top0: float = _shell[-1].h1
 		for f in faces:
 			_face_wall(f, top0, _shell_top, wall)
-	_flush_batch()
-	for t: Array in texts:
-		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
-	_draw_shop_signs()
+	# 만든 배열을 그대로 저장한다 (그리지 않는다 — _draw_shell_cached 가 매 프레임 보낸다)
+	_batching = false
+	_shell_static = false
+	_shell_cache.tx = [_tx_pts.duplicate(), _tx_uvs.duplicate(), _tx_cols.duplicate(), _tx_idx.duplicate()]
+	_shell_cache.under = [_bq_pts.duplicate(), _bq_cols.duplicate(), _bq_idx.duplicate()]
+	_shell_cache.lines = [_bl_pts.duplicate(), _bl_cols.duplicate()]
+	_shell_cache.texts = texts
+	for arr: Variant in [_tx_pts, _tx_uvs, _tx_cols, _tx_idx, _bq_pts, _bq_cols, _bq_idx, _bl_pts, _bl_cols]:
+		arr.clear()
+
+
+## 저장한 외관 그림 + 매 프레임 바뀌는 유리 색을 예전과 같은 순서로: 창 안 불꽃 → 외벽 사진 → 벽·띠·무늬 → 유리 → 난간 → 선
+func _draw_shell_cached() -> void:
+	var ci := get_canvas_item()
+	for d: Dictionary in _shell_dyn:
+		_draw_window_inner_fire(d.o, d.face, d.a, d.b, d.g0, d.g1)
+	var tx: Array = _shell_cache.get("tx", [])
+	if not tx.is_empty() and not (tx[0] as PackedVector2Array).is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci, tx[3], tx[0], tx[2], tx[1], PackedInt32Array(), PackedFloat32Array(), SurfaceArt.texture().get_rid())
+	var under: Array = _shell_cache.get("under", [])
+	if not under.is_empty() and not (under[0] as PackedVector2Array).is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci, under[2], under[0], under[1])
+	# 유리 (상태 색) · 열린 창의 빈 반쪽
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var shine := PackedVector2Array()
+	var shine_cols := PackedColorArray()
+	for d: Dictionary in _shell_dyn:
+		var o: Opening = d.o
+		var gc := _facade_glass(o)
+		var quads: Array = [[d.glass, gc]]
+		if not thermal and o.is_open and not o.broken:
+			quads.append([d.dark, Color(0.03, 0.03, 0.04, 0.85)])
+		for q: Array in quads:
+			var base := pts.size()
+			for p: Vector2 in q[0]:
+				pts.append(p)
+				cols.append(q[1])
+			idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+		if not thermal and not o.broken and gc == GLASS_COLOR:
+			shine.append_array(PackedVector2Array(d.shine))
+			shine_cols.append(Color(1, 1, 1, 0.38))
+	if not pts.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci, idx, pts, cols)
+	if _shell_cache.has("over_pts"):
+		RenderingServer.canvas_item_add_triangle_array(ci, _shell_cache.over_idx, _shell_cache.over_pts, _shell_cache.over_cols)
+	var lines: Array = _shell_cache.get("lines", [])
+	if not lines.is_empty() and not (lines[0] as PackedVector2Array).is_empty():
+		draw_multiline_colors(lines[0], lines[1], 1.5)
+	if not shine.is_empty():
+		draw_multiline_colors(shine, shine_cols, 1.5)
+
+
+## 외벽 위에 매 프레임 그리는 것: 창 상태 표시·옥상·연기 기둥·표시·층 가리킴
+func _draw_shell_overlays(faces: Array[String], wall: Color) -> void:
 	# 창 상태 표시: 화염 분출·깨진 유리·창가의 사람 (위층 외벽 위로 불꽃이 올라가도록 외벽 다음에)
 	for it in _shell:
 		if it.kind == "floor":
@@ -719,9 +811,13 @@ func _draw_shell() -> void:
 	for w: Dictionary in _ext_windows.get(_first_level, []):
 		if w.face in faces:
 			_draw_window_signs(w, 0.0, CEILING_M)
+	_prof_mark("외관:창 상태")
 	_draw_roof(wall)
+	_prof_mark("외관:옥상")
 	_draw_shell_plumes()
+	_prof_mark("외관:연기 기둥")
 	_draw_shell_markers()
+	_prof_mark("외관:표시")
 	_draw_floor_hover()
 
 
@@ -1141,23 +1237,22 @@ func _draw_facade_window(w: Dictionary, h0: float, fh: float) -> void:
 	var b := float(w.b) - 0.1
 	var g0 := h0 + fh * 0.3
 	var g1 := h0 + fh * 0.8
-	_face_quad(w.face, a, b, g0, g1, _facade_glass(w.o))
-	# 불난 방(확인한 불)의 창 안쪽은 움직이는 불로 (2026-11-25 — 단색 주황 유리 대신): 창 밖 분출 화염이 이 불에서 이어져 나온다.
-	# 진하기는 방의 상태로 (성장기에는 옅게 비치고, 플래시오버 뒤에는 창 가득)
-	# 닫힌 유리창 너머는 붉은 빛(_facade_glass)만 — 불 모양은 열리거나 깨진 창으로만 (2026-12-07 사용자 결정)
-	if not thermal and FxArt.fire_wall != null and _fire_rooms.has(w.o.room_a) and (w.o.is_open or w.o.broken):
-		var fm: Dictionary = FxArt.meta.get("fire_wall", {})
-		var du := clampf((b - a) * sim.building.cell_size_m / maxf(1.0, float(fm.get("tile_m", 4.0))), 0.05, 0.9)
-		var u0 := fposmod(float(w.o.index) * 0.37, 1.0 - du)
-		var fk := _vent_k(sim.fire.comps[w.o.room_a])
-		FxArt.draw_flip(self, FxArt.fire_wall, "fire_wall", PackedVector2Array([_face_point(w.face, a, g1), _face_point(w.face, b, g1),
-			_face_point(w.face, b, g0), _face_point(w.face, a, g0)]), Vector2(u0, 0.3), Vector2(u0 + du, 1.0),
-			Color(1, 1, 1, lerpf(0.45, 1.0, fk)), w.o.index)
+	if _shell_static:
+		# 저장할 고정 그림을 만드는 중: 유리·열린 반쪽·창 안 불꽃·하늘 반사는 매 프레임 _draw_shell_dynamic 이 칠한다 (자리만 적는다)
+		var span := b - a
+		var mid0 := (a + b) * 0.5
+		_shell_dyn.append({"o": w.o, "face": w.face, "a": a, "b": b, "g0": g0, "g1": g1,
+			"glass": [_face_point(w.face, a, g0), _face_point(w.face, b, g0), _face_point(w.face, b, g1), _face_point(w.face, a, g1)],
+			"dark": [_face_point(w.face, mid0, g0), _face_point(w.face, b, g0), _face_point(w.face, b, g1), _face_point(w.face, mid0, g1)],
+			"shine": [_face_point(w.face, a + span * 0.06, g1 - (g1 - g0) * 0.3), _face_point(w.face, a + span * 0.18, g1 - (g1 - g0) * 0.05)]})
+	else:
+		_face_quad(w.face, a, b, g0, g1, _facade_glass(w.o))
+		_draw_window_inner_fire(w.o, w.face, a, b, g0, g1)
 	if not thermal:
 		# 흰 창틀·가운데 문살·하늘 반사 (2026-11-27 시안). 열린 창은 한쪽이 비어 어둡다
 		var o: Opening = w.o
 		var mid := (a + b) * 0.5
-		if o.is_open and not o.broken:
+		if o.is_open and not o.broken and not _shell_static:
 			_face_quad(w.face, mid, b, g0, g1, Color(0.03, 0.03, 0.04, 0.85))
 		var frame := Color(_structure_color(skin.color("window_frame")), 0.95)
 		var p0 := _face_point(w.face, a, g0)
@@ -1170,16 +1265,54 @@ func _draw_facade_window(w: Dictionary, h0: float, fh: float) -> void:
 		_line(p3, p0, frame)
 		if not o.broken:
 			_line(_face_point(w.face, mid, g0), _face_point(w.face, mid, g1), frame)
-			if _facade_glass(o) == GLASS_COLOR:
+			if not _shell_static and _facade_glass(o) == GLASS_COLOR:
 				var span := b - a
 				_line(_face_point(w.face, a + span * 0.06, g1 - (g1 - g0) * 0.3), _face_point(w.face, a + span * 0.18, g1 - (g1 - g0) * 0.05), Color(1, 1, 1, 0.38))
 	if sim.building.facade_style.get("balcony", false) and not thermal:
-		# 발코니 난간: 창 아래 허리 높이 띠
+		# 발코니 난간: 창 아래 허리 높이 띠 (유리 아랫부분을 덮는다 — 저장 그림에서는 유리 위 겹에 따로 둔다)
 		var r0 := h0 + fh * 0.12
 		var r1 := h0 + fh * 0.36
 		var shade := _face_shade(w.face)
+		var n0 := _bq_pts.size()
+		var i0 := _bq_idx.size()
 		_face_quad(w.face, a - 0.3, b + 0.3, r0, r1, Color(RAILING.darkened(shade), RAILING.a))
+		if _shell_static:
+			_move_quads_over(n0, i0)
 		_line(_face_point(w.face, a - 0.3, r1), _face_point(w.face, b + 0.3, r1), Color.WHITE)
+
+
+## 창 안쪽 불 (불난 방, 확인한 불): 창 밖 분출 화염이 이 불에서 이어져 나온다 (2026-11-25 — 단색 주황 유리 대신).
+## 진하기는 방의 상태로 (성장기에는 옅게 비치고, 플래시오버 뒤에는 창 가득).
+## 닫힌 유리창 너머는 붉은 빛(_facade_glass)만 — 불 모양은 열리거나 깨진 창으로만 (2026-12-07 사용자 결정)
+func _draw_window_inner_fire(o: Opening, face: String, a: float, b: float, g0: float, g1: float) -> void:
+	if thermal or FxArt.fire_wall == null or not _fire_rooms.has(o.room_a) or not (o.is_open or o.broken):
+		return
+	var fm: Dictionary = FxArt.meta.get("fire_wall", {})
+	var du := clampf((b - a) * sim.building.cell_size_m / maxf(1.0, float(fm.get("tile_m", 4.0))), 0.05, 0.9)
+	var u0 := fposmod(float(o.index) * 0.37, 1.0 - du)
+	var fk := _vent_k(sim.fire.comps[o.room_a])
+	FxArt.draw_flip(self, FxArt.fire_wall, "fire_wall", PackedVector2Array([_face_point(face, a, g1), _face_point(face, b, g1),
+		_face_point(face, b, g0), _face_point(face, a, g0)]), Vector2(u0, 0.3), Vector2(u0 + du, 1.0),
+		Color(1, 1, 1, lerpf(0.45, 1.0, fk)), o.index)
+
+
+## 방금 묶음에 더한 사각형(n0 점·i0 번호부터)을 저장 그림의 '유리 위' 겹으로 옮긴다 (난간)
+func _move_quads_over(n0: int, i0: int) -> void:
+	var over: Dictionary = _shell_cache
+	var pts: PackedVector2Array = over.get("over_pts", PackedVector2Array())
+	var cols: PackedColorArray = over.get("over_cols", PackedColorArray())
+	var idx: PackedInt32Array = over.get("over_idx", PackedInt32Array())
+	var base := pts.size()
+	for i in range(i0, _bq_idx.size()):
+		idx.append(_bq_idx[i] - n0 + base)
+	pts.append_array(_bq_pts.slice(n0))
+	cols.append_array(_bq_cols.slice(n0))
+	over.over_pts = pts
+	over.over_cols = cols
+	over.over_idx = idx
+	_bq_pts.resize(n0)
+	_bq_cols.resize(n0)
+	_bq_idx.resize(i0)
 
 
 ## 창 상태 표시 (R17): 화염 분출 · 깨진 유리 · 창가·발코니의 사람.
@@ -1642,15 +1775,19 @@ func _draw_layer() -> void:
 		return
 	var b := sim.building
 	var alpha := sim.clock.alpha()
+	_prof_start()
 	_lit = sim.command.survey.lit_windows()
 	if _outside():
 		_update_fire_rooms()
 	_mask_now = _draw_mask()
+	_prof_mark("준비")
 	_draw_ground()
+	_prof_mark("땅")
 	_draw_ground_shadows()
 	if not skip_live:
 		_draw_vehicle_shadows(alpha)
 	_draw_slab_edges()
+	_prof_mark("그림자")
 	if stub_below and depth > 0 and not _outside():
 		_draw_stub_below()
 	if not _outside() and depth == 0:
@@ -1665,6 +1802,7 @@ func _draw_layer() -> void:
 			ZoneDraw.draw_ground(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
 	if not skip_live:
 		_draw_route_lines(alpha)
+	_prof_mark("구역·경로")
 	# 대원·차량을 대각선(x + y) 깊이별로 모아 벽·가구와 함께 뒤에서 앞으로 그린다
 	var buckets := {}
 	for ff in sim.units.firefighters:
@@ -1713,8 +1851,10 @@ func _draw_layer() -> void:
 					buckets[ed] = []
 				buckets[ed].append([1.0e9, ch])
 	# 그릴 물체가 있는 칸만 대각선마다 x 오름차순으로 (빈 바닥 칸은 그릴 것이 없다)
+	_prof_mark("깊이 모으기")
 	var objects := _object_cells()
 	var extra := _dynamic_object_cells()
+	_prof_mark("물체 칸")
 	# 돌린 외부 화면: 칸을 돌린 대각선으로 다시 묶는다 (기본 방향은 예전 그대로 — 매 프레임 배열을 만들지 않는다)
 	var turned := {} if proj.turn == 0 else _turned_cells(objects, extra)
 	var diags: Array = range(0, b.width + b.height - 1)
@@ -1784,11 +1924,13 @@ func _draw_layer() -> void:
 					_draw_vehicle(item[1], alpha)
 	_defer_tex = false
 	_flush_tex()
+	_prof_mark("물체·사람·차")
 	if _outside():
 		# 외관이 실내(연기층 포함)를 가린다. 연기는 창·문으로 나오는 것만
 		_draw_shell()
 	elif not thermal and not skip_live:
 		_draw_smoke()
+	_prof_mark("외관·연기")
 	_draw_lanterns()
 	if not skip_live:
 		_draw_blasts()
@@ -1813,6 +1955,26 @@ func _draw_layer() -> void:
 		_draw_staging_label()
 		SurroundDraw.draw_zone_labels(self, proj, sim.building)
 		ZoneDraw.draw_marks(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14, sim.clock.tick)
+	_prof_mark("나머지")
+
+
+## 성능 재기 (2026-12-18): prof_on 이면 _draw_layer 부분별 시간(µs)을 prof 에 더한다 — F12 성능 창·점검 스크립트가 읽는다
+static var prof_on := false
+static var prof: Dictionary = {}
+var _prof_t := 0
+
+
+func _prof_start() -> void:
+	if prof_on:
+		_prof_t = Time.get_ticks_usec()
+
+
+func _prof_mark(part: String) -> void:
+	if not prof_on:
+		return
+	var now := Time.get_ticks_usec()
+	prof[part] = int(prof.get(part, 0)) + now - _prof_t
+	_prof_t = now
 
 
 ## 그릴 칸 표 (R17 성능): 가려져 화면에 나오지 않는 칸은 0. 빈 배열이면 모두 그린다.

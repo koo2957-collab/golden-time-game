@@ -469,6 +469,7 @@ func test_scene_event_sounds() -> void:
 	# 아무도 못 보는 곳의 플래시오버·문 소손은 소리 없음 (정보 안개)
 	sim.perception.enabled = true
 	sim.perception.visible_now.fill(0)
+	sim.perception.room_visible_now.fill(0)
 	var door := -1
 	for o in sim.fire.openings:
 		# 안쪽 문 (바깥 출입문은 밖에서 보여 소리가 난다)

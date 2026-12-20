@@ -1423,10 +1423,14 @@ func _step() -> void:
 	command.step(dt, clock.tick)
 	_step_preassign(clock.tick)
 	_step_solos(clock.tick)
-	if clock.tick % PERCEPTION_EVERY_TICKS == 0:
-		perception.update(clock.tick)
+	# 시야: 대원을 묶음으로 나눠 틱마다 한 묶음씩 시선을 쏘고, PERCEPTION_EVERY_TICKS 마다 합친다 (한 틱에 몰리면 화면이 끊김 — 성능 2026-12-20)
+	var part := clock.tick % PERCEPTION_EVERY_TICKS
+	if part == 0:
+		perception.update(clock.tick, true)
 		_check_door_clues(clock.tick)
 		_check_estimates(clock.tick)
+	else:
+		perception.cast_part(part, PERCEPTION_EVERY_TICKS)
 	recorder.step(self, clock.tick)
 	clock.tick += 1
 	var victims_waiting := false

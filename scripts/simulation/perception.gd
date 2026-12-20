@@ -25,6 +25,8 @@ const WINDOW_VIEW_CELLS := 40.0
 const OUTDOOR_CAST_MARGIN := 3
 const OUTDOOR_VISIBILITY_M := 30.0
 const FILL_MIN_NEIGHBORS := 6
+## 시선을 나눠 쏠 때 (cast_part) 쏜 뒤 이만큼(칸) 안에서만 움직였으면 합칠 때 그 결과를 그대로 쓴다 (성능 2026-12-20)
+const SIGHT_REUSE_CELLS := 1.0
 
 var enabled := true
 var fire: FireSim
@@ -88,16 +90,37 @@ var _window_every := 1
 var _window_low_floors := 2
 var _window_high_range := 4.0
 var _window_count := 0
-var _window_cells := PackedInt32Array()
-## 창 들여다보기로 직접 본 구획 {구획 index: 본 사람} — 창 계산을 건너뛰는 갱신에서도 그대로 쓴다
-var _window_clear: Dictionary = {}
+## 창 들여다보기는 바깥 창을 window_view_every 묶음으로 나눠 갱신마다 한 묶음씩 다시 계산한다 — 몇 번에 한 번 몰아서 하면
+## 그 틱만 길어져 화면이 끊겼다 (성능 2026-12-20, 25층 창 계산 21ms). 묶음마다 _rec_end 결과 (비었으면 아직 안 봄)
+var _win_cache: Array[Array] = []
+## 대원별(열화상은 조별) 지난 시선 {Firefighter 또는 Crew: _rec_end 결과 + [쏜 주기, 위치, 층, 숙임]}
+var _crew_cache: Dictionary = {}
+## update 횟수 (cast_part 로 쏜 결과가 이번 주기 것인지 가린다)
+var _cycle := 0
+## cast_part 가 창 한 묶음을 새로 본 주기 (update 가 _cycle 을 올리기 전 값)
+var _win_cycle := -1
+## 시선 결과를 따로 적는 중인가 (창 묶음·대원별로 다시 쓰려고). 칸마다 표시 1 보임, 2 똑똑히, 4 직접, 8 열화상, 16 메우기 살펴봄
+var _rec := false
+var _rec_mark := PackedByteArray()
+var _rec_cells := PackedInt32Array()
+var _rec_sharp := PackedInt32Array()
+var _rec_crew := PackedInt32Array()
+var _rec_thermal := PackedInt32Array()
+var _rec_rooms: Dictionary = {}
+## 구획별 연기 선두 (시선 한 걸음마다 구획 함수를 부르지 않도록 갱신 때 한 번 적어 둔다 — 성능 2026-12-20)
+## 연기가 구획을 다 덮었으면 1, 선두 출발점(셀)과 닿은 거리(셀)의 제곱
+var _smoke_all := PackedByteArray()
+var _smoke_ox := PackedFloat64Array()
+var _smoke_oy := PackedFloat64Array()
+var _smoke_r2 := PackedFloat64Array()
+## 구획별 가시거리 (셀): 선 눈높이 / 숙인 눈높이에서 (눈이 연기층 안인지에 따라 _vis_upper·_vis_lower 중 하나)
+var _vis_stand: PackedFloat32Array
+var _vis_crouch: PackedFloat32Array
 ## 이번 갱신에 보인 칸 / 열화상으로 본 칸 / 대원이 직접 본 칸 목록 (그 칸만 지우고 기록 — 성능, P14)
 var _vis_list := PackedInt32Array()
 var _thermal_list := PackedInt32Array()
 var _crew_list := PackedInt32Array()
 var _clear_list := PackedInt32Array()
-## 창으로 똑똑히 본 칸 (창 관찰을 건너뛰는 갱신 때 다시 쓴다)
-var _window_clear_cells := PackedInt32Array()
 ## 현장지휘관 (밖에서 창을 들여다보는 사람). SimWorld가 넣는다
 var commander: Firefighter
 
@@ -162,6 +185,15 @@ func _init(p_fire: FireSim, p_units: UnitSystem, stats: ParamTable) -> void:
 	room_seen_reach.resize(n)
 	_vis_upper.resize(n)
 	_vis_lower.resize(n)
+	_vis_stand.resize(n)
+	_vis_crouch.resize(n)
+	_smoke_all.resize(n)
+	_smoke_ox.resize(n)
+	_smoke_oy.resize(n)
+	_smoke_r2.resize(n)
+	_rec_mark.resize(total)
+	for k in _window_every:
+		_win_cache.append([])
 
 
 ## 지금 보이는 칸인지 (정보 안개가 꺼져 있거나 건물 밖이면 항상 true)
@@ -216,7 +248,10 @@ func rollover_visible(c: Compartment) -> bool:
 	return not enabled or room_clear_by[c.index] != -1
 
 
-func update(tick: int) -> void:
+## 시야 다시 계산. spread 면 이번 주기(지난 갱신 뒤)에 cast_part 로 이미 시선을 쏜 대원은 그 결과를 그대로 쓰고
+## 나머지만 새로 쏜다 (SimWorld — 틱마다 대원 일부씩 나눠 쏘아 한 틱이 길어지지 않게, 성능 2026-12-20).
+## spread 가 아니면 모든 대원을 지금 새로 쏜다 (테스트·장면 시작)
+func update(tick: int, spread := false) -> void:
 	_cast_levels.clear()
 	# 지난번에 보인 칸만 지운다 (전체 배열을 지우지 않음 — 성능, P14)
 	for i in _vis_list:
@@ -235,50 +270,144 @@ func update(tick: int) -> void:
 	for i in _crew_list:
 		crew_visible_now[i] = 0
 	_crew_list.clear()
+	# 조·대원 순서대로 (먼저 본 조가 그 방을 '직접 본 사람'이 된다 — 순서를 지킨다)
+	var kept: Dictionary = {}
 	for c in units.crews:
 		for ff in c.members():
 			if ff.incapacitated or not _should_cast(ff):
 				continue
-			var eye := _eye_crouch if ff.crouched else _eye_stand
-			_touch(ff.level, ff.pos, c.id)
-			# 닫힌 문 칸 위(문에 붙어 선 사람)에서는 시선을 쏘지 않는다 — 첫걸음이 문 칸을 건너뛰어 문 너머 방 안이 보였다 (2026-11-25)
-			if not _on_closed_door(ff):
-				_cast(ff.level, ff.pos, eye, RAYS, _max_sight, false, c.id, false, true)
+			kept[ff] = _crew_sight(c, ff, spread)
 		if c.thermal_camera and not c.leader.incapacitated and _should_cast(c.leader):
-			_cast(c.leader.level, c.leader.pos, _eye_stand, RAYS, _tic_range, true, -1, false, true)
-	var crew_count := _vis_list.size()
-	var clear_count := _clear_list.size()
-	_window_count += 1
-	if _window_count % _window_every != 0:
-		for i in _window_cells:
-			_see(i)
-		for i in _window_clear_cells:
-			_see_sharp(i)
-		for r: int in _window_clear:
-			if room_clear_by[r] == -1:
-				room_clear_by[r] = int(_window_clear[r])
-		_fill_gaps(0, crew_count)
+			kept[c] = _crew_sight(c, null, spread)
+	_crew_cache = kept
+	_cycle += 1
+	var crew_cells := _vis_list.duplicate()
+	# 창 들여다보기: 이번 주기에 cast_part 가 한 묶음을 새로 봤으면 모든 묶음을 그대로 칠하고, 아니면 지금 한 묶음을 새로 본다
+	if not (spread and _win_cycle == _cycle - 1):
+		_window_count += 1
+		var chunk := _window_count % _window_every
+		for k in _window_every:
+			if k != chunk and not _win_cache[k].is_empty():
+				_apply(_win_cache[k])
+		_cast_window_chunk(chunk)
 	else:
-		_window_clear.clear()
-		_cast_windows()
-		# 창으로 보인 칸 (대원 눈으로 본 칸 다음에 붙은 것)을 다음 갱신 때까지 쓴다. 그 사이의 틈도 함께 메워 둔다 —
-		# 다음 갱신에서는 대원이 본 칸 둘레만 다시 메운다 (성능 2026-12-15: 창이 많은 고층에서 시야 계산의 대부분이었다)
-		_fill_gaps(crew_count, _vis_list.size())
-		_window_cells = _vis_list.slice(crew_count)
-		_window_clear_cells = _clear_list.slice(clear_count)
-		_fill_gaps(0, crew_count)
+		for k in _window_every:
+			if not _win_cache[k].is_empty():
+				_apply(_win_cache[k])
+	_fill_gaps(crew_cells)
 	_record(tick)
 
 
+## 바깥 창 한 묶음을 새로 들여다보고, 본 칸과 그 사이 틈을 다음 차례까지 적어 둔다 —
+## 갱신마다 대원이 본 칸 둘레만 다시 메운다 (성능 2026-12-15: 창이 많은 고층에서 시야 계산의 대부분이었다)
+func _cast_window_chunk(chunk: int) -> void:
+	_rec_begin()
+	_cast_windows(chunk)
+	_fill_gaps(_rec_cells.duplicate())
+	_win_cache[chunk] = _rec_end()
+
+
+## 갱신과 갱신 사이 틱에 대원 일부(part 번째 묶음, 모두 parts 묶음)만 미리 시선을 쏘아 둔다.
+## 다음 update(tick, true)가 이 결과를 그대로 합친다. 그 사이에도 본 칸은 바로 보이는 칸이 된다
+func cast_part(part: int, parts: int) -> void:
+	# 창 들여다보기 한 묶음은 첫 사이 틱에 (합치는 틱에서 빼서 고르게)
+	if part == 1:
+		_window_count += 1
+		_cast_window_chunk(_window_count % _window_every)
+		_win_cycle = _cycle
+	var idx := 0
+	for c in units.crews:
+		for ff in c.members():
+			if idx % parts == part and not ff.incapacitated and _should_cast(ff):
+				_crew_cache[ff] = _crew_sight(c, ff, false)
+			idx += 1
+		if c.thermal_camera and not c.leader.incapacitated and _should_cast(c.leader):
+			if idx % parts == part:
+				_crew_cache[c] = _crew_sight(c, null, false)
+			idx += 1
+
+
+## 대원 한 명의 시선 (ff 가 null 이면 그 조 팀장의 열화상 카메라). reuse 이고 이번 주기에 쏜 결과가 있으면 그것을 다시 칠한다
+func _crew_sight(c: Crew, ff: Firefighter, reuse: bool) -> Array:
+	var key: Object = ff
+	if ff == null:
+		key = c
+	var cache: Array = _crew_cache.get(key, [])
+	var who: Firefighter = c.leader if ff == null else ff
+	# 쏜 뒤에 1칸 넘게 움직였거나 층·자세가 바뀌었으면 다시 쏜다 (옮겨 세우기·계단)
+	if reuse and not cache.is_empty() and int(cache[5]) == _cycle and int(cache[7]) == who.level \
+			and bool(cache[8]) == who.crouched and (cache[6] as Vector2).distance_to(who.pos) <= SIGHT_REUSE_CELLS:
+		_apply(cache)
+		return cache
+	_rec_begin()
+	if ff == null:
+		_cast(c.leader.level, c.leader.pos, _eye_stand, RAYS, _tic_range, true, -1, false, true)
+	else:
+		var eye := _eye_crouch if ff.crouched else _eye_stand
+		_touch(ff.level, ff.pos, c.id)
+		# 닫힌 문 칸 위(문에 붙어 선 사람)에서는 시선을 쏘지 않는다 — 첫걸음이 문 칸을 건너뛰어 문 너머 방 안이 보였다 (2026-11-25)
+		if not _on_closed_door(ff):
+			_cast(ff.level, ff.pos, eye, RAYS, _max_sight, false, c.id, false, true)
+	cache = _rec_end()
+	cache.append_array([_cycle, who.pos, who.level, who.crouched])
+	return cache
+
+
+## 기록 시작: 이제부터 보이는 칸을 따로 적는다
+func _rec_begin() -> void:
+	_rec = true
+	_rec_cells = PackedInt32Array()
+	_rec_sharp = PackedInt32Array()
+	_rec_crew = PackedInt32Array()
+	_rec_thermal = PackedInt32Array()
+	_rec_rooms = {}
+
+
+## 기록 끝: [보인 칸, 똑똑히 본 칸, 대원이 직접 본 칸, 열화상 칸, {구획: 본 사람}]
+func _rec_end() -> Array:
+	_rec = false
+	for i in _rec_cells:
+		_rec_mark[i] = 0
+	for i in _rec_sharp:
+		_rec_mark[i] = 0
+	for i in _rec_crew:
+		_rec_mark[i] = 0
+	for i in _rec_thermal:
+		_rec_mark[i] = 0
+	return [_rec_cells, _rec_sharp, _rec_crew, _rec_thermal, _rec_rooms]
+
+
+## 적어 둔 시선을 다시 칠한다 (구획은 아직 아무도 직접 보지 않았을 때만 그 사람으로)
+func _apply(cache: Array) -> void:
+	for i: int in cache[0]:
+		_see(i)
+	for i: int in cache[1]:
+		_see_sharp(i)
+	for i: int in cache[2]:
+		if crew_visible_now[i] == 0:
+			crew_visible_now[i] = 1
+			_crew_list.append(i)
+	for i: int in cache[3]:
+		if thermal_now[i] == 0:
+			thermal_now[i] = 1
+			_thermal_list.append(i)
+	var rooms: Dictionary = cache[4]
+	for r: int in rooms:
+		if room_clear_by[r] == -1:
+			room_clear_by[r] = int(rooms[r])
+
+
 ## 밖에서 창·열린 문으로 들여다보기 (지휘관·바깥 대원). 화염·연기는 보이지만 바닥에 쓰러진 사람은 보이지 않는다
-func _cast_windows() -> void:
+## chunk = 바깥 창 묶음 번호 (창 순서를 window_view_every 로 나눈 나머지)
+func _cast_windows(chunk: int) -> void:
 	var watchers := _outside_watchers()
 	var ground := building.levels()[0]
 	for lv in building.levels():
 		if building.floor_number(lv) >= 1:
 			ground = lv
 			break
-	for o in _exterior:
+	for k in range(chunk, _exterior.size(), _window_every):
+		var o := _exterior[k]
 		if o.kind == Opening.Kind.DOOR and not o.is_open:
 			continue
 		var center := Vector2.ZERO
@@ -309,6 +438,9 @@ func _see(i: int) -> void:
 	if visible_now[i] == 0:
 		visible_now[i] = 1
 		_vis_list.append(i)
+	if _rec and _rec_mark[i] & 1 == 0:
+		_rec_mark[i] |= 1
+		_rec_cells.append(i)
 
 
 ## 똑똑히 본 칸 (보이는 칸이기도 하다)
@@ -317,17 +449,20 @@ func _see_sharp(i: int) -> void:
 	if clear_now[i] == 0:
 		clear_now[i] = 1
 		_clear_list.append(i)
+	if _rec and _rec_mark[i] & 2 == 0:
+		_rec_mark[i] |= 2
+		_rec_sharp.append(i)
 
 
 ## 시선 사이로 빠진 칸 메우기: 실내에서 안 보이는 칸인데 주변 8칸 중 FILL_MIN_NEIGHBORS 칸 이상 보이면 보이는 것으로 한다
 ## 보인 칸의 이웃만 살핀다 (성능, P14)
-## from~to = _vis_list 에서 이웃을 살필 범위
-func _fill_gaps(from: int, to: int) -> void:
+## cells = 이웃을 살필 보인 칸들
+func _fill_gaps(cells: PackedInt32Array) -> void:
 	var fill := PackedInt32Array()
-	var checked := {}
+	var checked := PackedInt32Array()
 	var w := _w
 	var h := building.height
-	for v in _vis_list.slice(from, to):
+	for v in cells:
 		var vy := (v % _per_level) / w
 		var vx := v % w
 		for oy in range(-1, 2):
@@ -337,9 +472,10 @@ func _fill_gaps(from: int, to: int) -> void:
 				if x < 1 or y < 1 or x >= w - 1 or y >= h - 1:
 					continue
 				var i := v + oy * w + ox
-				if checked.has(i) or visible_now[i] == 1 or (_room[i] < 0 and _type[i] != BuildingData.Cell.DOOR):
+				if _rec_mark[i] & 16 != 0 or visible_now[i] == 1 or (_room[i] < 0 and _type[i] != BuildingData.Cell.DOOR):
 					continue
-				checked[i] = true
+				_rec_mark[i] |= 16
+				checked.append(i)
 				# 벽·창 이웃은 보이는 것으로 센다 (벽에 붙은 칸도 메워지도록)
 				var n := 0
 				var seen_n := 0
@@ -359,6 +495,8 @@ func _fill_gaps(from: int, to: int) -> void:
 					fill.append(i)
 					# 이웃 절반 이상을 똑똑히 봤으면 이 칸도 똑똑히
 					fill.append(1 if sharp_n * 2 >= seen_n else 0)
+	for i in checked:
+		_rec_mark[i] &= ~16
 	for k in range(0, fill.size(), 2):
 		if fill[k + 1] == 1:
 			_see_sharp(fill[k])
@@ -387,6 +525,16 @@ func _update_room_visibility() -> void:
 		var vis := 30.0 if conc <= 1e-9 else minf(30.0, 3.0 / (_extinction * conc))
 		_vis_upper[c.index] = maxf(0.05, (vis + _flashlight) / _cell_m)
 		_vis_lower[c.index] = maxf(0.05, (minf(30.0, vis * _lower_factor) + _flashlight) / _cell_m)
+	for c in fire.comps:
+		var r := c.index
+		var top := c.height - c.shown_layer_depth()
+		_vis_stand[r] = _vis_upper[r] if _eye_stand >= top else _vis_lower[r]
+		_vis_crouch[r] = _vis_upper[r] if _eye_crouch >= top else _vis_lower[r]
+		_smoke_all[r] = 1 if c.smoke_covered() else 0
+		_smoke_ox[r] = c.smoke_origin.x
+		_smoke_oy[r] = c.smoke_origin.y
+		var reach := c.smoke_reach_m / c.cell_m
+		_smoke_r2[r] = reach * reach if reach >= 0.0 else -1.0
 
 
 func _record(tick: int) -> void:
@@ -435,15 +583,19 @@ func _touch(level: int, pos: Vector2, who := -1) -> void:
 
 
 ## 유리 너머가 아니라 직접 본 칸: eyes 면 대원이 직접 본 칸(crew_visible)으로, who 가 있으면 그 구획을 직접 본 사람으로 적는다
-func _see_clear(i: int, who: int, eyes: bool, from_window := false) -> void:
+func _see_clear(i: int, who: int, eyes: bool) -> void:
 	if eyes and crew_visible_now[i] == 0:
 		crew_visible_now[i] = 1
 		_crew_list.append(i)
 	var r := _room[i]
+	if _rec:
+		if eyes and _rec_mark[i] & 4 == 0:
+			_rec_mark[i] |= 4
+			_rec_crew.append(i)
+		if who != -1 and r >= 0 and not _rec_rooms.has(r):
+			_rec_rooms[r] = who
 	if who != -1 and r >= 0 and room_clear_by[r] == -1:
 		room_clear_by[r] = who
-		if from_window:
-			_window_clear[r] = who
 
 
 ## 사방으로 시선을 쏜다. thermal이면 연기를 무시하고 거리로만 제한한다.
@@ -456,6 +608,7 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 	var openings := fire.openings
 	var base := fire.grid.index(level, 0, 0)
 	var h := building.height
+	var vis_eye := _vis_crouch if eye == _eye_crouch and eye != _eye_stand else _vis_stand
 	for k in rays:
 		var ang := TAU * k / rays
 		var dx := cos(ang) * STEP_CELLS
@@ -481,12 +634,13 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 				var r := _room[i]
 				var vis := _outdoor_vis_cells
 				if r >= 0:
-					var c := fire.comps[r]
-					# 연기 선두가 아직 안 온 곳은 맑다
-					if not c.smoke_reaches(Vector2(px, py)):
-						vis = _outdoor_vis_cells
-					else:
-						vis = _vis_upper[r] if eye >= c.height - c.shown_layer_depth() else _vis_lower[r]
+					# 연기 선두가 아직 안 온 곳은 맑다 (Compartment.smoke_reaches 를 풀어 쓴 것)
+					vis = vis_eye[r]
+					if _smoke_all[r] == 0:
+						var ox := px - _smoke_ox[r]
+						var oy := py - _smoke_oy[r]
+						if ox * ox + oy * oy > _smoke_r2[r]:
+							vis = _outdoor_vis_cells
 				elif type == BuildingData.Cell.DOOR or type == BuildingData.Cell.WINDOW:
 					vis = 2.0
 				haze += STEP_CELLS / vis
@@ -499,6 +653,9 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 				if thermal_now[i] == 0:
 					thermal_now[i] = 1
 					_thermal_list.append(i)
+				if _rec and _rec_mark[i] & 8 == 0:
+					_rec_mark[i] |= 8
+					_rec_thermal.append(i)
 				if state[i] == FuelGrid.State.BURNING:
 					_see(i)
 					if eyes:
@@ -508,7 +665,7 @@ func _cast(level: int, origin: Vector2, eye: float, rays: int, max_cells: float,
 					_see(i)
 				else:
 					_see_sharp(i)
-					_see_clear(i, who, eyes, not eyes)
+					_see_clear(i, who, eyes)
 			elif haze <= _glow:
 				if state[i] == FuelGrid.State.BURNING:
 					_see(i)

@@ -88,7 +88,10 @@ func step(dt: float) -> void:
 	# 아무 일도 없는 방·개구부는 건너뛴다 (2026-12-15 성능 — 고층은 방이 300개를 넘고 대부분 불·연기가 없다).
 	# 산소 차이가 O2_MIX_MIN 보다 작은 개구부는 섞지 않는다 (0.00001%p 수준이라 결과에 닿지 않는다)
 	for c in comps:
-		if c.q_potential <= 0.0 and c.gas <= 0.0 and c.q <= 0.0 and c.combustion_eff >= 1.0 and c.y_o2 >= Compartment.O2_AMBIENT_MASS:
+		if c.q_potential <= 0.0 and c.gas <= 0.0 and c.q <= 0.0 and c.combustion_eff >= 1.0 \
+				and (c.y_o2 >= Compartment.O2_AMBIENT_MASS or (c.soot_rate <= 0.0 and c.o2_percent() >= _o2_full)):
+			# 탈 것·가스·그을음이 없고 산소가 불꽃연소에 넉넉하면 계산해도 바뀌는 것이 없다 (2026-12-20 성능 — 불난 방의
+			# 산소 부족이 아주 조금씩 건물 전체로 번져 25층 방 581개를 모두 계산하고 있었다)
 			c.imported_kw = 0.0
 			continue
 		_combust(c, dt)

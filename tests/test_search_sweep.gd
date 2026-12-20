@@ -123,3 +123,55 @@ func test_blocked_on_the_way_skips_only_beyond() -> void:
 		assert_true(next_room != hall.index, "막힌 복도로 가지 않는다")
 	else:
 		assert_true(texts.any(func(s: String) -> bool: return s.contains("너머 미검색")), "남은 방을 '화염 너머 미검색'으로 알린다")
+
+
+## ⑤ 초진 전에는 불타는 방을 지나야만 닿는 방을 검색하지 않는다 (2026-12-20 사용자 결정 A — 게임 설정값).
+## 불타는 방 자체는 검색한다 (SOP 202-3.1.2 화점실 먼저). 완료 보고에 '화점 너머, 진압 뒤 검색'
+func test_no_search_past_burning_room_before_knockdown() -> void:
+	var sim := _sim()
+	var tac := sim.tactical
+	var c: Crew = sim.units.crews[2]
+	# 복도(방마다 이어진 가운데 방)를 타는 방으로 표시한다 — 복도에는 탈 것이 없어 타는 칸 목록에 직접 넣는다
+	var hot := _room(sim, HALL)
+	var cell: Vector2i = hot.cells[0]
+	sim.fire.grid.burning.append(sim.fire.grid.index(1, cell.x, cell.y))
+	assert_true(tac._burning_rooms().has(hot.index), "복도가 탄다")
+	# 조를 1층 방마다 세워 보고, 복도를 지나야만 닿는 방이 생기는 자리를 찾는다 (밖에서는 출입문이 여럿이라 돌아간다)
+	var loose := {}
+	var strict := {}
+	var beyond: Array = []
+	for r in sim.fire.comps:
+		if r.level != 1 or r.cells.is_empty() or r.index == hot.index:
+			continue
+		c.leader.level = 1
+		c.leader.pos = Vector2(r.cells[0]) + Vector2(0.5, 0.5)
+		loose = tac._reachable_rooms(c, 0, true)
+		strict = tac._reachable_rooms(c, 0)
+		beyond.clear()
+		for k: int in loose:
+			if k >= 0 and not strict.has(k):
+				beyond.append(sim.fire.comps[k].id)
+		if not beyond.is_empty():
+			break
+	assert_true(strict.has(hot.index), "불타는 방 자체는 닿는다 (화점실 검색)")
+	print("    복도 너머라 초진 전 검색 안 함: %s" % [beyond])
+	assert_true(not beyond.is_empty(), "복도를 지나야만 닿는 방은 빠진다")
+	var left := tac._floor_left_text(c, 1, 0)
+	assert_true(left.contains("화점 너머, 진압 뒤 검색"), "완료 보고에 남긴다 (%s)" % left)
+	# 초진 뒤에는 다시 닿는다
+	tac.knockdown_tick = func() -> int: return 0
+	assert_eq(tac._reachable_rooms(c, 0).size(), loose.size(), "초진 뒤에는 불난 방을 지나 검색")
+
+
+## 구조대상자·쓰러진 대원에게 가다 열기로 막히면 층 검색 방을 건너뛰지 않고 멈춰 지시를 기다린다 (2026-12-20)
+func test_rescue_blocked_does_not_skip_search_room() -> void:
+	var sim := _sim()
+	var tac := sim.tactical
+	var c: Crew = sim.units.crews[2]
+	var hall := _room(sim, HALL)
+	tac.order("search_floor", c.id, Vector3i(13, 17, 1), 0)
+	assert_true(tac.task_of_crew(c.id) != null, "층 검색")
+	tac.halt_for_heat(c.id, 0, "구조대상자 쪽", Vector3i(hall.cells[0].x, hall.cells[0].y, 1), true)
+	assert_eq(sim.events.of_type("search_skipped").size(), 0, "검색할 방을 건너뛰었다고 알리지 않는다")
+	assert_eq(sim.events.of_type("tactical_halt").size(), 1, "멈추고 지시를 기다린다")
+	assert_true(tac.beyond_skipped.is_empty() and tac.heat_skipped.is_empty(), "건너뛴 방 기록 없음")

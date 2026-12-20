@@ -1204,7 +1204,8 @@ func _on_heat_stop(c: Crew, tick: int, _kind: String) -> bool:
 		else:
 			place = "구조대상자 쪽"
 		rescue.cancel(c.id)
-		tactical.halt_for_heat(c.id, tick, place, conditions.heat_stop_at.get(c.id, Vector3i(-1, -1, -1)))
+		tactical.halt_for_heat(c.id, tick, place, conditions.heat_stop_at.get(c.id, Vector3i(-1, -1, -1)),
+			not (t is RescueSystem.SearchTask))
 		stopped = true
 	else:
 		# 검색할 방으로 걸어가던 조 (2026-11-26): 전에는 길만 지워지고 임무가 남아 다음 틱에 또 그 방으로 길을 잡았다

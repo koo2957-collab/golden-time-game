@@ -24,6 +24,7 @@ func _play(path: String, answer: bool, seed := -1) -> Dictionary:
 	sim.issue(CommandOrder.make("strategy", [], CommandSystem.Strategy.OFFENSIVE))
 	_zones(sim)
 	var answered := 0
+	var heard := 0
 	var next_order := 0
 	var limit := roundi(PLAY_S / SimClock.TICK_DT)
 	var step := roundi(1.0 / SimClock.TICK_DT)
@@ -32,6 +33,7 @@ func _play(path: String, answer: bool, seed := -1) -> Dictionary:
 			next_order = sim.clock.tick + roundi(ORDER_EVERY_S / SimClock.TICK_DT)
 			_orders(sim, fire_lv)
 		sim.step_ticks(step)
+		heard = _heed(sim, heard)
 		if answer:
 			for c in sim.cards.queue.duplicate():
 				var best := _best(c)
@@ -46,6 +48,23 @@ func _play(path: String, answer: bool, seed := -1) -> Dictionary:
 				alive += 1
 	return {"rescued": rescued, "alive": alive, "answered": answered, "ended": sim.ended(), "tick": sim.clock.tick,
 		"fire_floor": fire_lv, "victims": sim.rescue.victims.size()}
+
+
+## 대원의 퇴각 건의(출구까지 공기가 빠듯함 — exit_air_low 무전)를 받으면 그 조를 철수시킨다 (두 봇 모두 같은 지휘, 2026-12-20).
+## 건의를 흘려듣고 검색을 이어 가던 조가 공기 소진으로 쓰러지고, 긴급탈출 무선 침묵으로 후착대가 입구에서 진입 허가를 받지 못했다.
+## 요구조자를 업고 나오는 중이면 그대로 둔다. from = 지난번까지 본 사건 수. 새 사건 수를 돌려준다
+func _heed(sim: SimWorld, from: int) -> int:
+	var entries := sim.events.entries
+	for k in range(from, entries.size()):
+		var e: Dictionary = entries[k]
+		if str(e.type) != "exit_air_low":
+			continue
+		var id := int(e.get("crew_id", -1))
+		var rt = sim.rescue.task_of_crew(id)
+		if id < 0 or (rt is RescueSystem.CarryTask and (rt as RescueSystem.CarryTask).carrying) or sim.command.safety.withdrawing.has(id):
+			continue
+		sim.issue(TacticalCommand.make("withdraw", [id] as Array[int]))
+	return entries.size()
 
 
 ## 건물에서 떨어진 바깥 6×6 안전구역과 그 가운데 임시의료소 (무전으로 지정)

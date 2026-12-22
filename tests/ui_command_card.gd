@@ -37,7 +37,7 @@ func _run() -> void:
 	_check("선택 없이 Q → 아무 일 없음", [card.parent, cui.any_dialog_open()], ["", false])
 	# 지휘관 명령: 아래 바에 네 묶음 단추, 누르면 그 세부 명령이 단추 위에 펼쳐진다 (2026-11-14 결정)
 	var groups := CommandCard.load_board()
-	_check("네 묶음", groups.map(func(g): return str(g.label)), ["보고", "지원", "안전", "구역"])
+	_check("네 묶음", groups.map(func(g): return str(g.label)), ["보고", "지원 요청", "안전·RIT", "현장 구역"])
 	_check("네 묶음 단추가 처음부터 아래 바에 보인다 · 세부 명령은 접혀 있다",
 		[groups.all(func(g): return hud.board_groups[str(g.id)].is_visible_in_tree()), hud.board_group_open, board["declare"].is_visible_in_tree()], [true, "", false])
 	var missing: Array = []

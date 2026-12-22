@@ -5969,24 +5969,28 @@ func _draw_sprays(alpha: float) -> void:
 			hit_m = CEILING_M - 0.3
 		elif h.pattern == HoseLine.Pattern.PAINT:
 			hit_m = CEILING_M * 0.7
-		var to := proj.to_screen(_smooth_impact(h), hit_m)
-		# 관창이 향한 쪽 (화면): 물줄기가 이 방향으로 나가서 맞는 곳으로 휜다
-		# 관창 방향은 시뮬레이션 값 그대로 (2026-12-08 — 분무는 이 방향으로 곧게, 직사는 ±15° 안에서만 휜다)
-		var k_dir := Vector2.from_angle(h.facing) if not is_nan(h.facing) else Vector2.RIGHT.rotated(k_nozzle * PI / 4.0)
-		var nozzle_dir := (proj.to_screen(lp + k_dir, 0.0) - proj.to_screen(lp, 0.0)).normalized()
-		# 경계 관창이 창·외벽으로 올려 쏜다 (2026-11-24): 끝은 그 층 창 높이의 벽면, 줄기는 위로 휘어 오른다
-		var arc_px := 0.0
-		var on_wall := false
-		if h.exterior:
-			to = _exterior_hit(h)
-			arc_px = from.distance_to(to) * float(HoseDraw.style().get("exterior_arc_ratio", 0.12))
-			on_wall = true
-		# 물줄기 그림 (사용자 참고 그림, 2026-11-12): 직사는 가는 줄기와 튀는 물, 그 밖(분무 등)은 원뿔 물안개. 없으면 아래 도형
+		# 물줄기 (2026-12-22 사용자 결정 — 전에는 그림 한 장을 늘려 관창 방향과 겨눈 곳 차이만큼 억지로 휘고, 위아래를 번갈아 뒤집어 떨렸다):
+		# 길은 물리로 — 관창 높이에서 맞는 곳까지 포물선(WaterStream.path), 시작은 그림 속 관창 입. 경계 관창은 그 층 창 높이 벽면으로 올려 쏜다
 		var straight := h.pattern == HoseLine.Pattern.STRAIGHT or h.pattern == HoseLine.Pattern.PENCIL
 		var spread := 0.0 if straight else sim.water.radius_cells(h.pattern) * IsoProjection.HALF_W
-		if not thermal and FxArt.draw_water(_ci, from, to, straight, spread, Color(0.88, 0.95, 1.0, 0.95), h.crew_id, arc_px, on_wall,
-				nozzle_dir if not h.exterior else Vector2.ZERO):
+		var kind := WaterStream.kind_of(h.pattern)
+		var end_cell := _smooth_impact(h)
+		var end_h := hit_m
+		var extra_m := 0.0
+		var on_wall := false
+		var to_override := Vector2.INF
+		if h.exterior:
+			end_cell = Vector2(h.target.x + 0.5, h.target.y + 0.5)
+			end_h = exterior_hit_height(h.target.z)
+			extra_m = lp.distance_to(end_cell) * sim.building.cell_size_m * WaterStream.num("exterior_arc_ratio", 0.12)
+			to_override = _exterior_hit(h)
+			on_wall = true
+		if not thermal and FxArt.load_all():
+			var pts := WaterStream.path(proj, lp, NOZZLE_M, end_cell, end_h, kind, sim.building.cell_size_m, from, extra_m, 16, to_override)
+			WaterStream.draw(_ci, pts, kind, IsoProjection.PX_PER_M, spread, h.crew_id, Color(0.88, 0.95, 1.0, 0.95), on_wall,
+				FxArt.water_splash if straight else FxArt.water_fog_splash, FxArt.water_fog)
 			continue
+		var to := proj.to_screen(end_cell, end_h) if not h.exterior else to_override
 		if straight:
 			# 포물선을 그리며 날아가는 물방울
 			var arc := PackedVector2Array()
@@ -8111,14 +8115,14 @@ func _draw_monitors_and_fans() -> void:
 		var o: Opening = sim.fire.openings[st.opening]
 		if v == null or o.level != level:
 			continue
-		var a := proj.to_screen(v.pos, v.height_m + 0.6)
-		var b := proj.to_screen(Vector2(o.cells[0]) + Vector2(0.5, 0.5), 1.2)
-		var mid := (a + b) * 0.5 + Vector2(0, -60)
-		var pts := PackedVector2Array()
-		for k in 17:
-			var t := k / 16.0
-			pts.append(a.lerp(mid, t).lerp(mid.lerp(b, t), t))
-		_ci.draw_polyline(pts, Color(0.55, 0.8, 1.0, 0.85), 5.0, true)
+		# 차량 방수포 물줄기 (2026-12-22 사용자: 아직 파란 선이었다): 관창과 같은 물줄기 그림, 굵고 높은 포물선 (WaterStream monitor)
+		var wc := Vector2(o.cells[0]) + Vector2(0.5, 0.5)
+		var pts := WaterStream.path(proj, v.pos, v.height_m + 0.6, wc, 1.2, "monitor", sim.building.cell_size_m)
+		var b := pts[pts.size() - 1]
+		if not thermal and FxArt.load_all():
+			WaterStream.draw(_ci, pts, "monitor", IsoProjection.PX_PER_M, 0.0, st.vehicle_id + 500, Color(0.88, 0.95, 1.0, 0.95), true, FxArt.water_splash, FxArt.water_fog)
+		else:
+			_ci.draw_polyline(pts, Color(0.55, 0.8, 1.0, 0.85), 5.0, true)
 		_ci.draw_string(PlanStyle.font(), b + Vector2(-40, -18), "방수포", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("bae6fd"))
 	# 라이트라인·비상용승강기는 건물 안 — 외부 보기에서는 외관에 가려진다
 	for lc: Vector3i in sim.lifeline.cells:

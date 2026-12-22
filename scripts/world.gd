@@ -219,6 +219,7 @@ func _ready() -> void:
 	# 무전한 조: 지도 위 표시 · 현장 보기(Space)로 그 조에게 (2026-11-27 사용자 결정)
 	hud.card_ui.peek_requested.connect(_jump_to_crew)
 	hud.card_ui.focus_changed.connect(_on_radio_focus)
+	hud.card_ui.focus_point = _crew_screen_point
 	# 알림 칩: 누르면 그 자리로, 뜰 때 지도에 표시 (2026-11-27 사용자 결정)
 	hud.notice_feed.jump.connect(_jump_to_spot)
 	hud.notice_feed.placed.connect(selection.notice_ping)
@@ -1025,17 +1026,26 @@ func _on_radio_focus(crew_id: int) -> void:
 		_glide_camera(back.pos, back.zoom, t)
 		return
 	var c := sim.units.get_crew(crew_id)
-	if c == null or c.leader.aboard:
+	if c == null:
 		return
+	# 차에 탄 채 아직 현장 밖(출동 중)이면 보여 줄 것이 없다 — 화면은 그대로
+	if c.leader.aboard:
+		var cv := FloorLayer.vehicle_of_crew(sim, c)
+		if cv == null or cv.away:
+			return
 	if _radio_saved.is_empty():
 		_radio_saved = {"pos": camera.position, "zoom": camera.zoom, "level": view_level, "exterior": exterior_view}
 	_stop_glide()
 	_following = false
-	var outdoors := _outdoors(c.leader.level, c.leader.pos)
-	if c.leader.level != view_level or outdoors != exterior_view:
-		set_view_level(c.leader.level, outdoors)
+	var lv := _radio_level(c)
+	var outdoors := c.leader.aboard or _outdoors(lv, c.leader.pos)
+	if lv != view_level or outdoors != exterior_view:
+		set_view_level(lv, outdoors)
+	# 층을 바꾸면 층 전환이 따로 화면을 미끄러뜨린다 — 그것을 멈추고 분대 쪽으로만 (2026-12-22: 덮어써져 엉뚱한 곳에 섰다)
+	_stop_glide()
+	_stop_arrival_zoom()
 	var z := maxf(camera.zoom.x, iso_view.params.radio_focus_zoom)
-	var world_pt := iso_view.layers[0].person_point(c.leader)
+	var world_pt := _radio_world_point(c)
 	# 그 점이 화면의 spot 에 오게: 카메라 가운데 = 점 - (spot - 화면 가운데) / 배율
 	var spot := hud.card_ui.focus_spot()
 	var target := world_pt - (spot - get_viewport_rect().size * 0.5) / z
@@ -1048,9 +1058,9 @@ func _step_radio_follow(delta: float) -> void:
 	if FloorLayer.radio_crew < 0 or _radio_saved.is_empty() or (_radio_tween != null and _radio_tween.is_running()) or view_mode != ViewMode.ISO:
 		return
 	var c := sim.units.get_crew(FloorLayer.radio_crew)
-	if c == null or c.leader.aboard or c.leader.level != view_level:
+	if c == null or _radio_level(c) != view_level:
 		return
-	var target := iso_view.layers[0].person_point(c.leader) - (hud.card_ui.focus_spot() - get_viewport_rect().size * 0.5) / camera.zoom.x
+	var target := _radio_world_point(c) - (hud.card_ui.focus_spot() - get_viewport_rect().size * 0.5) / camera.zoom.x
 	camera.position = camera.position.lerp(target, 1.0 - exp(-delta * 5.0))
 
 func _glide_camera(pos: Vector2, zoom: Vector2, t: float) -> void:
@@ -1064,12 +1074,30 @@ func _glide_camera(pos: Vector2, zoom: Vector2, t: float) -> void:
 	_radio_tween.tween_property(camera, "position", pos, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
-## 조장의 화면 좌표 (보는 층·안팎이 그 조와 다르면 Vector2.INF)
+## 무전한 조를 보여 줄 층: 차에 탔으면 땅 층, 아니면 조장 층
+func _radio_level(c: Crew) -> int:
+	return sim.building.levels()[0] if c.leader.aboard else c.leader.level
+
+
+## 무전한 조의 전역(월드) 좌표: 조장을 그린 자리, 차에 탔으면 그 차
+func _radio_world_point(c: Crew) -> Vector2:
+	if c.leader.aboard:
+		var v := FloorLayer.vehicle_of_crew(sim, c)
+		if v != null:
+			return iso_view.layers[0].to_global(iso_view.layers[0].proj.to_screen(v.pos, v.height_m * 0.5))
+	return iso_view.layers[0].person_point(c.leader)
+
+
+## 조장(차에 탔으면 그 차)의 화면 좌표 (보는 층이 그 조와 다르면 Vector2.INF)
 func _crew_screen_point(crew_id: int) -> Vector2:
 	var c := sim.units.get_crew(crew_id) if sim != null else null
-	if c == null or c.leader.aboard or view_mode != ViewMode.ISO:
+	if c == null or view_mode != ViewMode.ISO or _radio_level(c) != view_level:
 		return Vector2.INF
-	var pt := iso_view.layers[0].person_point(c.leader)
+	if c.leader.aboard:
+		var cv := FloorLayer.vehicle_of_crew(sim, c)
+		if cv == null or cv.away:
+			return Vector2.INF
+	var pt := _radio_world_point(c)
 	return (pt - camera.get_screen_center_position()) * camera.zoom + get_viewport_rect().size * 0.5
 
 

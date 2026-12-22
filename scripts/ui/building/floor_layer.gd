@@ -8827,17 +8827,40 @@ func _draw_radio_marks() -> void:
 	var alpha := sim.clock.alpha()
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * stack.params.radio_blink_hz)
 	var tint := Color(stack.params.select_color, 0.55 + 0.45 * pulse)
+	if c.leader.aboard:
+		var v := vehicle_of_crew(sim, c)
+		if v != null and not v.away and v.level == level:
+			var art := SpriteArt.vehicle_set(v.type)
+			var anim := _vehicle_anim(v, art)
+			if art != null:
+				art.draw(_mark_select, anim, SpriteArt.dir8(v.heading), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), proj.to_screen(v.prev_pos.lerp(v.pos, alpha), 0.0), tint)
+		return
 	for ff in c.members():
 		if ff.level == level and not ff.aboard:
 			_draw_person_mark(_mark_select, ff, c, tint, alpha)
 
 
+## 조가 탄 차 (그 출동대의 첫 차 — 대원은 출동대 차에 탄다). 없으면 null
+static func vehicle_of_crew(p_sim: SimWorld, c: Crew) -> Vehicle:
+	var list := p_sim.units.vehicles_of_squad(c.squad_id)
+	return list[0] if not list.is_empty() else null
+
+
 ## 무전기 아이콘 (조장 머리 위): 노란 원 + 무전기 몸통·안테나·소리 선, 깜빡임
 func _draw_radio_icon(ci: CanvasItem) -> void:
 	var c := sim.units.get_crew(radio_crew) if radio_crew >= 0 else null
-	if c == null or c.leader.level != level or c.leader.aboard:
+	if c == null:
 		return
-	var at := proj.to_screen(_shown_pos(c.leader, sim.clock.alpha()), 3.6)
+	var at := Vector2.ZERO
+	if c.leader.aboard:
+		var v := vehicle_of_crew(sim, c)
+		if v == null or v.away or v.level != level:
+			return
+		at = proj.to_screen(v.prev_pos.lerp(v.pos, sim.clock.alpha()), v.height_m + 1.4)
+	elif c.leader.level == level:
+		at = proj.to_screen(_shown_pos(c.leader, sim.clock.alpha()), 3.6)
+	else:
+		return
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * stack.params.radio_blink_hz)
 	var col := stack.params.select_color
 	var dark := Color(0.06, 0.07, 0.09, 0.92)

@@ -85,6 +85,9 @@ var _squad_short := ""
 var _peek_btn: Button
 var peeking := false
 var _focus_crew := -1
+## 무전한 분대(차에 탔으면 그 차)의 화면 좌표를 돌려주는 함수 (World 가 넣는다, 못 구하면 Vector2.INF) — 스포트라이트 자리
+var focus_point := Callable()
+var _spot_mat: ShaderMaterial
 static var _textures: Dictionary = {}
 
 
@@ -98,6 +101,9 @@ func setup(p_sim: SimWorld) -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade.visible = false
+	_spot_mat = ShaderMaterial.new()
+	_spot_mat.shader = load("res://shaders/radio_spotlight.gdshader")
+	_shade.material = _spot_mat
 	add_child(_shade)
 	_panel = Control.new()
 	_panel.custom_minimum_size = SCENE
@@ -328,7 +334,15 @@ func _process(delta: float) -> void:
 	_panel.modulate.a = PEEK_ALPHA if peeking else 1.0
 	_shade.visible = open and not peeking
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP if pausing() else Control.MOUSE_FILTER_IGNORE
-	_shade.color.a = 0.5 if pausing() else 0.22
+	# 무전한 분대 둘레만 밝게 — 그 둘레가 잘 보이게 뒤 화면은 조금 더 어둡게 (2026-12-22)
+	var spot: Vector2 = focus_point.call(_focus_crew) if _focus_crew >= 0 and focus_point.is_valid() else Vector2.INF
+	var lit := spot.is_finite() and Rect2(Vector2.ZERO, size).has_point(spot)
+	_shade.color.a = (0.62 if lit else 0.5) if pausing() else (0.4 if lit else 0.22)
+	_spot_mat.set_shader_parameter("on", 1.0 if lit else 0.0)
+	if lit:
+		_spot_mat.set_shader_parameter("hole_uv", spot / size)
+		_spot_mat.set_shader_parameter("rect_px", size)
+		_spot_mat.set_shader_parameter("hole_px", 95.0)
 	if not open:
 		_shown_uid = -1
 		_set_focus(-1)
@@ -338,7 +352,7 @@ func _process(delta: float) -> void:
 		_fill(c)
 		var fc := sim.units.get_crew(c.crew_id)
 		# 분대가 없는 카드(관계인·상황실 등)는 화면을 그대로 둔다 — 앞 카드의 분대를 보여 주던 중이면 그대로
-		if fc != null and not fc.leader.aboard:
+		if fc != null:
 			_set_focus(fc.id)
 	if not peeking:
 		_reveal.step(delta)

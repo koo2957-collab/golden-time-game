@@ -30,7 +30,7 @@
       "types": ["victim_found", "victim_heard", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup", "victim_handover", "rescue_need_point", "ems_takeover", "victim_refuge", "triage_tagged", "evac_priority"],
       "radio": ["구조대상자"]},
     "vehicle": {"label": "차량", "color": "#60a5fa", "icon": "truck",
-      "types": ["squad_dispatched", "staging_full", "relay_too_far", "hydrant_too_far", "supply_too_far", "vehicle_moved_cut", "order_en_route", "vehicle_locked", "vehicle_blocked", "command_unit_arrived", "tank_empty", "tanker_idle",
+      "types": ["squad_dispatched", "staging_full", "relay_too_far", "hydrant_full", "hydrant_too_far", "supply_too_far", "vehicle_moved_cut", "order_en_route", "vehicle_locked", "vehicle_blocked", "command_unit_arrived", "tank_empty", "tanker_idle",
         "hydrant_connected", "hydrant_disconnected", "supply_connected", "aerial_deploying", "aerial_deployed", "aerial_stowed", "aerial_out_of_reach", "aerial_no_target", "aerial_no_window", "aerial_busy", "aerial_rescue_start", "aerial_no_feed",
         "monitor_start", "monitor_no_target", "monitor_too_far", "monitor_crew_inside"]},
     "witness": {"label": "관계인", "color": "#4ade80", "icon": "speech",

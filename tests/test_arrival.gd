@@ -43,7 +43,9 @@ func test_sequential_arrival_pump_first() -> void:
 				assert_true(not sim.command.resources._blocked(a, a.pos) or a.pos.distance_to(b.pos) > 0.5, "차량 겹침 없음")
 
 
-func test_blocked_vehicle_comes_from_other_end() -> void:
+## 2026-12-22 사용자 결정 (차량은 차선을 지킨다): 전에는 길 반대쪽 끝에서 마주 보고 들어왔다(역주행). 이제는 같은 방향으로 와서
+## 앞차 뒤에 서고 운전원이 막혔다고 알린다 (두 차로 길이면 먼저 지도 밖 차로에서 lane_wait_max_s 까지 기다린다)
+func test_blocked_vehicle_never_drives_wrong_way() -> void:
 	var sim := _sim()
 	sim.command.resources.arrival_drive = true
 	var pump: Vehicle = null
@@ -60,15 +62,18 @@ func test_blocked_vehicle_comes_from_other_end() -> void:
 	var dir := pump.heading
 	sim.issue(CommandOrder.make("arrive", [], 0, Vector3i.ZERO, {"gap_s": 5.0}))
 	var overlapped := false
-	for i in roundi(120.0 / SimClock.TICK_DT):
+	var wrong_way := false
+	for i in roundi(180.0 / SimClock.TICK_DT):
 		sim.step_ticks(1)
 		if not other.away and not pump.away and sim.command.resources._blocked(other, other.pos):
 			overlapped = true
+		if not other.away and other.heading.dot(dir) < 0.0:
+			wrong_way = true
 		if not sim.command.resources.arriving_now():
 			break
 	assert_true(not overlapped, "다른 차와 겹치지 않는다 (뛰어넘지 않음)")
-	assert_true(other.pos.distance_to(want) < 1.0, "반대쪽 끝에서 들어와 자리에 선다")
-	assert_eq(other.heading, -dir, "마주 보는 방향")
+	assert_true(not wrong_way and other.heading.dot(dir) > 0.99, "역주행하지 않는다 — 같은 방향")
+	assert_true(other.pos.distance_to(want) < 1.0 or not sim.events.of_type("vehicle_blocked").is_empty(), "자리에 서거나, 앞차 뒤에 서서 막혔다고 알린다")
 	# 양쪽 끝이 모두 막히면 그 앞에서 서고 보고한다
 	var probe := Vehicle.new()
 	probe.heading = dir

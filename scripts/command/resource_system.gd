@@ -555,22 +555,21 @@ func _step_arrivals(tick: int) -> void:
 				v.prev_pos = lane.start
 				v.drive_route(lane.points, v.heading)
 				continue
-			# 오른쪽 차로가 막혔다: 차로를 옮기기 전 자리에서 곧장
+			# 오른쪽 차로가 막혔다 (2026-12-22 사용자: 차량은 차선을 지켜 움직인다 — 전에는 길 반대쪽 끝에서 마주 보고 들어와 역주행했다):
+			# 역주행하지 않고 지도 밖 차로에서 기다렸다가 다시 본다. lane_wait_max_s 가 지나도 막혀 있으면 차로를 옮기기 전 자리에서 곧장
+			# (같은 방향 — 먼저 선 차 뒤까지만 오고 운전원이 막혔다고 알린다)
+			var two_lanes := _lane_shift(target, v.heading, v.width_cells) > 0.01
+			var waited := (tick - int(a.get("wait_from", tick))) * SimClock.TICK_DT
+			if two_lanes and waited < _dismount_num("lane_wait_max_s", 60.0):
+				if not a.has("wait_from"):
+					a["wait_from"] = tick
+				a.started = false
+				a.start_tick = tick + roundi(1.0 / SimClock.TICK_DT)
+				v.away = true
+				continue
 			v.pos = edge
 			v.prev_pos = edge
 			var reach := _reach(v, v.pos, target)
-			# 이 끝에서 오면 먼저 선 차를 넘어야 한다 → 길의 반대쪽 끝에서 마주 보고 들어온다 (뛰어넘지 않는다)
-			if reach < (target - v.pos).dot(v.heading) - 0.5:
-				var other := _edge_start(target, -v.heading, v.length_cells)
-				var flipped := v.heading
-				v.heading = -v.heading
-				var reach2 := _reach(v, other, target)
-				if reach2 >= (target - other).dot(v.heading) - 0.5:
-					v.pos = other
-					v.prev_pos = other
-					reach = reach2
-				else:
-					v.heading = flipped
 			v.drive(reach)
 			if reach < (target - v.pos).dot(v.heading) - 0.5:
 				events.add(tick, "vehicle_blocked", {"vehicle": v.display_name(units.squads[v.squad_id].name), "driver": v.driver_label()})
@@ -834,12 +833,9 @@ func drive_back(v: Vehicle, spot: Vector2, heading: Vector2, tick: int) -> bool:
 		v.drive_route(lane.points, v.heading)
 		trips.append({"vehicle": v.id, "kind": "in"})
 		return true
+	# 막혔으면 반대쪽 끝에서 역주행해 들어오지 않는다 (2026-12-22) — 부르는 쪽이 그 자리에 둔다
 	if _reach(v, start, spot) < (spot - start).dot(heading) - 0.5:
-		start = _edge_start(spot, -heading, v.length_cells)
-		v.heading = -heading
-		if _reach(v, start, spot) < (spot - start).dot(v.heading) - 0.5:
-			v.heading = heading
-			return false
+		return false
 	v.pos = start
 	v.prev_pos = start
 	v.away = false
@@ -1355,7 +1351,8 @@ func _driver_takes_hydrant(squad: Squad, tick: int) -> void:
 		var best := -1
 		var best_d := INF
 		for i in building.hydrants.size():
-			if i in water.hydrants_out:
+			# 수관이 다 찬 소화전은 건너뛴다 (2026-12-22 — 소화전 하나에 2개)
+			if i in water.hydrants_out or water.hydrant_full(i, v.id):
 				continue
 			var d := v.pos.distance_to(Vector2(building.hydrants[i]))
 			if d < best_d:

@@ -171,6 +171,8 @@ static func describe_text(e: Dictionary) -> String:
 			text = "탱크 물 소진 — %s" % e.vehicle
 		"vehicle_locked":
 			text = "방수 중인 수관이 연결되어 차를 옮길 수 없음 — 수관을 먼저 거둬야 함 — %s%s" % [e.vehicle, _driver(e)]
+		"hydrant_full":
+			text = "소화전 점령 못 함: 이 소화전에는 이미 수관 %d개가 붙어 있음 — 다른 소화전으로 — %s%s" % [int(e.max), e.vehicle, _driver(e)]
 		"hydrant_too_far":
 			text = "소화전 점령 못 함: 약 %dm — 실린 수관 %d본으로 %d본 모자람 (차를 옮기려면 땅 우클릭) — %s%s" % [int(e.dist_m), int(e.have), int(e.short), e.vehicle, _driver(e)]
 		"supply_too_far":

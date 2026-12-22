@@ -21,7 +21,7 @@ const SELECTION_REFRESH_S := 0.25
 ## 무전 송신이 끝났을 때 무전 기록에 나온다. 무전은 알림 칩에 넣지 않는다 — 아래 가운데 무전 자막·머리 위 말풍선·긴급 띠가 맡는다 (2026-11-27)
 const NOTICE_TYPES: Array[String] = [
 	"hydrant_connected", "hydrant_disconnected", "supply_connected", "hose_laid", "hose_too_short",
-	"hose_limit", "relay_too_far", "hydrant_too_far", "supply_too_far", "vehicle_moved_cut", "tank_empty", "vehicle_locked", "vehicle_blocked", "spray_unreachable",
+	"hose_limit", "relay_too_far", "hydrant_full", "hydrant_too_far", "supply_too_far", "vehicle_moved_cut", "tank_empty", "vehicle_locked", "vehicle_blocked", "spray_unreachable",
 	"door_opened", "door_closed", "door_forced", "door_cannot_close", "door_unreachable",
 	"heat_blocked", "heat_retreat", "heat_stress_retreat", "heat_stress_high", "air_alarm", "scba_swapped",
 	"victim_found", "victim_state", "victim_rescued", "victim_recovered", "ff_rescued", "rescue_pickup",

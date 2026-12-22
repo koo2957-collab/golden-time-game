@@ -147,10 +147,11 @@ static func draw_chunk(ci: CanvasItem, ch: Dictionary) -> void:
 			PackedInt32Array(), PackedFloat32Array(), PropArt.texture().get_rid())
 
 
-## 조각 안의 구운 그림 (잔디의 나무·가로등 — PropArt, 2026-12-12). 외부 화면이고 그림이 있을 때만 — 없으면 빈 것 (나무는 build_mesh 가 도형으로)
+## 조각 안의 구운 그림 (잔디의 나무·가로등 — PropArt, 2026-12-12). 그림이 있을 때만 — 없으면 빈 것 (나무는 build_mesh 가 도형으로).
+## 내부 화면에서도 같은 그림 (2026-12-22 사용자: 내부 보기에서 소화전 옆 나무가 동그란 도형으로 나온다)
 static func prop_mesh(proj: IsoProjection, ch: Dictionary) -> Dictionary:
 	var item: Dictionary = ch.item
-	if not bool(ch.get("exterior", true)) or not PropArt.ready():
+	if not PropArt.ready():
 		return {}
 	var pm := {"pts": PackedVector2Array(), "uvs": PackedVector2Array(), "cols": PackedColorArray(), "idx": PackedInt32Array()}
 	var r: Rect2 = ch.rect
@@ -337,8 +338,8 @@ static func _flat_mesh(m: Tris, proj: IsoProjection, ch: Dictionary) -> void:
 		if inner.has_area() and not (photo and SurfaceArt.add_floor(m.pts, m.uvs, m.cols, m.idx, tex, proj, inner, 0.5, z, Color.WHITE)):
 			_quad(m, proj.to_screen(inner.position, z), proj.to_screen(Vector2(inner.end.x, inner.position.y), z),
 				proj.to_screen(inner.end, z), proj.to_screen(Vector2(inner.position.x, inner.end.y), z), base)
-		# 나무: 구운 그림이 있으면 prop_mesh 가 그린다 (외부 화면). 없거나 내부 화면이면 예전 도형 나무
-		var sprite_trees := bool(ch.get("exterior", true)) and PropArt.ready()
+		# 나무: 구운 그림이 있으면 prop_mesh 가 그린다 (외부·내부 화면). 그림이 없을 때만 예전 도형 나무
+		var sprite_trees := PropArt.ready()
 		for t: Array in item.get("trees", []):
 			var at := Vector2(float(t[0]), float(t[1]))
 			if r.has_point(at) and not sprite_trees:

@@ -1127,7 +1127,8 @@ func next_hydrant(vehicle_name: String, tick: int) -> bool:
 		var best := -1
 		var best_d := INF
 		for i in building.hydrants.size():
-			if i in water.hydrants_out:
+			# 수관이 다 찬 소화전은 건너뛴다 (2026-12-22 — 소화전 하나에 2개)
+			if i in water.hydrants_out or water.hydrant_full(i, v.id):
 				continue
 			var d := v.pos.distance_to(Vector2(building.hydrants[i]))
 			if d < best_d:

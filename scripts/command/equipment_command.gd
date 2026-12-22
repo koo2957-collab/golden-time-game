@@ -55,6 +55,8 @@ func execute(sim: SimWorld) -> void:
 			w.connect_hydrant(vehicle_id, other, tick)
 		"supply":
 			w.connect_supply(vehicle_id, other, tick)
+		"relay":
+			w.connect_relay(vehicle_id, other, tick)
 		"hose":
 			for id in crew_ids:
 				w.lay_hose(id, vehicle_id, tick)

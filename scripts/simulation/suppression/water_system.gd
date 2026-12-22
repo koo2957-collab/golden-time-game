@@ -155,6 +155,7 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_advance_backoff_ticks = roundi(float(config.value("advance_backoff_max_s")) / SimClock.TICK_DT)
 	_short_ticks = roundi(config.value("flow_short_report_s") / SimClock.TICK_DT)
 	_hydrant_range = config.value("hydrant_range_m") / _cell_m
+	_hydrant_max_lines = int(config.value("hydrant_max_lines"))
 	_fdc_range = config.value("fdc_range_m") / _cell_m
 	_supply_range = config.value("supply_range_m") / _cell_m
 	_drag_factor = config.value("hose_drag_speed_factor")
@@ -250,6 +251,26 @@ func hoses_of_vehicle(vehicle_id: int) -> Array[HoseLine]:
 
 
 ## p(셀 좌표) 근처의 소화전 index. 없으면 -1.
+## 소화전 하나에 붙을 수 있는 수관 수 (2026-12-22 사용자 결정 2개 — fire_params hydrant_max_lines)
+var _hydrant_max_lines := 2
+
+
+## 소화전 hydrant 에 붙었거나 붙이는 중인 차 수 (except_id 차는 빼고)
+func hydrant_lines(hydrant: int, except_id := -1) -> int:
+	var n := 0
+	for v in units.vehicles:
+		if v.id == except_id or v.away:
+			continue
+		if v.hydrant == hydrant or (not v.work.is_empty() and str(v.work.kind) == "hydrant" and int(v.work.target) == hydrant):
+			n += 1
+	return n
+
+
+## 소화전에 더 붙일 자리가 없는가
+func hydrant_full(hydrant: int, except_id := -1) -> bool:
+	return hydrant_lines(hydrant, except_id) >= _hydrant_max_lines
+
+
 func hydrant_near(p: Vector2, radius := 1.2) -> int:
 	for k in building.hydrants.size():
 		if (Vector2(building.hydrants[k]) + Vector2(0.5, 0.5)).distance_to(p) <= radius:
@@ -307,10 +328,14 @@ func order_vehicle_move(vehicle_id: int, target: Vector2i, tick: int) -> bool:
 func connect_relay(from_id: int, to_id: int, tick: int) -> bool:
 	var v := units.get_vehicle(from_id)
 	var p := units.get_vehicle(to_id)
-	if v == null or p == null or v == p or v.relay_lpm <= 0.0 or not p.is_pump() or p.away or v.away:
+	# 받는 차: 펌프차 또는 물탱크차 (2026-12-22 사용자: 후착 펌프차도 앞의 펌프차나 물탱크차에 급수 연결)
+	if v == null or p == null or v == p or v.relay_lpm <= 0.0 or p.away or v.away or not (p.is_pump() or p.tank_capacity > 0.0):
 		return false
-	if v.pos.distance_to(p.pos) > v.hose_max_cells:
-		events.add(tick, "relay_too_far", {"vehicle": _name(v), "to": _name(p), "driver": v.driver_label()})
+	if v.supply_to == to_id:
+		return false
+	var d := v.pos.distance_to(p.pos)
+	if d > _supply_range and d > v.hose_max_cells:
+		_too_far(v, "supply_too_far", d, tick, p)
 		return false
 	_start_work(v, "supply", to_id, v.pos.distance_to(p.pos) * _cell_m, tick)
 	return true
@@ -358,6 +383,11 @@ func _vehicle_can_be_at(v: Vehicle, center: Vector2) -> bool:
 func connect_hydrant(vehicle_id: int, hydrant: int, tick: int) -> bool:
 	var v := units.get_vehicle(vehicle_id)
 	if v == null or hydrant < 0 or hydrant >= building.hydrants.size():
+		return false
+	if v.hydrant == hydrant:
+		return false
+	if hydrant_full(hydrant, v.id):
+		events.add(tick, "hydrant_full", {"vehicle": _name(v), "driver": v.driver_label(), "max": _hydrant_max_lines})
 		return false
 	var d := _hydrant_distance(v, hydrant)
 	if d > _hydrant_range and d > v.hose_max_cells:
@@ -2055,6 +2085,11 @@ func _hydrant_distance(v: Vehicle, hydrant: int) -> float:
 func _connect_hydrant_now(v: Vehicle, hydrant: int, tick: int) -> void:
 	if hydrant in hydrants_out:
 		events.add(tick, "hydrant_out", {"vehicle": _name(v), "driver": v.driver_label()})
+		relay_after_hydrant.erase(v.id)
+		return
+	# 먼저 결합을 끝낸 차들로 자리가 찼으면 (붙이는 중인 차는 세지 않는다)
+	if units.vehicles.filter(func(o: Vehicle) -> bool: return o.id != v.id and o.hydrant == hydrant).size() >= _hydrant_max_lines:
+		events.add(tick, "hydrant_full", {"vehicle": _name(v), "driver": v.driver_label(), "max": _hydrant_max_lines})
 		relay_after_hydrant.erase(v.id)
 		return
 	v.hydrant = hydrant

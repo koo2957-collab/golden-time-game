@@ -8,7 +8,7 @@ const WORLD_SRC := "res://scripts/world.gd"
 func test_board_has_four_groups() -> void:
 	var groups := CommandCard.load_board()
 	var labels: Array = groups.map(func(g: Dictionary) -> String: return str(g.label))
-	assert_eq(labels, ["보고", "지원", "안전", "구역"], "네 묶음 순서")
+	assert_eq(labels, ["보고", "지원 요청", "안전·RIT", "현장 구역"], "네 묶음 순서")
 	for g in groups:
 		assert_true((g.get("items", []) as Array).size() >= 1, "%s 묶음에 명령이 있다" % g.label)
 		for it: Dictionary in g.items:

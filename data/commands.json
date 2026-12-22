@@ -326,7 +326,7 @@
     },
     {
       "id": "support",
-      "label": "지원",
+      "label": "지원 요청",
       "items": [
         {
           "id": "support_more",
@@ -346,7 +346,7 @@
     },
     {
       "id": "safety",
-      "label": "안전",
+      "label": "안전·RIT",
       "items": [
         {
           "id": "rit",
@@ -377,7 +377,7 @@
     },
     {
       "id": "zone",
-      "label": "구역",
+      "label": "현장 구역",
       "items": [
         {
           "id": "zone_safe",

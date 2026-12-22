@@ -359,3 +359,4 @@
 - 2026-12-22 · 튜토리얼 가운데 카드만 (왼쪽 위 안내판 없앰) — tutorial_ui(새 카드 _build_card·진행 점·왜 상자, 단추 기다리기 _wait_id·구멍 _update_hole·_input 막기, reopen, 완료 카드), hud(안내판 자리 코드 지움, 조작 단추 → reopen). 테스트 test_tutorial 2개 새로·3개 고침, 관련 25 통과. 사진 tests/_shot_tutorial.gd
 - 2026-12-22 · 연기 속 물줄기 다시 (사용자: 너무 흐려 방수하는지 모른다) — murk 값 줄임(옅어짐 0.45→0.1, 먼 쪽 0.85→0.45, 또렷한 거리 1→3m), 흰빛 대신 물 파랑(water_tint). 머리 위 방수 아이콘은 원래 있다(위 알림에 가려졌을 뿐) — 새로 넣지 않음
 - 2026-12-22 · 지휘 순서 목록 — scripts/command/commander_flow.gd(기록으로 한 것·시각, 다음, 묶음), scripts/ui/commander_flow_panel.gd, hud(_refresh_selection 에서 지휘관·선택 없음일 때 목록, 목록만이면 300px), world(teaches_fn), data/command/commander_flow.json, 고층 5개 시나리오 commander_flow. 테스트 test_commander_flow 4개, 관련 45 통과, ui_command_card 의 오래된 점검 1줄 고침(12-12 결정 반영). 사진 tests/_shot_flow.gd. 남은 것: 아래 바 묶음 이름 바꾸기(보고·지원 요청·대원 안전(RIT)·현장 구역)는 아직
+- 2026-12-22 · 아래 바 묶음 이름: 지원 → 지원 요청, 안전 → 안전·RIT, 구역 → 현장 구역 (단추 폭 72px라 짧게), 튜토리얼 조작 줄도 지휘 순서로. test_command_board 기대값 고침

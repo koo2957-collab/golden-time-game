@@ -68,22 +68,58 @@ func test_step_lines_short() -> void:
 			assert_true(str(line).length() <= MAX_CHARS, "%s: '%s' %d자 > %d" % [title, line, str(line).length(), MAX_CHARS])
 		if s.has("why"):
 			assert_true(str(s.why).length() <= MAX_CHARS, "%s: 근거 '%s' 짧게" % [title, s.why])
-	# 안내판 글: 할 일마다 한 줄, 여러 줄이면 ①② 번호
-	var text := TutorialUi.step_text(data.steps[2], 3, data.steps.size())
-	assert_true(text.contains("① ") and text.contains("③ "), "할 일 번호")
+	# 카드 글: 할 일마다 한 줄, 여러 줄이면 ①② 번호
+	var text := TutorialUi.card_text(data.steps[2], 3, data.steps.size())
+	assert_true(text.contains("①") and text.contains("③"), "할 일 번호")
 	assert_true(text.split("\n").size() >= 3 + (data.steps[2].do as Array).size(), "한 줄에 한 문장")
 
 
-## 안내판 자리는 Hud 가 정한다 (왼쪽 열 맨 위) — place()로 옮기고 bottom()으로 아래 끝을 알린다
-func test_place_and_bottom() -> void:
+## 2026-12-22 사용자 결정: 왼쪽 위 안내판 없이 가운데 카드만. 눌러야 할 단추가 있는 단계는 그 단추를 누르면 닫히고(확인 단추 없음),
+## 없는 단계는 확인으로 닫힌다. 닫은 뒤 reopen(아래 바 '조작')으로 다시 띄운다
+func test_card_waits_for_focus_button() -> void:
 	var sim := SimWorld.from_scenario(TUTORIAL)
 	var ui := _ui(sim)
-	ui.place(Vector2(16.0, 40.0))
-	assert_eq(ui._panel.position, Vector2(16.0, 40.0), "왼쪽 위")
-	assert_eq(ui._panel.custom_minimum_size.x, TutorialUi.WIDTH, "폭")
-	assert_true(ui.bottom() >= 40.0, "아래 끝은 위 끝보다 아래")
-	ui.visible = false
-	assert_eq(ui.bottom(), 0.0, "숨기면 자리를 차지하지 않음")
+	var group := Button.new()
+	group.size = Vector2(60, 56)
+	ui.target_fn = func(id: String) -> Control: return group if id == "report" else null
+	sim.step_ticks(40)
+	ui.check()
+	assert_eq(str(ui.current().check), "declared", "지휘권 선언 단계 (focus: 보고 ▸ 지휘권 선언)")
+	ui._show_card()
+	assert_true(ui.card_open and ui._wait_id == "report", "보고 단추를 기다린다")
+	assert_true(not ui._ok.visible, "단추를 기다리는 동안 확인 단추는 없다")
+	assert_true(ui._action_label.text.contains("보고"), "누를 단추 이름")
+	assert_eq(ui._shade.mouse_filter, Control.MOUSE_FILTER_IGNORE, "덮개는 단추를 누르게 통과")
+	assert_true(ui.pointer_target() == "report", "카드가 떠 있어도 화살표가 단추를 가리킨다")
+	group.pressed.emit()
+	assert_true(not ui.card_open and not sim.clock.paused, "단추를 누르면 카드가 닫히고 시간이 흐른다")
+	assert_true(not group.pressed.is_connected(ui._on_wait_pressed), "기다림을 풀었다")
+	ui.reopen()
+	assert_true(ui.card_open, "다시 보기")
+	ui.confirm()
+	assert_true(not ui.card_open, "Enter·확인으로도 닫힌다")
+	assert_true(not ui.has_method("place") and not ui.has_method("bottom"), "왼쪽 위 안내판이 없다")
+	group.free()
+	ui.selection.free()
+	ui.free()
+
+
+func test_card_without_focus_confirms() -> void:
+	var sim := SimWorld.from_scenario(TUTORIAL)
+	var ui := _ui(sim)
+	ui.target_fn = func(_id: String) -> Control: return null
+	ui._show_card()
+	assert_true(ui.card_open and ui._wait_id == "" and ui._ok.visible, "단추가 없는 단계는 확인 단추")
+	assert_eq(ui._shade.mouse_filter, Control.MOUSE_FILTER_STOP, "덮개가 뒤를 막는다")
+	ui.confirm()
+	assert_true(not ui.card_open, "확인하면 닫힌다")
+	# 끝나면 완료 카드
+	ui.index = ui.steps.size() - 1
+	ui.skip_step()
+	assert_true(ui.finished and ui._card_for == ui.index, "완료 카드를 띄울 차례")
+	ui._show_card()
+	assert_true(ui.card_open and ui._card_label.text.contains("완료"), "완료 카드")
+	ui.confirm()
 	ui.selection.free()
 	ui.free()
 
@@ -135,7 +171,7 @@ func test_center_card_pauses_and_skip() -> void:
 	sim.clock.paused = false
 	ui._show_card()
 	assert_true(ui.card_open and sim.clock.paused, "카드가 떠 있는 동안 멈춤")
-	assert_true(ui._card_label.text.contains("왜?") or not ui.current().has("why"), "카드에 이유")
+	assert_true(ui._why_label.text.contains("왜?") or not ui.current().has("why"), "카드에 이유")
 	ui.confirm()
 	assert_true(not ui.card_open and not sim.clock.paused, "확인하면 다시 흐름")
 	var before := ui.index

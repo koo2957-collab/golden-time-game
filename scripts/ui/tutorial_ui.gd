@@ -3,25 +3,34 @@ extends Control
 ## 튜토리얼 안내 (시나리오 tutorial: 단계 파일). 지금 할 일과 SOP 근거를 보여 주고,
 ## 조건이 이루어지면 다음 단계로 넘어간다. 시뮬레이션은 읽기만 한다 (시계 멈춤만 건드린다).
 ## 단계 조건(check) 종류는 _done()에 있다.
-## 2026-12-07 사용자 결정: 왼쪽 위(왼쪽 열 맨 위 — 자리는 Hud 가 place()로 정한다), 한 줄에 한 문장.
-##   단계 글: do(할 일 — ①②③ 번호) · note(참고, 흐리게) · keys(조작 한 줄) · sop + why(근거 한 줄)
 ## 2026-12-13 사용자 결정(추천안 — 스마트폰 게임 튜토리얼처럼):
-##   ① 새 단계가 시작되면 화면 가운데 카드로 할 일·이유(SOP)를 보여 주고, 그동안 현장 시계를 멈춘다.
-##      확인(Enter)하면 왼쪽 위 작은 안내판으로 줄어든다 (무전 장면·대화창이 떠 있으면 닫힐 때까지 기다린다)
+##   ① 새 단계가 시작되면 화면 가운데 카드로 할 일·이유(SOP)를 보여 주고, 그동안 현장 시계를 멈춘다 (무전 장면·대화창이 떠 있으면 닫힐 때까지 기다린다)
 ##   ② 눌러야 할 단추(focus)에 노란 테두리 + 움직이는 화살표. 묶음이 접혀 있으면 묶음을, 펼치면 세부 명령을 가리킨다
 ##   ③ 지휘관 명령(아래 바 묶음·세부 명령·360° 둘러보기) 가운데 이 단계에 쓰지 않는 것은 잠근다 (locks).
 ##      카메라·줌·선택·현장 정보·상황판·무전·조작 도움말·판단 카드는 늘 쓸 수 있다 (판단은 고른 뒤 설명)
-##   ④ 안내판에 '단계 넘기기'·'튜토리얼 끄기'
+## 2026-12-22 사용자 결정 (예전: 확인하면 왼쪽 위 작은 안내판으로 줄어들어 남았다 — 디자인이 마음에 들지 않고 계속 남아 있다):
+##   · 눌러야 할 단추가 있는 단계: 화면을 어둡게 하고 그 단추 둘레만 밝게 뚫는다. 그 단추를 누르면(글쇠로 묶음을 펴도) 카드가 사라지고 시간이 흐른다.
+##     다른 곳은 누를 수 없다 (카드 안 '단계 넘기기'·'끄기'는 된다)
+##   · 단추가 없는 단계(지도에서 하는 일): 확인(Enter)하면 그 자리에서 사라진다
+##   · 왼쪽 위 안내판은 없다. 아래 바 '조작(?)'을 누르면 지금 단계 카드를 다시 띄운다 (reopen)
+##   · 카드 모양: 아래 명령 바와 같은 짙은 남색 판 + 노란 강조색(화살표와 같은 색) — 왼쪽 노란 띠, 진행 점, '왜?' 상자
 
 signal step_changed
 
 const CHECK_S := 0.25
-const WIDTH := 400.0
-const CARD_WIDTH := 540.0
+const CARD_WIDTH := 560.0
 const NUMS := ["①", "②", "③", "④", "⑤", "⑥"]
 ## 잠그지 않는 확인 단추 (명령이 아니다)
 const ALWAYS := ["info"]
 const ACCENT := Color("fde047")
+## 카드 판·글 색 (아래 명령 바와 같은 짙은 남색)
+const CARD_BG := Color(0.045, 0.07, 0.11, 0.97)
+const CARD_EDGE := Color(0.55, 0.65, 0.8, 0.22)
+const WHY_BG := Color(0.99, 0.88, 0.28, 0.08)
+## 누를 단추 둘레를 밝게 뚫는 반지름 (px, 단추 크기에 더한다)
+const HOLE_PAD := 14.0
+## 카드가 사라지는 시간 (실제 초)
+const FADE_S := 0.18
 
 var sim: SimWorld
 var selection: SelectionController
@@ -35,22 +44,32 @@ var off := false
 var target_fn: Callable
 ## 가운데 카드를 미룰 때인가 (무전 장면·대화창이 떠 있다). World 가 넣는다
 var busy_fn: Callable
-var _panel: PanelContainer
-var _label: RichTextLabel
 var _timer := 0.0
 var _had_fire := false
 ## 가운데 카드
 var _shade: ColorRect
+var _spot_mat: ShaderMaterial
 var _card: PanelContainer
+var _head_label: RichTextLabel
+var _dots: Control
 var _card_label: RichTextLabel
-## 가운데 카드를 보여 줄 단계 (-1 = 없음) · 지금 떠 있는가 · 띄우기 전 시계 멈춤 상태
+var _why_box: PanelContainer
+var _why_label: RichTextLabel
+var _action_label: RichTextLabel
+var _ok: Button
+## 가운데 카드를 보여 줄 단계 (-1 = 없음, steps.size() = 완료 카드) · 지금 떠 있는가 · 띄우기 전 시계 멈춤 상태
 var _card_for := -1
 var card_open := false
 var _paused_before := false
+## 카드가 기다리는 단추 (누르면 닫힌다) — 단추가 없는 단계면 ""
+var _wait_id := ""
+var _wait_btn: BaseButton
 ## 강조 테두리·화살표를 그리는 겹
 var _pointer: Control
 ## 잠글 수 있는 단추 id (지휘관 명령 묶음·세부 명령·확인 단추) → 그 단추가 든 묶음 id (묶음 자신은 "")
 var _lockable: Dictionary = {}
+## 단추 id → 화면 이름 (카드의 '[보고] 단추를 누르세요')
+var _names: Dictionary = {"commander": "지휘관 초상", "board": "상황판", "radio": "무전"}
 
 
 func setup(p_sim: SimWorld, p_selection: SelectionController, path: String) -> void:
@@ -61,82 +80,137 @@ func setup(p_sim: SimWorld, p_selection: SelectionController, path: String) -> v
 	finish = data.get("finish", {}) if data is Dictionary else {}
 	for g: Dictionary in CommandCard.load_board():
 		_lockable[str(g.id)] = ""
+		_names[str(g.id)] = str(g.get("label", g.id))
 		for it: Dictionary in g.get("items", []):
 			_lockable[str(it.id)] = str(g.id)
+			_names[str(it.id)] = str(it.get("label", it.id))
 	for it: Dictionary in CommandCard.load_tools():
+		_names[str(it.id)] = str(it.get("label", it.id))
 		if not str(it.id) in ALWAYS:
 			_lockable[str(it.id)] = ""
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 강조 겹 (맨 아래 — 안내판·카드가 그 위)
+	# 뒤를 어둡게 (단추가 있는 단계는 그 단추 둘레만 밝게 — 무전 장면 스포트라이트와 같은 셰이더)
+	_shade = ColorRect.new()
+	_shade.color = Color(0, 0, 0, 0.55)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.visible = false
+	_spot_mat = ShaderMaterial.new()
+	_spot_mat.shader = load("res://shaders/radio_spotlight.gdshader")
+	_spot_mat.set_shader_parameter("feather_px", 24.0)
+	_shade.material = _spot_mat
+	add_child(_shade)
+	# 강조 겹 (어두운 덮개 위 — 밝게 뚫린 단추 위 화살표가 또렷하게)
 	_pointer = Control.new()
 	_pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pointer.draw.connect(_draw_pointer)
 	add_child(_pointer)
-	# 왼쪽 위 작은 안내판
-	_panel = PanelContainer.new()
-	_panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	_panel.add_theme_stylebox_override("panel", _box(Color(0.05, 0.12, 0.1, 0.96), 12))
-	_panel.custom_minimum_size = Vector2(WIDTH, 0)
+	_build_card()
+	visible = not steps.is_empty()
+	_card_for = 0 if not steps.is_empty() else -1
+
+
+## 가운데 카드: 왼쪽 노란 띠 · 머리(튜토리얼 n/N + 진행 점) · 제목·할 일 · '왜?' 상자 · 할 일 안내(누를 단추) · 확인 · 넘기기·끄기
+func _build_card() -> void:
+	_card = PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = CARD_BG
+	st.border_color = CARD_EDGE
+	st.set_border_width_all(1)
+	st.border_width_left = 0
+	st.set_corner_radius_all(10)
+	st.content_margin_left = 34
+	st.content_margin_right = 28
+	st.content_margin_top = 20
+	st.content_margin_bottom = 16
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 16
+	_card.add_theme_stylebox_override("panel", st)
+	_card.custom_minimum_size = Vector2(CARD_WIDTH, 0)
+	_card.draw.connect(_draw_card_band)
 	var col := VBoxContainer.new()
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 8)
-	_label = _rich(WIDTH - 24, 16)
-	col.add_child(_label)
+	col.add_theme_constant_override("separation", 12)
+	var head := HBoxContainer.new()
+	_head_label = _rich(200, 14)
+	_head_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_head_label)
+	_dots = Control.new()
+	_dots.custom_minimum_size = Vector2(0, 16)
+	_dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dots.draw.connect(_draw_dots)
+	head.add_child(_dots)
+	col.add_child(head)
+	_card_label = _rich(CARD_WIDTH - 62, 18)
+	col.add_child(_card_label)
+	_why_box = PanelContainer.new()
+	var ws := StyleBoxFlat.new()
+	ws.bg_color = WHY_BG
+	ws.border_color = Color(ACCENT, 0.55)
+	ws.border_width_left = 3
+	ws.set_corner_radius_all(4)
+	ws.content_margin_left = 14
+	ws.content_margin_right = 12
+	ws.content_margin_top = 8
+	ws.content_margin_bottom = 8
+	_why_box.add_theme_stylebox_override("panel", ws)
+	_why_label = _rich(CARD_WIDTH - 90, 16)
+	_why_box.add_child(_why_label)
+	col.add_child(_why_box)
+	_action_label = _rich(CARD_WIDTH - 62, 16)
+	col.add_child(_action_label)
 	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 6)
-	row.add_child(_small_button("다시 보기", "이 단계 설명을 가운데에 다시 띄웁니다", func() -> void: _show_card()))
+	_ok = Button.new()
+	_ok.text = "확인   Enter"
+	_ok.focus_mode = Control.FOCUS_NONE
+	_ok.custom_minimum_size = Vector2(170, 40)
+	_ok.add_theme_font_size_override("font_size", 17)
+	_ok.add_theme_color_override("font_color", Color(0.08, 0.08, 0.05))
+	_ok.add_theme_color_override("font_hover_color", Color.BLACK)
+	for state: String in ["normal", "hover", "pressed"]:
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = {"normal": ACCENT.darkened(0.08), "hover": ACCENT, "pressed": ACCENT.darkened(0.2)}[state]
+		bs.set_corner_radius_all(20)
+		_ok.add_theme_stylebox_override(state, bs)
+	_ok.pressed.connect(confirm)
+	row.add_child(_ok)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
 	row.add_child(_small_button("단계 넘기기 ▸", "이 단계를 하지 않고 다음 단계로 넘어갑니다", skip_step))
 	row.add_child(_small_button("튜토리얼 끄기", "안내와 단추 잠금을 모두 끕니다 (훈련은 그대로 계속)", turn_off))
 	col.add_child(row)
-	_panel.add_child(col)
-	add_child(_panel)
-	# 가운데 카드 (뒤를 어둡게 덮어 누르지 못하게)
-	_shade = ColorRect.new()
-	_shade.color = Color(0, 0, 0, 0.45)
-	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
-	_shade.visible = false
-	add_child(_shade)
-	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", _box(Color(0.04, 0.1, 0.09, 0.98), 22))
-	_card.custom_minimum_size = Vector2(CARD_WIDTH, 0)
-	var ccol := VBoxContainer.new()
-	ccol.add_theme_constant_override("separation", 14)
-	_card_label = _rich(CARD_WIDTH - 44, 18)
-	ccol.add_child(_card_label)
-	var crow := HBoxContainer.new()
-	crow.alignment = BoxContainer.ALIGNMENT_CENTER
-	crow.add_theme_constant_override("separation", 10)
-	var ok := Button.new()
-	ok.text = "확인  (Enter)"
-	ok.focus_mode = Control.FOCUS_NONE
-	ok.custom_minimum_size = Vector2(180, 40)
-	ok.add_theme_font_size_override("font_size", 17)
-	ok.pressed.connect(confirm)
-	crow.add_child(ok)
-	crow.add_child(_small_button("튜토리얼 끄기", "안내와 단추 잠금을 모두 끕니다", turn_off))
-	ccol.add_child(crow)
-	_card.add_child(ccol)
+	var again := _rich(CARD_WIDTH - 62, 12)
+	again.text = "[color=#64748b]닫은 뒤 다시 보려면 아래 바 ‘조작’ 단추[/color]"
+	col.add_child(again)
+	_card.add_child(col)
 	_card.visible = false
 	add_child(_card)
-	visible = not steps.is_empty()
-	place(Vector2(16.0, 40.0))
-	_card_for = 0 if not steps.is_empty() else -1
-	_refresh()
 
 
-static func _box(bg: Color, margin: float) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = Color("34d399")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(margin)
-	return style
+## 카드 왼쪽 노란 띠
+func _draw_card_band() -> void:
+	_card.draw_rect(Rect2(0, 10, 5, _card.size.y - 20), ACCENT)
+
+
+## 진행 점: 지난 단계 노랑 · 지금 단계 큰 노랑 · 남은 단계 회색 (오른쪽 맞춤)
+func _draw_dots() -> void:
+	var n := steps.size()
+	if n == 0:
+		return
+	var gap := minf(11.0, (_dots.size.x - 8.0) / maxf(1.0, n))
+	var x0 := _dots.size.x - gap * (n - 1) - 4.0
+	var y := _dots.size.y * 0.5
+	for i in n:
+		var p := Vector2(x0 + gap * i, y)
+		if i < index or finished:
+			_dots.draw_circle(p, 2.6, Color(ACCENT, 0.75))
+		elif i == index:
+			_dots.draw_circle(p, 4.0, ACCENT)
+		else:
+			_dots.draw_circle(p, 2.6, Color(0.55, 0.62, 0.72, 0.45))
 
 
 static func _rich(width: float, font: int) -> RichTextLabel:
@@ -172,34 +246,18 @@ func active() -> bool:
 	return not off and not finished and not steps.is_empty()
 
 
-## 안내판 왼쪽 위 모서리 (Hud 가 매 프레임 왼쪽 열 자리에 맞춘다)
-func place(pos: Vector2) -> void:
-	if _panel:
-		_panel.position = pos.round()
-
-
-## 떠 있는 안내판의 아래 끝 화면 y (안 보이면 0) — Hud 가 층 막대·출동 준비판을 그 아래에서 시작한다
-func bottom() -> float:
-	if _panel == null or not visible or not _panel.visible:
-		return 0.0
-	return _panel.position.y + _panel.size.y
-
-
-## 떠 있는 안내판의 오른쪽 끝 화면 x (안 보이면 0) — 위쪽 알림이 이보다 오른쪽에서 시작한다
-func right() -> float:
-	if _panel == null or not visible or not _panel.visible:
-		return 0.0
-	return _panel.position.x + _panel.size.x
-
-
 func _process(delta: float) -> void:
 	if sim == null or steps.is_empty() or off:
 		return
 	_pointer.queue_redraw()
 	if card_open:
 		_card.position = ((size - _card.size) * 0.5).round()
+		_update_hole()
+		# 기다리던 단추가 눌렸거나(글쇠로 묶음을 펴 화살표가 세부 명령으로 옮겨 감), 창이 열렸으면 닫는다
+		if _wait_id != "" and (_focus_target() != _wait_id or _busy()):
+			_close_card(true)
 		return
-	if _card_for >= 0 and _card_for == index and not finished and not _busy():
+	if _card_for >= 0 and _card_for == index and not _busy():
 		_show_card()
 		return
 	if finished:
@@ -223,6 +281,12 @@ func _input(event: InputEvent) -> void:
 		if k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 			confirm()
 			get_viewport().set_input_as_handled()
+		return
+	# 단추를 기다리는 동안: 밝게 뚫린 단추와 카드만 누를 수 있다 (덮개는 단추를 누르게 마우스를 통과시킨다)
+	if _wait_id != "" and event is InputEventMouseButton:
+		var at := (event as InputEventMouseButton).position
+		if not _hole_rect().has_point(at) and not _card.get_global_rect().has_point(at):
+			get_viewport().set_input_as_handled()
 
 
 ## 조건을 확인하고 이루어진 단계만큼 넘어간다
@@ -243,8 +307,7 @@ func check() -> void:
 
 
 func _advanced() -> void:
-	_card_for = index if not finished else -1
-	_refresh()
+	_card_for = index
 	step_changed.emit()
 
 
@@ -295,25 +358,60 @@ func _done(step: Dictionary) -> bool:
 
 # --- 가운데 카드 ---
 
-## 지금 단계 설명을 가운데에 띄우고 현장 시계를 멈춘다
+## 지금 단계 설명을 가운데에 띄우고 현장 시계를 멈춘다. 끝났으면 완료 카드
 func _show_card() -> void:
-	if not active() or card_open:
+	if off or steps.is_empty() or card_open:
 		return
 	_card_for = -1
 	card_open = true
-	_card_label.text = TextLines.split(card_text(steps[index], index + 1, steps.size()))
+	_wait_id = ""
+	if finished:
+		_head_label.text = "[color=#94a3b8]튜토리얼[/color]"
+		_card_label.text = finish_text(finish)
+		_why_box.visible = false
+		_action_label.visible = false
+	else:
+		var s: Dictionary = steps[index]
+		_head_label.text = "[color=#94a3b8]튜토리얼  %d / %d[/color]" % [index + 1, steps.size()]
+		_card_label.text = TextLines.split(card_text(s, index + 1, steps.size()))
+		_why_box.visible = s.has("why") or s.has("sop")
+		_why_label.text = why_text(s)
+		_wait_id = _focus_target()
+		_action_label.visible = _wait_id != ""
+		if _wait_id != "":
+			_action_label.text = "[color=#fde047]▼  아래 밝게 빛나는 [b]‘%s’[/b] 단추를 누르세요[/color]" % _names.get(_wait_id, _wait_id)
+			var c: Variant = target_fn.call(_wait_id) if target_fn.is_valid() else null
+			if c is BaseButton:
+				_wait_btn = c
+				_wait_btn.pressed.connect(_on_wait_pressed)
+	_ok.visible = _wait_id == ""
+	_dots.queue_redraw()
 	_card.reset_size()
 	_card.scale = Vector2.ONE
 	_card.modulate.a = 1.0
 	_card.visible = true
+	_card.queue_redraw()
 	_shade.visible = true
-	_panel.visible = false
+	# 단추를 기다리면 덮개는 마우스를 통과시키고(_input 이 구멍 밖을 막는다), 아니면 덮개가 막는다
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE if _wait_id != "" else Control.MOUSE_FILTER_STOP
+	_update_hole()
 	_paused_before = sim.clock.paused
 	sim.clock.paused = true
 
 
-## 가운데 카드 확인 → 왼쪽 위 안내판으로 줄어들고 시계를 다시 흘린다
+## 아래 바 '조작(?)': 지금 단계 카드를 다시 띄운다
+func reopen() -> void:
+	if not off and not steps.is_empty() and not card_open:
+		_show_card()
+
+
+## 확인 (단추가 없는 단계 · Enter) → 그 자리에서 사라지고 시계를 다시 흘린다
 func confirm() -> void:
+	if card_open:
+		_close_card(true)
+
+
+func _on_wait_pressed() -> void:
 	if card_open:
 		_close_card(true)
 
@@ -321,39 +419,74 @@ func confirm() -> void:
 func _close_card(animate: bool) -> void:
 	card_open = false
 	_shade.visible = false
+	_wait_id = ""
+	if _wait_btn != null and is_instance_valid(_wait_btn) and _wait_btn.pressed.is_connected(_on_wait_pressed):
+		_wait_btn.pressed.disconnect(_on_wait_pressed)
+	_wait_btn = null
 	sim.clock.paused = _paused_before
-	_panel.visible = true
 	if not animate or not is_inside_tree():
 		_card.visible = false
 		return
-	# 안내판 자리로 줄어들며 사라진다 (실제 시간 0.25초)
-	_card.pivot_offset = Vector2.ZERO
+	# 그 자리에서 살짝 줄며 사라진다
+	_card.pivot_offset = _card.size * 0.5
 	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(_card, "position", _panel.position, 0.25)
-	tw.tween_property(_card, "scale", Vector2(WIDTH / CARD_WIDTH, WIDTH / CARD_WIDTH) * 0.9, 0.25)
-	tw.tween_property(_card, "modulate:a", 0.0, 0.25)
-	tw.chain().tween_callback(func() -> void: _card.visible = false)
+	tw.tween_property(_card, "scale", Vector2(0.96, 0.96), FADE_S)
+	tw.tween_property(_card, "modulate:a", 0.0, FADE_S)
+	tw.chain().tween_callback(func() -> void:
+		if not card_open:
+			_card.visible = false)
 
 
-## 가운데 카드 글: 제목 · 할 일(번호) · 왜(SOP) · 조작
-static func card_text(s: Dictionary, number: int, total: int) -> String:
+## 밝게 뚫을 곳: 기다리는 단추 둘레 (화면 좌표). 없으면 빈 사각형
+func _hole_rect() -> Rect2:
+	if _wait_id == "" or not target_fn.is_valid():
+		return Rect2()
+	var c: Variant = target_fn.call(_wait_id)
+	if not c is Control or not _shown(c):
+		return Rect2()
+	return (c as Control).get_global_rect().grow(6.0)
+
+
+func _update_hole() -> void:
+	var r := _hole_rect()
+	var on := r.has_area() and size.x > 0.0
+	_spot_mat.set_shader_parameter("on", 1.0 if on else 0.0)
+	if on:
+		_spot_mat.set_shader_parameter("hole_uv", (r.get_center() - _shade.get_global_position()) / size)
+		_spot_mat.set_shader_parameter("rect_px", size)
+		_spot_mat.set_shader_parameter("hole_px", maxf(r.size.x, r.size.y) * 0.5 + HOLE_PAD)
+
+
+## 가운데 카드 글: 제목 · 할 일(번호) · 참고(흐리게) · 조작
+static func card_text(s: Dictionary, _number: int, _total: int) -> String:
 	var lines: PackedStringArray = []
-	lines.append("[center][font_size=14][color=#94a3b8]튜토리얼 %d / %d[/color][/font_size][/center]" % [number, total])
-	lines.append("[center][font_size=26][color=#6ee7b7][b]%s[/b][/color][/font_size][/center]" % s.get("title", ""))
+	lines.append("[font_size=26][color=#f8fafc][b]%s[/b][/color][/font_size]" % s.get("title", ""))
 	lines.append("")
 	var todo: Array = s.get("do", [])
 	for i in todo.size():
-		var num: String = NUMS[i] + " " if todo.size() > 1 and i < NUMS.size() else ""
+		var num: String = "[color=#fde047]%s[/color]  " % NUMS[i] if todo.size() > 1 and i < NUMS.size() else ""
 		lines.append("%s%s" % [num, todo[i]])
-	if s.has("sop") or s.has("why"):
-		lines.append("")
-		lines.append("[color=#fde68a][b]왜?[/b][/color]  %s" % s.get("why", ""))
-		if s.has("sop"):
-			lines.append("[font_size=14][color=#a5b4fc]근거 SOP %s[/color][/font_size]" % s.sop)
+	for n: Variant in s.get("note", []):
+		lines.append("[font_size=15][color=#94a3b8]·  %s[/color][/font_size]" % n)
 	if s.has("keys"):
-		lines.append("[font_size=14][color=#94a3b8]조작  %s[/color][/font_size]" % s.keys)
-	if not (s.get("focus", []) as Array).is_empty():
-		lines.append("[font_size=14][color=#fde047]노란 화살표가 가리키는 단추를 누르세요[/color][/font_size]")
+		lines.append("")
+		lines.append("[font_size=14][color=#64748b]조작[/color]  [font_size=14][color=#cbd5e1]%s[/color][/font_size][/font_size]" % s.keys)
+	return "\n".join(lines)
+
+
+## '왜?' 상자 글: 이유 + 근거 SOP
+static func why_text(s: Dictionary) -> String:
+	var t := "[color=#fde047][b]왜?[/b][/color]   %s" % s.get("why", "")
+	if s.has("sop"):
+		t += "\n[font_size=13][color=#a5b4fc]근거 SOP %s[/color][/font_size]" % s.sop
+	return t
+
+
+## 완료 카드 글
+static func finish_text(f: Dictionary) -> String:
+	var lines: PackedStringArray = ["[font_size=26][color=#f8fafc][b]%s[/b][/color][/font_size]" % f.get("title", "튜토리얼 완료"), ""]
+	for l: Variant in f.get("lines", []):
+		lines.append(str(l))
 	return "\n".join(lines)
 
 
@@ -385,14 +518,26 @@ func lock_notice() -> String:
 
 ## 화살표가 가리킬 단추 id: focus 가운데 화면에 보이는 마지막 것 (펼친 묶음의 세부 명령 > 묶음 단추)
 func pointer_target() -> String:
-	if not active() or card_open or not target_fn.is_valid():
+	if card_open and _wait_id == "":
+		return ""
+	return _focus_target()
+
+
+## focus 가운데 화면에 보이는 마지막 단추 id (카드와 상관없이)
+func _focus_target() -> String:
+	if not active() or not target_fn.is_valid():
 		return ""
 	var focus: Array = current().get("focus", [])
 	for i in range(focus.size() - 1, -1, -1):
 		var c: Variant = target_fn.call(str(focus[i]))
-		if c is Control and (c as Control).is_visible_in_tree():
+		if c is Control and _shown(c):
 			return str(focus[i])
 	return ""
+
+
+## 화면에 보이는 단추인가 (화면에 붙지 않은 단추 — 테스트 — 는 제 visible 로)
+static func _shown(c: Control) -> bool:
+	return c.is_visible_in_tree() if c.is_inside_tree() else c.visible
 
 
 func _draw_pointer() -> void:
@@ -417,38 +562,3 @@ func _draw_pointer() -> void:
 	_pointer.draw_colored_polygon(tri, ACCENT)
 	# 화살 꼬리 (삼각형 밑변에서 단추 반대쪽으로)
 	_pointer.draw_rect(Rect2(Vector2(tip.x - 5.0, tip.y + 22.0 * d - (16.0 if above else 0.0)), Vector2(10, 16)), ACCENT)
-
-
-func _refresh() -> void:
-	if steps.is_empty():
-		return
-	if finished:
-		var lines: PackedStringArray = ["[font_size=19][color=#6ee7b7][b]%s[/b][/color][/font_size]" % finish.get("title", "튜토리얼 완료")]
-		for l: Variant in finish.get("lines", []):
-			lines.append(str(l))
-		_label.text = "\n".join(lines)
-		return
-	var text := step_text(steps[index], index + 1, steps.size())
-	if index > 0:
-		text += "\n[font_size=13][color=#475569]✓ %s[/color][/font_size]" % steps[index - 1].get("title", "")
-	_label.text = TextLines.split(text)
-
-
-## 안내판 글 (bbcode). 한 줄에 한 문장
-static func step_text(s: Dictionary, number: int, total: int) -> String:
-	var lines: PackedStringArray = []
-	lines.append("[font_size=13][color=#94a3b8]튜토리얼 %d / %d[/color][/font_size]" % [number, total])
-	lines.append("[font_size=19][color=#6ee7b7][b]%s[/b][/color][/font_size]" % s.get("title", ""))
-	var todo: Array = s.get("do", [])
-	if todo.is_empty() and s.has("text"):
-		todo = [str(s.text)]
-	for i in todo.size():
-		var num: String = NUMS[i] + " " if todo.size() > 1 and i < NUMS.size() else ""
-		lines.append("%s%s" % [num, todo[i]])
-	for n: Variant in s.get("note", []):
-		lines.append("[color=#a8b3c2]· %s[/color]" % n)
-	if s.has("keys"):
-		lines.append("[font_size=14][color=#fde68a]조작  %s[/color][/font_size]" % s.keys)
-	if s.has("sop"):
-		lines.append("[font_size=14][color=#a5b4fc]SOP %s[/color]  [color=#94a3b8]%s[/color][/font_size]" % [s.sop, s.get("why", "")])
-	return "\n".join(lines)

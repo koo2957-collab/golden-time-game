@@ -74,6 +74,8 @@ var hint_ui: HintUi
 var top_bar: TopBar
 ## 튜토리얼 시나리오에서만 만든다
 var tutorial_ui: TutorialUi
+## 아래 바 '조작(?)' 단추 — 튜토리얼 중에는 지금 단계 카드를 다시 띄운다
+var help_button: CmdButton
 ## 질문 카드 (화면 위쪽 가운데) — 전술상황판보다 뒤에 더해 위에 뜬다
 var card_ui: CardUi
 ## 오른쪽 무전 기록 패널, 팀 초상 줄, 전술상황판 (기획안 9-2·9-2-1, P10-1)
@@ -123,9 +125,6 @@ func setup(p_sim: SimWorld, on_floor_selected: Callable) -> void:
 	command_ui = CommandUi.new()
 	add_child(command_ui)
 	command_ui.setup(sim)
-	# 튜토리얼 안내판(왼쪽 위)이 떠 있으면 왼쪽 출동 준비판은 그 아래에서 시작한다 (2026-12-07)
-	command_ui.dispatch.prep_inset = func() -> float:
-		return tutorial_ui.bottom() + 8.0 if tutorial_ui and tutorial_ui.bottom() > 0.0 else 0.0
 	_build_console()
 	board.setup(sim, command_ui)
 	# 예전 오른쪽 상황판(무전+요약)은 숨기고 무전 기록 전용 패널로
@@ -650,8 +649,6 @@ func _notice_left(w: float) -> float:
 	x = minf(x, _notice_right() - w)
 	# 왼쪽 옆 패널 창과 튜토리얼 안내판(창 옆으로 비켜 있으면 상단 바 아래까지 온다, 2026-12-07)은 피한다
 	var left := maxf(command_ui.side_panel_right(), 0.0)
-	if tutorial_ui:
-		left = maxf(left, tutorial_ui.right())
 	return maxf(x, left + 8.0)
 
 
@@ -836,6 +833,11 @@ func _build_console() -> void:
 		t.custom_minimum_size = BAR_BUTTON
 		row.add_child(t)
 	var help := _bar_button("help", "조작", $HelpLabel.text)
+	# 튜토리얼 중에는 지금 단계 설명을 다시 띄운다 (2026-12-22 사용자 결정 — 왼쪽 위 안내판을 없앴다)
+	help.pressed.connect(func() -> void:
+		if tutorial_ui and tutorial_ui.active():
+			tutorial_ui.reopen())
+	help_button = help
 	row.add_child(help)
 	# 가운데는 비워 둔다 (팀 초상 줄이 그 위에 놓인다)
 	var gap := Control.new()
@@ -1196,7 +1198,6 @@ func _refresh_board() -> void:
 ## 왼쪽 열(층 막대)이 올라갈 수 있는 맨 위 (시계는 위 가운데로 옮겨 왼쪽 위는 비어 있다)
 const LEFT_TOP := 24.0
 ## 튜토리얼 안내판 위 끝 (왼쪽 위 화면 모드 글 아래)
-const TUTORIAL_TOP := 40.0
 
 
 ## 아래 바·위 가운데 시계·오른쪽 자리(정보 창·무전 기록)·왼쪽 열(층 막대·구조대상자·열화상 범례) 자리 잡기
@@ -1238,12 +1239,7 @@ func _layout_console() -> void:
 		_floor_tabs_x0 = floor_tabs.position.x
 	var side_right := command_ui.side_panel_right()
 	var col_x := side_right + 10.0 if side_right > 0.0 else _floor_tabs_x0
-	# 튜토리얼 안내판은 왼쪽 열 맨 위 (2026-12-07 사용자 결정), 층 막대는 그 아래에서
 	var left_top := LEFT_TOP
-	if tutorial_ui and tutorial_ui.visible:
-		tutorial_ui.place(Vector2(col_x if side_right > 0.0 else 16.0, TUTORIAL_TOP))
-		if tutorial_ui.bottom() > 0.0:
-			left_top = maxf(left_top, tutorial_ui.bottom() + 8.0)
 	# 층 막대는 콘솔 위 공간의 60%까지 (아래에 구조대상자 현황·범례 자리)
 	var bottom := console.position.y - 8.0
 	if floor_bar:

@@ -40,6 +40,22 @@ func _run() -> void:
 		sim.step_ticks(20)
 		sim.cards.queue.clear()
 	print("현장 시간 ", sim.clock.tick / 10, "초")
+	# 두 개 층 보기 + 대원 몇 명을 2층에 (4번째 인자 = 층 수)
+	if args.size() > 3:
+		world.set_interior_span(int(args[3]))
+		var moved := 0
+		for ff in sim.units.firefighters:
+			if moved < 3 and not ff.aboard:
+				var spot := Vector2i(-1, -1)
+				for y in sim.building.height:
+					for x in sim.building.width:
+						if spot.x < 0 and sim.building.is_walkable(2, x, y) and not sim.building.cell(2, x, y) in BuildingData.OUTDOOR:
+							spot = Vector2i(x, y)
+				ff.level = 2
+				ff.pos = Vector2(spot) + Vector2(0.5 + moved, 0.5)
+				ff.prev_pos = ff.pos
+				ff.path.clear()
+				moved += 1
 	# 틱 하나 계산 시간 (화면 없이 sim 만)
 	var tk: Array[float] = []
 	for i in 30:

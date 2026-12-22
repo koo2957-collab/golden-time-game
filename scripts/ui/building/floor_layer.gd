@@ -1738,7 +1738,9 @@ func _process(_delta: float) -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# 아래층(보이기만 하는 층)은 시뮬레이션 틱이 바뀔 때만, 두 아래층이 틱을 번갈아 다시 그린다 (R17 성능).
 	# 지금 층은 대원 움직임·불꽃이 부드럽게 보이도록 매 프레임
-	if depth > 0 and sim != null and ghost_mode != 5:
+	# 이웃 층의 색 겹(ghost_mode 4 — 사람·불·연기)은 지금 층 색 겹처럼 매 프레임 (2026-12-22 사용자: 두 개 층 보기에서 다른 층 대원에
+	# 잔상이 남고 노란 테두리가 몸과 어긋났다 — 색 겹이 바탕처럼 가끔만 다시 그려졌다)
+	if depth > 0 and sim != null and ghost_mode != 5 and ghost_mode != 4:
 		# 다른 층 사람 테두리는 매 프레임 (걷는 동작·위치가 끊기지 않게, 2026-11-12) — 사람 몇 명뿐이라 가볍다
 		if (ghost or people_outline) and _ghost_units:
 			_ghost_units.queue_redraw()
@@ -1748,7 +1750,8 @@ func _process(_delta: float) -> void:
 		# 느린 PC에서는 프레임마다 틱이 바뀌어 매 프레임 다시 그렸다 → 실제 시간 간격도 지킨다 (2026-12-08 성능)
 		if _drawn_tick >= 0 and Time.get_ticks_msec() - _drawn_ms < stack.params.neighbor_redraw_ms:
 			return
-		if not _base_due():
+		# 사람을 그리지 않는 겹(흑백 바탕·벽 선)만 바뀔 때까지 둔다 — 사람을 그리는 겹은 예전처럼 간격마다
+		if (skip_live or ghost) and not _base_due():
 			return
 		_drawn_tick = tick
 		_drawn_ms = Time.get_ticks_msec()

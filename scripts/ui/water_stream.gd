@@ -65,8 +65,11 @@ static func path(proj: IsoProjection, a: Vector2, ha: float, b: Vector2, hb: flo
 
 ## 그린다. pts = path 결과, kind = 그림 종류, px_per_m = 화면 1m, spread_px = 분무가 맞는 곳에서 퍼진 반지름(원뿔 각도보다 우선, 0이면 각도로),
 ## seed = 조마다 박자, on_wall = 맞은 곳이 벽면(물보라를 납작하게 누르지 않는다), splash·mist = 물보라·물안개 그림 (없으면 점)
+## murk = 연기 속 (2026-12-22 사용자: 농연 속 물줄기가 너무 밝아 빛줄기처럼 보인다 — FloorLayer._spray_murk): {op 그 방 화면 연기 진하기 0~1,
+##   color 연기 색, vis_m 가시거리, cell_m 칸 크기, burning 맞는 곳에 불, hot 맞는 곳이 불·뜨거운 연기층}. 연기가 진할수록 연기 색으로 탁해지고 옅어지며,
+##   가시거리보다 먼 쪽은 연기 속으로 사라진다. 불을 때리면 끝에 불빛이 비치고 맞는 곳에서 수증기가 피어오른다. 비어 있으면 맑은 곳 그대로
 static func draw(ci: CanvasItem, pts: PackedVector2Array, kind: String, px_per_m: float, spread_px: float, seed: int, modulate: Color,
-		on_wall: bool, splash: Texture2D, mist: Texture2D) -> void:
+		on_wall: bool, splash: Texture2D, mist: Texture2D, murk: Dictionary = {}) -> void:
 	if pts.size() < 2:
 		return
 	var p := pattern(kind)
@@ -88,19 +91,94 @@ static func draw(ci: CanvasItem, pts: PackedVector2Array, kind: String, px_per_m
 		if f1 <= f0 + 0.01:
 			return
 	var alpha := float(p.get("alpha", 0.9))
-	var col := Color(modulate, modulate.a * alpha)
+	var op := clampf(float(murk.get("op", 0.0)), 0.0, 1.0)
+	var col := murk_color(Color(modulate, modulate.a * alpha), op, murk.get("color", Color(0.16, 0.16, 0.17)))
+	var tints := _tints(col, lens, total, px_per_m, murk)
 	if bool(p.get("cone", false)):
-		_cone(ci, pts, lens, total, p, px_per_m, spread_px, t, col, f0, f1, mist)
+		_cone(ci, pts, lens, total, p, px_per_m, spread_px, t, tints, f0, f1, mist)
 	else:
-		_ribbon(ci, pts, lens, total, p, px_per_m, t, col, f0, f1)
-		_droplets(ci, pts, lens, total, p, px_per_m, t, seed, col, f0, f1)
+		_ribbon(ci, pts, lens, total, p, px_per_m, t, tints, f0, f1, op)
+		_droplets(ci, pts, lens, total, p, px_per_m, t, seed, tints, f0, f1)
 	if f1 >= 0.999:
-		_splash(ci, pts[pts.size() - 1], p, px_per_m, spread_px, t, col, on_wall, splash)
+		var end_col: Color = tints[tints.size() - 1]
+		var hot := bool(murk.get("hot", false))
+		# 뜨거운 곳을 때리면 물보라는 줄고 수증기가 피어오른다
+		_splash(ci, pts[pts.size() - 1], p, px_per_m, spread_px, t, Color(end_col, end_col.a * (murk_num("steam_splash_keep", 0.5) if hot else 1.0)), on_wall, splash)
+		if hot:
+			_steam(ci, pts[pts.size() - 1], px_per_m, t, seed, op, murk.get("color", Color(0.16, 0.16, 0.17)), mist)
+
+
+## 연기 속 값 (data/ui/water_stream.json murk)
+static func murk_num(key: String, fallback: float) -> float:
+	var m: Variant = cfg().get("murk", {})
+	var v: Variant = (m as Dictionary).get("value", {}).get(key) if m is Dictionary else null
+	return float(v) if v != null else fallback
+
+
+## 연기 진하기 op 만큼 연기 색 쪽으로 섞고 옅게 (방 안 대원이 연기에 묻히는 것과 같은 값)
+static func murk_color(col: Color, op: float, smoke: Color) -> Color:
+	var c := col.lerp(Color(smoke, col.a), clampf(op, 0.0, 1.0) * murk_num("smoke_tint", 0.6))
+	c.a = col.a * (1.0 - clampf(op, 0.0, 1.0) * murk_num("alpha_cut", 0.45))
+	return c
+
+
+## 관창에서 d_m 떨어진 곳의 진하기 배율: 가시거리(최소 clear_min_m) 안은 그대로, 그 너머 fade_len_m 동안 연기 속으로 (op × far_cut 만큼 옅어짐)
+static func murk_fade(d_m: float, vis_m: float, op: float) -> float:
+	var clear := maxf(murk_num("clear_min_m", 1.0), vis_m)
+	var k := clampf((d_m - clear) / maxf(0.1, murk_num("fade_len_m", 2.0)), 0.0, 1.0)
+	return 1.0 - clampf(op, 0.0, 1.0) * murk_num("far_cut", 0.85) * k
+
+
+## 점마다 색: 연기 속 멀어지면 옅게, 불을 때리면 끝으로 갈수록 불빛
+static func _tints(col: Color, lens: PackedFloat32Array, total: float, ppm: float, murk: Dictionary) -> PackedColorArray:
+	var out := PackedColorArray()
+	var op := float(murk.get("op", 0.0))
+	var vis := float(murk.get("vis_m", INF))
+	var glow := murk_num("fire_glow", 0.35) if bool(murk.get("burning", false)) else 0.0
+	var gc: Array = (cfg().get("murk", {}) as Dictionary).get("value", {}).get("fire_glow_color", [1.0, 0.55, 0.25])
+	var glow_col := Color(float(gc[0]), float(gc[1]), float(gc[2]))
+	for i in lens.size():
+		var c := col
+		if glow > 0.0:
+			c = Color(c.lerp(glow_col, glow * smoothstep(0.45, 1.0, lens[i] / total)), c.a)
+		if op > 0.0:
+			c.a *= murk_fade(lens[i] / ppm, vis, op)
+		out.append(c)
+	return out
+
+
+static func _tint_at(tints: PackedColorArray, lens: PackedFloat32Array, total: float, f: float) -> Color:
+	var d := f * total
+	for i in range(1, lens.size()):
+		if lens[i] >= d:
+			return tints[i - 1].lerp(tints[i], (d - lens[i - 1]) / maxf(0.0001, lens[i] - lens[i - 1]))
+	return tints[tints.size() - 1]
+
+
+## 수증기: 맞은 곳에서 회백색 덩어리가 피어올라 커지며 옅어진다 (연기가 진하면 연기 색이 섞인다)
+static func _steam(ci: CanvasItem, at: Vector2, ppm: float, t: float, seed: int, op: float, smoke: Color, tex: Texture2D) -> void:
+	var sc: Array = (cfg().get("murk", {}) as Dictionary).get("value", {}).get("steam_color", [0.86, 0.87, 0.88])
+	var base := Color(float(sc[0]), float(sc[1]), float(sc[2])).lerp(smoke, clampf(op, 0.0, 1.0) * murk_num("steam_smoke_mix", 0.35))
+	var n := int(murk_num("steam_puffs", 6))
+	var period := maxf(0.3, murk_num("steam_period_s", 2.4))
+	var rise := murk_num("steam_rise_m", 1.4) * ppm
+	var size_m := murk_num("steam_size_m", 1.1) * ppm
+	var a0 := murk_num("steam_alpha", 0.4)
+	for k in n:
+		var h := _rand(seed * 53 + k * 29)
+		var ph := fposmod(t / period + float(k) / n + h * 0.3, 1.0)
+		var pos := at + Vector2((h - 0.5) * size_m * 0.9 + sin(t * 0.7 + k) * size_m * 0.08, -rise * ph)
+		var sz := lerpf(0.35, 1.3, ph) * size_m
+		var a := a0 * sin(ph * PI)
+		if tex != null:
+			ci.draw_texture_rect(tex, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, Color(base, a))
+		else:
+			ci.draw_circle(pos, sz * 0.3, Color(base, a * 0.6))
 
 
 ## 흐르는 물 무늬 띠 (속 + 겉): 굵기는 관창 입(core_m)에서 맞는 곳(end_m)으로 조금씩, 끝 breakup 구간에서 흩어지며 옅어진다
 static func _ribbon(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Array, total: float, p: Dictionary, ppm: float, t: float,
-		col: Color, f0: float, f1: float) -> void:
+		tints: PackedColorArray, f0: float, f1: float, op := 0.0) -> void:
 	var tex := streak()
 	var tex_len := maxf(8.0, num("texture_len_m", 1.2) * ppm)
 	var flow := float(p.get("flow_mps", 8.0)) * ppm
@@ -109,7 +187,8 @@ static func _ribbon(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32
 		var w0 := float(p.get("core_m", 0.07) if layer == 0 else p.get("outer_m", 0.16)) * ppm * 0.5
 		var w1 := float(p.get("end_m", 0.3)) * ppm * (0.5 if layer == 0 else 0.8)
 		var speed := flow * (1.0 if layer == 0 else 0.7)
-		var a := col.a * (1.0 if layer == 0 else 0.45)
+		# 속심(밝은 결)은 연기가 진할수록 줄인다 — 빛줄기처럼 보이지 않게
+		var a := (1.0 - op * murk_num("core_dim", 0.6)) if layer == 0 else 0.45
 		var top := PackedVector2Array()
 		var bot := PackedVector2Array()
 		var ut := PackedVector2Array()
@@ -129,7 +208,7 @@ static func _ribbon(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32
 			bot.append(pts[i] + side * half)
 			ut.append(Vector2(u, 0.0))
 			ub.append(Vector2(u, 1.0))
-			var c := Color(col, a * fade)
+			var c := Color(tints[i], tints[i].a * a * fade)
 			ct.append(c)
 			cb.append(c)
 		if top.size() < 2:
@@ -143,7 +222,7 @@ static func _ribbon(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32
 
 ## 물방울: 줄기를 따라 날아가고, 끝 흩어지는 구간에서는 옆으로 퍼지며 떨어진다
 static func _droplets(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Array, total: float, p: Dictionary, ppm: float, t: float,
-		seed: int, col: Color, f0: float, f1: float) -> void:
+		seed: int, tints: PackedColorArray, f0: float, f1: float) -> void:
 	var n := int(p.get("droplets", 10))
 	var breakup := float(p.get("breakup", 0.25))
 	var speed := float(p.get("flow_mps", 8.0)) * ppm / total
@@ -157,12 +236,13 @@ static func _droplets(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat
 		var dir := (_at(pts, lens, total, minf(1.0, f + 0.02)) - at).normalized()
 		var spread := clampf((f - (1.0 - breakup)) / maxf(0.01, breakup), 0.0, 1.0)
 		var off := dir.orthogonal() * (h - 0.5) * 2.0 * (2.0 + spread * float(p.get("end_m", 0.3)) * ppm) + Vector2(0, spread * spread * 6.0)
+		var col := _tint_at(tints, lens, total, f)
 		ci.draw_circle(at + off, r * (1.0 - 0.3 * spread), Color(col, col.a * (0.9 - 0.5 * spread)))
 
 
 ## 원뿔 (분무·엄호·펄싱·페인팅): 관창 입에서 맞는 곳의 퍼짐 반지름까지 벌어지고, 흐르는 무늬가 입혀지며 끝으로 옅어진다 + 물안개
 static func _cone(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Array, total: float, p: Dictionary, ppm: float, spread_px: float,
-		t: float, col: Color, f0: float, f1: float, mist: Texture2D) -> void:
+		t: float, tints: PackedColorArray, f0: float, f1: float, mist: Texture2D) -> void:
 	var tex := streak()
 	var end_half := spread_px if spread_px > 1.0 else total * tan(deg_to_rad(float(p.get("cone_deg", 60.0)) * 0.5))
 	var mouth := 0.06 * ppm
@@ -186,7 +266,7 @@ static func _cone(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Ar
 			bot.append(pts[i] + dir.orthogonal() * half)
 			uvt.append(Vector2(u, 0.0))
 			uvb.append(Vector2(u, 1.0))
-			cs.append(Color(col, col.a * (1.0 - f * 0.8) * (0.55 if layer == 0 else 0.35)))
+			cs.append(Color(tints[i], tints[i].a * (1.0 - f * 0.8) * (0.55 if layer == 0 else 0.35)))
 		for i in top.size() - 1:
 			ci.draw_primitive(PackedVector2Array([top[i], top[i + 1], bot[i + 1], bot[i]]),
 				PackedColorArray([cs[i], cs[i + 1], cs[i + 1], cs[i]]),
@@ -203,6 +283,7 @@ static func _cone(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Ar
 		var dir := (_at(pts, lens, total, minf(1.0, f + 0.02)) - at).normalized()
 		var off := dir.orthogonal() * (h - 0.5) * 1.6 * lerpf(mouth, end_half, sqrt(f))
 		var size := lerpf(0.15, 0.9, f) * end_half + 4.0
+		var col := _tint_at(tints, lens, total, f)
 		var a := col.a * 0.4 * sin(f * PI)
 		if mist != null:
 			ci.draw_texture_rect(mist, Rect2(at + off - Vector2(size, size) * 0.5, Vector2(size, size)), false, Color(col, a))

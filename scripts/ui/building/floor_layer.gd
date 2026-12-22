@@ -209,6 +209,8 @@ var _mark_occluded: Node2D
 var _ghost_style_applied := "outline"
 ## 이번 그림에서 사람을 덮을 만큼 연기가 짙고 낮게 깔린 방 (Compartment.index → true)
 var _smoky := {}
+## 방마다 화면에 그린 연기 진하기 (Compartment.index → 0~1, 연기 판을 그릴 때 적는다) — 연기 속 물줄기가 같은 만큼 묻힌다 (2026-12-22)
+var _smoke_op := {}
 ## 그림 명령이 그릴 판 (2026-12-22 성능): 평소 self, 연기 판(_smoke_node)·위 판(_over_node)을 다시 그리는 동안만 그 판
 var _ci: CanvasItem = self
 ## 지금 층 색 겹의 연기 (2026-12-22 사용자: 내부 화면이 뚝뚝 끊긴다 — 연기 그리기가 매 프레임 7~13ms):
@@ -6146,7 +6148,7 @@ func _draw_sprays(alpha: float) -> void:
 		if not thermal and FxArt.load_all():
 			var pts := WaterStream.path(proj, lp, NOZZLE_M, end_cell, end_h, kind, sim.building.cell_size_m, from, extra_m, 16, to_override)
 			WaterStream.draw(_ci, pts, kind, IsoProjection.PX_PER_M, spread, h.crew_id, Color(0.88, 0.95, 1.0, 0.95), on_wall,
-				FxArt.water_splash if straight else FxArt.water_fog_splash, FxArt.water_fog)
+				FxArt.water_splash if straight else FxArt.water_fog_splash, FxArt.water_fog, _spray_murk(lp, end_cell))
 			continue
 		var to := proj.to_screen(end_cell, end_h) if not h.exterior else to_override
 		if straight:
@@ -6167,6 +6169,27 @@ func _draw_sprays(alpha: float) -> void:
 			if from.distance_to(to) > 1.0:
 				_ci.draw_colored_polygon(PackedVector2Array([from, to + side, to - side]), PlanStyle.FOG_COLOR)
 			_fill(_ellipse(to, r, r * 0.5), Color(PlanStyle.FOG_COLOR, 0.25))
+
+
+## 연기 속 물줄기 (2026-12-22 사용자: 농연 속 물줄기가 너무 밝아 빛줄기처럼 보인다): 관창이 선 방·맞는 방의 화면 연기 진하기(_smoke_op),
+## 그 방 가시거리, 맞는 곳이 불·뜨거운 연기층인가 (수증기·불빛). WaterStream.draw 의 murk
+func _spray_murk(a: Vector2, b: Vector2) -> Dictionary:
+	var ca := sim.fire.compartment_at(level, floori(a.x), floori(a.y))
+	var cb := sim.fire.compartment_at(level, floori(b.x), floori(b.y))
+	var op := 0.0
+	if ca != null:
+		op = float(_smoke_op.get(ca.index, 0.0))
+	if cb != null:
+		op = maxf(op, float(_smoke_op.get(cb.index, 0.0)))
+	var room := ca if ca != null else cb
+	var out := {"op": op, "cell_m": sim.building.cell_size_m}
+	if room != null:
+		out.color = _smoke_look(room).get("color", FireView.SMOKE_COLOR)
+		out.vis_m = sim.fire.visibility_m(room)
+	if cb != null:
+		out.burning = cb.burning_area_m2 > 0.0 or cb.flashed
+		out.hot = out.burning or cb.t_upper >= WaterStream.num("steam_hot_c", 100.0)
+	return out
 
 
 ## 물이 맞는 곳을 화면 시간으로 따라간다 (spray_impact_follow_s) — 물줄기가 벽에 걸렸다 풀렸다 할 때 길이가 한 번에 바뀌지 않게.
@@ -6300,6 +6323,7 @@ func _draw_smoke() -> void:
 			var cut := 1.0 - FireDraw.num("full_smoke_cut", 0.75) * FireDraw.rollover_strength(c.t_upper, c.flashover_temp)
 			a *= cut
 			op *= cut
+		_smoke_op[c.index] = op
 		# 화면에서 이 연기 상자(윗면 + 앞면)에 덮인 사람은 테두리로 — 어느 방 연기든 (2026-11-12 사용자 결정)
 		if op >= stack.params.smoke_outline_opacity:
 			_smoke_hulls.append(Geometry2D.convex_hull(PackedVector2Array([
@@ -7741,6 +7765,7 @@ func _paint_smoke() -> void:
 		return
 	_prof_start()
 	_smoky.clear()
+	_smoke_op.clear()
 	_smoke_hulls.clear()
 	var before := _glow_spots.size()
 	_ci = _smoke_node

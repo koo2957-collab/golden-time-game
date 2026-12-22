@@ -1939,7 +1939,8 @@ func _draw_layer() -> void:
 	var buckets := {}
 	for ff in sim.units.firefighters:
 		if ff.level == level and not ff.aboard:
-			_bucket_person(buckets, _shown_pos(ff, alpha), ff, alpha)
+			if not _bucket_door_worker(buckets, ff, alpha):
+				_bucket_person(buckets, _shown_pos(ff, alpha), ff, alpha)
 	if level == _first_level:
 		for v in sim.units.vehicles:
 			if not v.away:
@@ -2201,6 +2202,36 @@ func _person_depth(p: Vector2, alpha: float) -> float:
 		return proj.depth(p)
 	var vp: Vector2 = fix[0]
 	return proj.depth(vp) + 0.01 * float(fix[1])
+
+
+## 문·창 앞에서 작업하는 대원 (확인·개방·파괴·창 깨기): 화면 쪽(문 밖)에 서 있으면 그 문과 바로 옆 벽 칸까지 그린 다음에 그린다
+## (2026-12-22 사용자: 문을 열 때 사람이 문 밖에 있는데 문 안에 있는 것처럼 옆 벽에 가려졌다 — 벽에 바짝 붙어 서는 자리가
+## 옆 벽 칸보다 한 대각선 뒤였다). 벽 너머(화면 반대쪽)에 선 사람은 그대로. 넣었으면 true
+func _bucket_door_worker(buckets: Dictionary, ff: Firefighter, alpha: float) -> bool:
+	if sim.doors.tasks.is_empty() and sim.cards.checking_door(ff.crew_id) == null:
+		return false
+	var crew := sim.units.get_crew(ff.crew_id)
+	if crew == null:
+		return false
+	var dt := sim.doors.task_of_crew(crew.id)
+	var door: Opening = dt.opening if dt != null else sim.cards.checking_door(crew.id)
+	if door == null or door.cells.is_empty() or door.level != level:
+		return false
+	var p := _shown_pos(ff, alpha)
+	var center := door_center(door)
+	if p.distance_to(center) > 3.5 or proj.depth(p) <= proj.depth(center):
+		return false
+	var dd := -1
+	for c: Vector2i in door.cells:
+		dd = maxi(dd, c.x + c.y)
+	var d := maxi(_diag(p), dd + 1)
+	if not _mask_now.is_empty() and sim.building.in_bounds(floori(p.x), floori(p.y)) \
+			and _mask_now[floori(p.y) * sim.building.width + floori(p.x)] == 0:
+		return true
+	if not buckets.has(d):
+		buckets[d] = []
+	buckets[d].append([proj.depth(p) + 1000.0, ff])
+	return true
 
 
 ## 사람을 깊이 묶음에 넣는다 — 차량 옆이면 그 차와 같은 묶음의 바로 앞·뒤 순서로
@@ -3996,6 +4027,10 @@ func _door_check_layout(crew: Crew, art: SpriteArt.SpriteSet) -> Dictionary:
 	var dt := sim.doors.task_of_crew(crew.id)
 	if dt != null and dt.stacked(crew.id):
 		dt = null
+	# 창을 깨는 작업(배연·진입구 개척)은 문 확인·개방이 아니다 — 깨는 사람은 조장 하나, 짝은 옆에 서 있는다
+	# (2026-12-22 사용자: 창을 깨는 동안 다른 대원이 창을 문처럼 더듬었다)
+	if dt != null and dt.opening != null and dt.opening.kind == Opening.Kind.WINDOW:
+		return {}
 	if dt != null and dt.open and dt.opening != null and not dt.opening.locked and not dt.waiting_people:
 		door = dt.opening
 		anim = "door_open"

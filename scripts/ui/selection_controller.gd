@@ -2345,7 +2345,9 @@ func _draw_guide() -> void:
 			# 진입구 = 문 모양의 노란 틀 (2026-12-08 사용자 결정: 동그라미 대신 문 전체). 마우스를 댄 문은 _draw_hover_obj 가 진하게 칠한다.
 			# 문 앞 칸에서 가까이 왔을 때(_g_obj 없이 진입구만 잡힌 경우)도 진하게
 			var near_hot := hot and _g_obj.is_empty()
-			_draw_opening_frame(e.opening, Vector2.ZERO, gold, (0.4 if near_hot else 0.12) * pulse, 0.95 if hot else 0.55 + 0.35 * pulse, (2.2 if hot else 1.6) / z)
+			# 노란 틀은 마우스를 댄 진입구에만 (2026-12-22 사용자: 노란 테두리가 늘 남아 있는 것이 이상하다) — 다른 진입구는 이름만
+			if hot:
+				_draw_opening_frame(e.opening, Vector2.ZERO, gold, (0.4 if near_hot else 0.12) * pulse, 0.95, 2.2 / z)
 			var p := projection.to_screen(Vector2(e.door) + Vector2(0.5, 0.5), FloorLayer.DOOR_TOP_M + 0.4)
 			if hot or z >= 0.8:
 				draw_string(font, p + Vector2(-110, -6) / z, e.name, HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(14.0 / z)), Color.WHITE)

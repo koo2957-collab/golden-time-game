@@ -341,3 +341,4 @@
 - 2026-12-22 · 무전 분대 표시 고침 — card_ui(말꼬리 선 삭제), floor_layer(radio_crew·_draw_radio_marks·_draw_radio_icon·person_point), world(FloorLayer.radio_crew, _step_radio_follow, person_point 로 옮기기), view_params radio_focus_zoom 1.15·radio_blink_hz. 사진 tests/_shot_radio_focus.gd: 분대가 목표 자리 30px 안, 닫으면 원래 화면
 - 2026-12-22 · 무전 분대 자리 고침·스포트라이트 — world(_radio_level·_radio_world_point, 층 바꾼 뒤 _stop_glide·_stop_arrival_zoom, 현장 밖 차는 건너뜀), card_ui(스포트라이트 셰이더·focus_point), floor_layer(vehicle_of_crew, 차에 탄 조 = 차 테두리·차 위 무전기), shaders/radio_spotlight.gdshader. 점검 tests/_shot_radio_cases.gd: 2층 안 조 0px, 1층 18px, 현장 밖 차는 화면 그대로. 카드 테스트 21 통과
 - 2026-12-22 · 무전 분대가 명령 칸을 피하고 몸이 번쩍임 — card_ui.focus_spot(blocked), hud.panel_rects, floor_layer._draw_radio_body, view_params radio_body_alpha. 사진 tests/_shot_radio_cases.gd(조를 골라 명령 칸을 띄운 채): 분대 자리 y 497 → 766(명령 칸 아래)
+- 2026-12-22 · 진입구 노란 틀은 마우스를 댄 곳만 — selection_controller._draw (진입구 틀). 진입 테스트 12 통과

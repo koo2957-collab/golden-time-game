@@ -412,10 +412,63 @@ func stair_seconds(from_level: int, to_level: int) -> float:
 
 func step(dt: float) -> void:
 	var stair := stair_seconds if stair_up_s > 0.0 or stair_down_s > 0.0 else Callable()
+	# 간격 판단은 모두 움직이기 전에 한꺼번에 (앞사람이 이번 틱에 먼저 움직인 뒤를 보면 판단이 흔들린다)
+	var hold := {}
 	for ff in firefighters:
+		if _holds_for_gap(ff):
+			hold[ff] = true
+	for ff in firefighters:
+		if hold.has(ff):
+			ff.prev_pos = ff.pos
+			ff.prev_level = ff.level
+			continue
 		ff.step(dt, walk_speed_cells, corner_cut_cells, stair)
 	for v in vehicles:
 		v.step(dt)
+
+
+## 줄지어 걸을 때 앞사람과 간격 두기 (2026-12-22 사용자: 4명이 차에서 내려 걸어가면 3명으로 보인다 — 내린 자리에서 조장 바로 옆에 있던
+## 조원이 같은 길을 같은 빠르기로 동시에 출발해 처음 간격(거의 0) 그대로 겹쳐 걸었다): 같은 조 누군가 내가 가는 쪽 앞에서
+## 같은 쪽으로 걷고 있고 line_gap_cells × 0.6 보다 가까우면 이번 틱은 기다린다 (앞사람이 멀어지면 다시 걷는다)
+func _holds_for_gap(ff: Firefighter) -> bool:
+	if ff.path.is_empty() or ff.incapacitated or ff.aboard:
+		return false
+	var c := get_crew(ff.crew_id)
+	if c == null:
+		return false
+	var go := _heading(ff)
+	if go == Vector2.ZERO:
+		return false
+	var mates: Array[Firefighter] = []
+	# 같은 분대 전체 (구조대처럼 한 분대에 2인 1조가 둘이면 두 조가 같은 길로 간다)
+	for cc in crews:
+		if cc.squad_id == c.squad_id:
+			mates.append_array(cc.list)
+	for o: Firefighter in mates:
+		# 앞사람이 실제로 걸었을 때만 (길은 있어도 문 앞 등에서 서 있으면 기다리지 않는다 — 둘이 서로 멈춰 버렸다)
+		if o == ff or o.incapacitated or o.aboard or o.level != ff.level or not o.is_moving() or o.pos.distance_squared_to(o.prev_pos) < 0.000001:
+			continue
+		var to := o.pos - ff.pos
+		if to.length() >= line_gap_cells * 0.6:
+			continue
+		# 앞에 있거나, 나란히 붙어 걸으면(앞뒤 차이가 거의 없음) 조 안 순서가 뒤인 사람이 기다린다
+		var along := to.dot(go)
+		if along <= 0.0 and not (absf(along) < 0.25 and o.id < ff.id):
+			continue
+		# 같은 쪽으로 걷는 앞사람만 (마주 오는 사람끼리 서로 기다려 멈추지 않게)
+		if _heading(o).dot(go) > 0.3:
+			return true
+	return false
+
+
+## 지금 걸어가는 쪽 (단위 벡터, 길이 없으면 0)
+static func _heading(ff: Firefighter) -> Vector2:
+	if ff.path.is_empty():
+		return Vector2.ZERO
+	var wp := ff.path[0]
+	var go := Vector2(wp.x + 0.5, wp.y + 0.5) - ff.pos
+	return go.normalized() if go.length_squared() > 0.0001 else Vector2.ZERO
+
 
 
 ## 여러 조를 target 주변으로 이동시킨다. 목표에 가까운 조부터 가까운 도착 지점을 배정한다.

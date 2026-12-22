@@ -22,7 +22,7 @@ func _run() -> void:
 	d.skip()
 	var layer = world.iso_view.layers[0]
 	var moved := false
-	for f in 2400:
+	for f in 7200:
 		await process_frame
 		sim.cards.queue.clear()
 		if f % 60 != 0:
@@ -43,10 +43,12 @@ func _run() -> void:
 						pair = "%d-%d" % [a, b]
 			if near_draw < 0.6:
 				print("%5.1f초 %s 조원 %d명 내림 · 가장 가까운 두 명 %s: 실제 %.2f칸, 그린 자리 %.2f칸 · 걷는 중 %s" % [f / 60.0, sim.units.crew_name(c), ms.size(), pair, near_sim, near_draw, c.leader.is_moving()])
+				for ff2: Firefighter in ms:
+					print("     판단 %d hold=%s heading=%s crew=%d squad=%d" % [ff2.id, sim.units._holds_for_gap(ff2), sim.units._heading(ff2), ff2.crew_id, sim.units.get_crew(ff2.crew_id).squad_id])
 				var art = SpriteArt.crew_set(sim.units.squads[c.squad_id].type)
 				for ff: Firefighter in ms:
 					var pose: Array = layer._unit_pose(ff, c, art)
-					print("     %s pos %s 그림 %s 자세 %s 팀장 %s 짝 %s 호스 %s" % [ff.id, ff.pos, layer._shown_pos(ff, 0.0), pose[0], ff == c.leader, ff == c.partner, sim.water.hose_of_crew(c.id) != null])
+					print("     %s 순서 %d pos %s 그림 %s 자세 %s 팀장 %s 걷기 %s 길 %d 임무 %s" % [ff.id, c.list.find(ff), ff.pos, layer._shown_pos(ff, 0.0), pose[0], ff == c.leader, ff.is_moving(), ff.path.size(), sim.tactical.task_of(c.id) if sim.tactical.has_method("task_of") else "?"])
 		# 도착 뒤 한 조를 멀리 걸어가게
 		if not moved and f > 900:
 			for c in sim.units.crews:

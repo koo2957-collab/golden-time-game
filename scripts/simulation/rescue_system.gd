@@ -57,6 +57,10 @@ class CarryTask:
 	var put_cell := Vector2i(-1, -1)
 	## 넘겨받으러 오는 구급대 조 (EmsSystem이 정한다, -1 = 없음)
 	var ems_crew := -1
+	## 쓰러진 대원의 자리를 아직 모를 때 찾아갈 곳들 (마지막 무전 위치 → 그 조가 검색한 방(최근부터) → 그 조의 호스 길, 2026-12-22)
+	var seek: Array[Vector3i] = []
+	## 찾아갈 곳을 받아 찾는 중인가 (목록이 없으면 곧장 실제 자리로)
+	var seeking := false
 	## 내려놓은 뒤 그 자리에서 구조자 관찰 (2026-12-19 '내려놓고 관찰')
 	var then_observe := false
 
@@ -112,6 +116,12 @@ var _child_hide_age := 12
 var heard_rooms: Dictionary = {}
 ## 방을 검색한 출동대 {구획 index: {분대 id: 틱}} — 교차탐색(SOP 202-5.2: 위험지역은 선착대와 후착대가 교차 탐색) 판단용 (2026-12-19)
 var room_searchers: Dictionary = {}
+## 쓰러진 대원 찾기 (2026-12-22 사용자 결정 — 전에는 쓰러진 대원의 실제 자리가 처음부터 다 보였다):
+## ff_found {대원 id: 찾은 틱} — 다른 대원이 보거나(시야), 인명구조경보기 소리(pass_alarm_m, 같은 층)가 들리거나, 짝이 곁에 있으면.
+## ff_down {대원 id: {room 쓰러진 방 index(-1), level, at 마지막 위치 칸, tick}} — 쓰러진 순간 적는다 (마지막 무전 위치)
+var ff_found: Dictionary = {}
+var ff_down: Dictionary = {}
+var _pass_cells := 16.0
 ## 길이 막혀 둘레를 다 돌지 못한 방 {구획 index: 틱} — 검색 완료로 치지 않고 나중에 다시 간다 (2026-12-19,
 ## 소방전술2 구조 5편 1장 2절 ⑦ '검색하지 못하는 장소가 있으면 즉시 보고'). partial_retries 번까지 다시 가고, 그래도 막히면 '일부 미검색'으로 마친다
 var partial_rooms: Dictionary = {}
@@ -140,6 +150,8 @@ func _init(p_fire: FireSim, p_units: UnitSystem, p_pathfinder: Pathfinder, p_per
 	_carried_h = params.value("carried_breath_height_m")
 	_lower_ratio = params.value("lower_layer_exposure_ratio")
 	_voice_cells = params.value("voice_range_m") / _cell_m
+	if params.params.has("pass_alarm_m"):
+		_pass_cells = params.value("pass_alarm_m") / _cell_m
 	if params.params.has("victim_sight_m"):
 		_sight_cells = params.value("victim_sight_m") / _cell_m
 		_touch_cells = params.value("victim_touch_m") / _cell_m
@@ -311,6 +323,15 @@ func order_rescue(crew_id: int, kind: String, target_id: int, tick: int) -> bool
 	t.kind = kind
 	t.target_id = target_id
 	carries.append(t)
+	# 쓰러진 대원의 자리를 아직 모르면 마지막 무전 위치부터 찾아간다 (RIT 검색 순서, 2026-12-22 사용자 결정)
+	if kind == "ff" and not ff_located(target_id):
+		t.seek = ff_search_route(target_id)
+		t.seeking = not t.seek.is_empty()
+		if t.seeking:
+			events.add(tick, "ff_seek", {"crew": _crew_name(c), "who": units.firefighters[target_id].name, "spots": t.seek.size()})
+			var first: Vector3i = t.seek[0]
+			_go(c, Vector2i(first.x, first.y), first.z)
+			return true
 	_go(c, Vector2i(target_pos.floor()), target_level)
 	return true
 
@@ -417,6 +438,7 @@ func step_after_move(_dt: float, tick: int) -> void:
 
 ## 화재 계산 후: 노출량, 발견
 func step_after_fire(dt: float, tick: int) -> void:
+	_check_downed(tick)
 	for v in victims:
 		if v.alive():
 			_expose(v, dt, tick)
@@ -424,6 +446,102 @@ func step_after_fire(dt: float, tick: int) -> void:
 			_expose_entrance(v, dt, tick)
 		if not v.discovered and v.state != Victim.State.RESCUED:
 			_check_discovery(v, tick)
+
+
+## 쓰러진 대원: 처음 쓰러진 순간 마지막 위치를 적고, 아직 못 찾았으면 찾았는지 본다 (SOP 109 긴급탈출 — 고립 대원은 찾아야 구출한다)
+func _check_downed(tick: int) -> void:
+	for ff in units.firefighters:
+		if not ff.incapacitated:
+			if ff_down.has(ff.id):
+				ff_down.erase(ff.id)
+				ff_found.erase(ff.id)
+			continue
+		if not ff_down.has(ff.id):
+			var room := fire.compartment_at(ff.level, floori(ff.pos.x), floori(ff.pos.y))
+			ff_down[ff.id] = {"room": room.index if room else -1, "level": ff.level, "at": Vector2i(ff.pos.floor()), "tick": tick}
+		if ff_found.has(ff.id) or _carried_ff(ff.id):
+			continue
+		var how := _locate_ff(ff)
+		if how != "":
+			ff_found[ff.id] = tick
+			var room2 := fire.compartment_at(ff.level, floori(ff.pos.x), floori(ff.pos.y))
+			events.add(tick, "ff_located", {"who": ff.name, "how": how, "room": room2.display_name() if room2 else fire.building.floor_name(ff.level),
+				"seconds": roundi((tick - int(ff_down[ff.id].tick)) * SimClock.TICK_DT)})
+
+
+## 쓰러진 대원을 지금 찾는가 — 어떻게 ("" = 아직): 짝이 곁에 있음 · 육안·열화상 · 인명구조경보기 소리
+func _locate_ff(ff: Firefighter) -> String:
+	var cx := floori(ff.pos.x)
+	var cy := floori(ff.pos.y)
+	var seen := perception.is_crew_visible(ff.level, cx, cy) or perception.is_thermal_visible(ff.level, cx, cy)
+	for o in units.firefighters:
+		if o == ff or o.incapacitated or o.aboard or o.level != ff.level:
+			continue
+		var d := o.pos.distance_to(ff.pos)
+		if o.crew_id == ff.crew_id and d <= _touch_cells * 2.0:
+			return "짝이 곁에"
+		if seen and d <= _sight_cells:
+			return "육안"
+		if d <= _pass_cells:
+			return "인명구조경보기 소리"
+	return ""
+
+
+func ff_located(ff_id: int) -> bool:
+	return ff_found.has(ff_id) or _carried_ff(ff_id)
+
+
+## 쓰러진 대원을 찾아갈 곳들: 마지막 무전 위치(쓰러진 방 가운데) → 그 조가 검색한 방(최근부터) → 그 조 호스 길(관창 쪽부터, 6칸마다)
+func ff_search_route(ff_id: int) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	if not ff_down.has(ff_id):
+		return out
+	var info: Dictionary = ff_down[ff_id]
+	var ff := units.firefighters[ff_id]
+	var c := units.get_crew(ff.crew_id)
+	var add := func(cell: Vector2i, lv: int) -> void:
+		var p := Vector3i(cell.x, cell.y, lv)
+		if not p in out and fire.building.is_walkable(lv, cell.x, cell.y):
+			out.append(p)
+	if int(info.room) >= 0:
+		var room: Compartment = fire.comps[int(info.room)]
+		add.call(_room_spot(room), room.level)
+	else:
+		add.call(info.at, int(info.level))
+	if c != null:
+		var rooms: Array = []
+		for ri: int in room_searchers:
+			var by: Dictionary = room_searchers[ri]
+			if by.has(c.squad_id):
+				rooms.append([int(by[c.squad_id]), ri])
+		rooms.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for r2: Array in rooms:
+			var room2: Compartment = fire.comps[int(r2[1])]
+			add.call(_room_spot(room2), room2.level)
+		if water:
+			var h := water.hose_of_crew(c.id)
+			if h != null:
+				var k := h.points.size() - 1
+				while k >= 0:
+					var hp: Vector3i = h.points[k]
+					add.call(Vector2i(hp.x, hp.y), hp.z)
+					k -= 6
+	return out
+
+
+## 방 가운데에서 가장 가까운 걸을 수 있는 칸
+func _room_spot(room: Compartment) -> Vector2i:
+	var center: Vector2i = room.rect.get_center()
+	var best := center
+	var best_d := INF
+	for y in range(room.rect.position.y, room.rect.end.y):
+		for x in range(room.rect.position.x, room.rect.end.x):
+			if fire.building.is_walkable(room.level, x, y):
+				var d := Vector2(x, y).distance_squared_to(Vector2(center))
+				if d < best_d:
+					best_d = d
+					best = Vector2i(x, y)
+	return best
 
 
 ## 요구조자가 있는 방에 플래시오버가 나면 생존할 수 없다 (교재 제2장 제5절)
@@ -437,6 +555,21 @@ func _step_carry(t: CarryTask, tick: int) -> void:
 	var c := units.get_crew(t.crew_id)
 	if c.leader.incapacitated or (c.list.size() > 1 and c.able_workers() < 2):
 		_drop(t)
+		return
+	if not t.carrying and t.kind == "ff" and t.seeking and not ff_located(t.target_id):
+		# 아직 못 찾았다: 찾아갈 곳을 차례로 (닿으면 다음)
+		if t.seek.is_empty():
+			events.add(tick, "ff_not_found", {"crew": _crew_name(c), "who": units.firefighters[t.target_id].name})
+			carries.erase(t)
+			return
+		var sp: Vector3i = t.seek[0]
+		if c.leader.level == sp.z and c.leader.pos.distance_to(Vector2(sp.x + 0.5, sp.y + 0.5)) <= 1.5 and not c.leader.is_moving():
+			t.seek.pop_front()
+			if not t.seek.is_empty():
+				var nx: Vector3i = t.seek[0]
+				_go(c, Vector2i(nx.x, nx.y), nx.z)
+		elif not c.leader.is_moving():
+			_go(c, Vector2i(sp.x, sp.y), sp.z)
 		return
 	if not t.carrying:
 		var target := _target_pos(t)

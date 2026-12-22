@@ -872,7 +872,8 @@ func _draw_targets(z: float, gold: Color) -> void:
 			draw_arc(projection.to_screen(v.pos, 0.2) + off, 13.0 / z, 0.0, TAU, 20, col, 1.6 / z, true)
 	for ff in sim.units.firefighters:
 		if ff.incapacitated and ff.level == level:
-			draw_arc(projection.to_screen(ff.pos, 0.2) + off, 13.0 / z, 0.0, TAU, 20, col, 1.6 / z, true)
+			var fp := casualty_point(ff)
+			draw_arc(projection.to_screen(fp, 0.2) + off, 13.0 / z, 0.0, TAU, 20, col, 1.6 / z, true)
 
 
 ## 문·창 강조: 보이는 벽면에 붙은 얇은 틀 + 옅은 면. 창은 창턱~창 위 높이에 가운데 문살, 문은 바닥~문 위 높이에 손잡이 점
@@ -1888,6 +1889,16 @@ func _door_at(world_pos: Vector2, with_windows := false) -> Opening:
 
 
 ## world_pos 아래의 구조 대상: (0, 요구조자 id) / (1, 대원 id) / 없으면 (-1, -1)
+## 쓰러진 대원을 고르는 자리 (2026-12-22): 찾았으면 실제 자리, 아직이면 마지막 무전 위치(쓰러진 방 가운데)
+func casualty_point(ff: Firefighter) -> Vector2:
+	if sim.rescue.ff_located(ff.id) or not sim.rescue.ff_down.has(ff.id):
+		return ff.pos
+	var info: Dictionary = sim.rescue.ff_down[ff.id]
+	if int(info.room) >= 0:
+		return Vector2(sim.rescue._room_spot(sim.fire.comps[int(info.room)])) + Vector2(0.5, 0.5)
+	return Vector2(info.at) + Vector2(0.5, 0.5)
+
+
 func _casualty_at(world_pos: Vector2) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := CASUALTY_PICK_PX
@@ -1899,7 +1910,7 @@ func _casualty_at(world_pos: Vector2) -> Vector2i:
 				best = Vector2i(0, v.id)
 	for ff in sim.units.firefighters:
 		if ff.incapacitated and ff.level == level:
-			var d := projection.to_screen(ff.pos, 0.2).distance_to(world_pos)
+			var d := projection.to_screen(casualty_point(ff), 0.2).distance_to(world_pos)
 			if d < best_d:
 				best_d = d
 				best = Vector2i(1, ff.id)

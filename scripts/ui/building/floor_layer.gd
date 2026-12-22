@@ -1721,6 +1721,8 @@ static func _add_dynamic(out: Dictionary, c: Vector2i, b: BuildingData) -> void:
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if sim != null and _badge_layer != null and not sim.rescue.ff_down.is_empty():
+		_badge_layer.queue_redraw()
 	if radio_crew >= 0 and _badge_layer != null and _mark_select != null:
 		_badge_layer.queue_redraw()
 		_mark_select.queue_redraw()
@@ -3533,6 +3535,9 @@ func _draw_fire_smoke(f: Dictionary, flame_m: float, fade: float) -> void:
 
 
 func _draw_unit(ff: Firefighter, alpha: float) -> void:
+	# 아직 찾지 못한 쓰러진 대원은 그리지 않는다 — 마지막 무전 위치 표시가 대신한다 (2026-12-22 사용자 결정, _draw_lost_marks)
+	if ff.incapacitated and sim.rescue.ff_down.has(ff.id) and not sim.rescue.ff_located(ff.id):
+		return
 	var p := _shown_pos(ff, alpha)
 	var squad := sim.units.squads[ff.squad_id]
 	var crew := sim.units.get_crew(ff.crew_id)
@@ -8892,6 +8897,28 @@ static func vehicle_of_crew(p_sim: SimWorld, c: Crew) -> Vehicle:
 	return list[0] if not list.is_empty() else null
 
 
+## 아직 찾지 못한 쓰러진 대원: 마지막 무전 위치(쓰러진 방 가운데)에 빨간 깜빡이는 원 + "?" + 이름 (2026-12-22 사용자 결정 — RIT 는 여기부터 찾는다)
+func _draw_lost_marks(ci: CanvasItem) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var pulse := 0.5 + 0.5 * sin(t * TAU * 1.2)
+	var red := Color("f87171")
+	for ff in sim.units.firefighters:
+		if not ff.incapacitated or not sim.rescue.ff_down.has(ff.id) or sim.rescue.ff_located(ff.id):
+			continue
+		var info: Dictionary = sim.rescue.ff_down[ff.id]
+		if int(info.level) != level:
+			continue
+		var cell: Vector2 = (Vector2(sim.rescue._room_spot(sim.fire.comps[int(info.room)])) if int(info.room) >= 0 else Vector2(info.at)) + Vector2(0.5, 0.5)
+		var at := proj.to_screen(cell, 0.05)
+		ci.draw_colored_polygon(_ellipse(at, 26.0 + 6.0 * pulse, 13.0 + 3.0 * pulse), Color(red, 0.18 + 0.12 * pulse))
+		ci.draw_polyline(_ellipse(at, 26.0 + 6.0 * pulse, 13.0 + 3.0 * pulse, true), Color(red, 0.85), 2.4, true)
+		var top := proj.to_screen(cell, 1.6)
+		ci.draw_circle(top, 13.0, Color(0.06, 0.07, 0.09, 0.9))
+		ci.draw_circle(top, 11.0, red)
+		ci.draw_string(PlanStyle.font(), top + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_CENTER, 12, 16, Color.WHITE)
+		ci.draw_string(PlanStyle.font(), top + Vector2(-90, -18), "%s — 마지막 무전 위치" % ff.name, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, red.lightened(0.3))
+
+
 ## 무전하고 있는 조원 몸이 노랗게 번쩍인다 (2026-12-22 사용자: 테두리만으로는 깜빡이는 줄 모른다) — 노란빛을 입힌 몸 그림을 맨 위에 겹친다
 ## (연기·차 뒤에서도 보인다). 차에 탄 조는 차 테두리가 맡는다
 func _draw_radio_body(ci: CanvasItem) -> void:
@@ -9051,6 +9078,7 @@ func _draw_badges() -> void:
 	var ci := _badge_layer
 	if not thermal and not ghost and not skip_live:
 		_draw_radio_body(ci)
+		_draw_lost_marks(ci)
 		_draw_radio_icon(ci)
 	for which: String in _badge_items:
 		for it: Dictionary in _badge_items[which]:

@@ -17,6 +17,10 @@ static var _lay_cache: Dictionary = {}
 const ENDS_PATH := "res://data/ui/hose_ends.json"
 static var _ends: Dictionary = {}
 static var _ends_loaded := false
+## 호스 끼고 걷는 대원 묶음 끝 (장마다, data/ui/carry_ends.json — tools/blender/carry_ends.py 가 잰다, 2026-12-22)
+const CARRY_ENDS_PATH := "res://data/ui/carry_ends.json"
+static var _carry: Dictionary = {}
+static var _carry_loaded := false
 ## 방수 줄을 2번에서 끊을 때 2번이 바꿔 쓰는 그림: 호스가 뒤 사람에게 이어지는 그림 → 등 뒤 바닥으로 떨어지는 그림 (2인용 관창보조)
 const DROP_ANIM := {"spray_h1": "spray_h", "spray_lh1": "spray_lh"}
 
@@ -48,6 +52,20 @@ static func end_of(anim: String, which: String) -> Variant:
 	if v is Array and (v as Array).size() >= 3:
 		return Vector3(float(v[0]), float(v[1]), float(v[2]))
 	return null
+
+
+## 호스 끼고 걷는 대원 묶음의 끝 (which = "front" 관창 쪽 · "back" 펌프차 쪽, frame = 그 동작의 장) [앞 m, 오른쪽 m, 높이 m]. 없으면 null
+static func carry_end(anim: String, which: String, frame: int) -> Variant:
+	if not _carry_loaded:
+		_carry_loaded = true
+		var data: Variant = JsonData.load_file(CARRY_ENDS_PATH)
+		if data is Dictionary and data.get("anims") is Dictionary:
+			_carry = data.anims
+	var list: Variant = _carry.get(anim, {}).get(which)
+	if not list is Array or (list as Array).is_empty():
+		return null
+	var v: Array = list[posmod(frame, (list as Array).size())]
+	return Vector3(float(v[0]), float(v[1]), float(v[2]))
 
 
 ## 그 사람(자리 spot 칸 좌표, 보는 방향 facing)의 그림 속 호스 끝이 바닥에서 놓이는 곳 (칸 좌표)
@@ -899,6 +917,29 @@ static func _pieces(floor_pts: PackedVector2Array, pts: PackedVector2Array, join
 		var to := mini(n, joined + 2 + q)
 		out.append([floor_pts.slice(joined - 1 + q, to), pts.slice(joined - 1 + q, to), lerpf(w, end_w, (q + 0.5) / m)])
 	return out
+
+
+## 대원 사이를 잇는 호스 (호스 끼고 걷기, 2026-12-22 사용자 결정 — 전에는 대원 그림에 구워진 조각과 바닥 호스를 이어 붙여 걸을 때 끊겼다 이어졌다):
+## 앞사람 묶음의 뒤 끝(a, 높이 a_h)에서 뒷사람 묶음의 앞 끝(b, b_h)까지 처진 곡선. 물이 차기 전 납작한 호스 색. lay.ropes = [{a, a_dir, a_h, b, b_dir, b_h}]
+static func draw_ropes(ci: CanvasItem, ropes: Array, to_screen: Callable, px_per_m: float, cell_m: float, up: Vector2) -> void:
+	var st := style()
+	var w := float(st.get("sprite_flat_width_m", 0.13)) * px_per_m
+	var light := Vector2(-0.6, -0.8)
+	for rp: Dictionary in ropes:
+		var a: Vector2 = rp.a
+		var b: Vector2 = rp.b
+		var cells := PackedVector2Array([a])
+		cells.append_array(tail_curve(a, rp.a_dir, b, rp.b_dir, 12))
+		var floor_pts := _screen(cells, to_screen)
+		var sag := clampf(a.distance_to(b) * cell_m * float(st.get("rope_sag_ratio", 0.22)), 0.03, 0.35)
+		var pts := PackedVector2Array()
+		for q in floor_pts.size():
+			var t := float(q) / maxf(1.0, floor_pts.size() - 1.0)
+			pts.append(floor_pts[q] + up * maxf(0.0, lerpf(float(rp.a_h), float(rp.b_h), t) - sag * sin(PI * t)))
+		ci.draw_polyline(floor_pts, Color(0, 0, 0, 0.18), w * 0.8)
+		ci.draw_polyline(pts, Color(str(st.get("flat_edge_color", "#7d7455"))), w + 1.5)
+		ci.draw_polyline(pts, Color(str(st.get("flat_color", "#cfc5a8"))), w)
+		ci.draw_polyline(_lit(pts, light, w * 0.34), Color(str(st.get("flat_light_color", "#e9e0c6"))), maxf(1.0, w * 0.2))
 
 
 ## 방수구 쪽: 호스 시작(차 후면 방수구)에서 rise_cells 까지는 높이 h_m 에서 바닥으로 부드럽게 내려온다 (cells = 같은 점들의 칸 좌표)

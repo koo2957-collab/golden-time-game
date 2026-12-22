@@ -1229,6 +1229,9 @@
     "door_",
     "floor",
     "ctx_"
+   ,
+    "hc_link_",
+    "hc_drop_"
    ],
    "scale": 0.75,
    "frame": [
@@ -1284,6 +1287,9 @@
     "door_",
     "floor",
     "ctx_"
+   ,
+    "hc_link_",
+    "hc_drop_"
    ],
    "scale": 0.75,
    "frame": [

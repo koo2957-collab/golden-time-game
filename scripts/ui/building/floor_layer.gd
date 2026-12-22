@@ -4953,6 +4953,18 @@ func _hose_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> D
 		out.anims[ff.id] = anim
 		out.spots[ff.id] = spot
 		out.ks[ff.id] = kk
+		# 앞사람 묶음 뒤 끝 → 이 사람 묶음 앞 끝을 게임이 줄로 잇는다 (그림에는 사람 사이 호스가 없다 — 2026-12-22 다시 구움)
+		var prev: Firefighter = members[i - 1]
+		var prev_anim: String = "hose_carry_a" if i == 1 else names[i - 2]
+		var prev_spot: Vector2 = lead_pt if i == 1 else out.spots[prev.id]
+		var prev_f := Vector2.RIGHT.rotated(int(out.ks[prev.id]) * PI / 4.0)
+		var pb: Variant = HoseDraw.carry_end(prev_anim, "back", _carry_frame(prev_anim, art, crew, moving))
+		var cf: Variant = HoseDraw.carry_end(anim, "front", _carry_frame(anim, art, crew, moving))
+		if pb != null and cf != null:
+			if not out.has("ropes"):
+				out.ropes = []
+			out.ropes.append({"a": HoseDraw.end_spot(prev_spot, prev_f, pb, cell_m), "a_dir": -prev_f, "a_h": (pb as Vector3).z,
+				"b": HoseDraw.end_spot(spot, facing, cf, cell_m), "b_dir": -facing, "b_h": (cf as Vector3).z})
 		# 바닥 호스의 끝을 그림 속 호스가 바닥에 닿은 자리(맨 뒤 사람 뒤)로 잇는다 — 길이 굽어 있어도 끊겨 보이지 않게.
 		# 바닥 호스는 깔린 길에서 그 자리와 가장 가까운 곳까지만 그린다 (지나쳤다 되돌아오지 않게)
 		var tail := spot - facing * drop
@@ -4968,9 +4980,31 @@ func _hose_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> D
 		out.ground_end = best_d
 		out.ground_tail = tail
 		out.tail_dir = facing
+		# 바닥에서 이 사람 묶음 뒤 끝까지 올라간다 (그림에는 바닥으로 떨어지는 호스가 없다 — 2026-12-22)
+		var bk: Variant = HoseDraw.carry_end(anim, "back", _carry_frame(anim, art, crew, moving))
+		if bk != null:
+			out.ground_tail = HoseDraw.end_spot(spot, facing, bk, cell_m)
+			out.tail_h = (bk as Vector3).z
+	# 혼자 끼고 걸으면(뒤 사람이 없거나 아직 호스가 짧다) 바닥 호스가 1번 묶음 뒤 끝으로 올라간다
+	if not out.has("ground_tail"):
+		var lf := Vector2.RIGHT.rotated(k * PI / 4.0)
+		var lb: Variant = HoseDraw.carry_end("hose_carry_a", "back", _carry_frame("hose_carry_a", art, crew, moving))
+		if lb != null:
+			var drop1 := float(st.get("carry_drop_m", 0.8)) / cell_m
+			out.ground_end = maxf(first, end - drop1)
+			out.ground_tail = HoseDraw.end_spot(lead_pt, lf, lb, cell_m)
+			out.tail_dir = lf
+			out.tail_h = (lb as Vector3).z
 	# 방향이 바뀌어 자리가 바뀌면 걸어서 옮겨 간다 (순간이동 없음)
 	_glide_spots(out)
 	return out
+
+
+## 끼고 걷는 동작의 지금 장 — _unit_pose 와 같게 (여럿이 한 장면으로 구운 동작은 조장 기준 박자, 멈춰 있으면 첫 장)
+func _carry_frame(anim: String, art: SpriteArt.SpriteSet, crew: Crew, moving: bool) -> int:
+	if not moving:
+		return 0
+	return SpriteArt.frame_at(anim, art.frames(anim), crew.leader.id * 0.37)
 
 
 ## _spray_layout 이 계산해 둔 것 {조 id: [바뀌면 다시 계산할 값들, 결과]}
@@ -5845,6 +5879,8 @@ func _draw_hoses(alpha := 0.0) -> void:
 			if carry.has("gap"):
 				lay.gap = carry.gap
 		HoseDraw.draw(_ci, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, h.water_head, one, up, lay)
+		if carry.has("ropes") and hose_crew != null and hose_crew.leader.level == level:
+			HoseDraw.draw_ropes(_ci, carry.ropes, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, up)
 		HoseDraw.draw_nozzle(_ci, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, up)
 
 

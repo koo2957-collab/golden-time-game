@@ -219,7 +219,6 @@ func _ready() -> void:
 	# 무전한 조: 지도 위 표시 · 현장 보기(Space)로 그 조에게 (2026-11-27 사용자 결정)
 	hud.card_ui.peek_requested.connect(_jump_to_crew)
 	hud.card_ui.focus_changed.connect(_on_radio_focus)
-	hud.card_ui.focus_point = _crew_screen_point
 	# 알림 칩: 누르면 그 자리로, 뜰 때 지도에 표시 (2026-11-27 사용자 결정)
 	hud.notice_feed.jump.connect(_jump_to_spot)
 	hud.notice_feed.placed.connect(selection.notice_ping)
@@ -321,6 +320,7 @@ func _run_replay(path: String) -> SimWorld:
 func _process(delta: float) -> void:
 	_step_glide()
 	_step_follow(delta)
+	_step_radio_follow(delta)
 	var t0 := Time.get_ticks_usec()
 	_process_sim(delta)
 	# 시뮬레이션 시간은 늘 잰다 (성능 점검 ui_cutaway 가 읽는다 — 표시를 끈 채로 재면 0이었다, 2026-12-08)
@@ -999,8 +999,8 @@ func _on_radio_scene(open: bool) -> void:
 	_sync_hold()
 
 
-## 무전한 분대 보여 주기 (2026-12-22 사용자 결정 ②): 무전 장면이 뜨면 원래 화면(층·안팎·위치·배율)을 기억하고, 그 분대를
-## 먹물 장면 오른쪽 빈 곳(CardUi.focus_spot)에 오게 확대해 옮긴다. 다음 카드가 다른 분대면 그리로, 장면이 닫히면 원래 화면으로.
+## 무전한 분대 보여 주기 (2026-12-22 사용자 결정 ②, 같은 날 고침: 말꼬리 선 대신 머리 위 무전기 + 노란 테두리 깜빡임, 확대는 줄임):
+## 무전 장면이 뜨면 원래 화면(층·안팎·위치·배율)을 기억하고, 그 분대를 먹물 장면 오른쪽 빈 곳(CardUi.focus_spot)에 오게 확대해 옮긴다. 다음 카드가 다른 분대면 그리로, 장면이 닫히면 원래 화면으로.
 ## 배율·시간은 data/ui/view_params.json radio_focus_zoom·radio_focus_s
 var _radio_saved: Dictionary = {}
 var _radio_tween: Tween
@@ -1013,6 +1013,8 @@ func _on_radio_focus(crew_id: int) -> void:
 	if _radio_tween != null:
 		_radio_tween.kill()
 		_radio_tween = null
+	# 무전한 분대 표시 (머리 위 무전기 + 노란 테두리 깜빡임 — FloorLayer)
+	FloorLayer.radio_crew = crew_id
 	if crew_id < 0:
 		if _radio_saved.is_empty():
 			return
@@ -1033,12 +1035,23 @@ func _on_radio_focus(crew_id: int) -> void:
 	if c.leader.level != view_level or outdoors != exterior_view:
 		set_view_level(c.leader.level, outdoors)
 	var z := maxf(camera.zoom.x, iso_view.params.radio_focus_zoom)
-	var world_pt := iso_view.sound_point(c.leader.level, c.leader.pos)
+	var world_pt := iso_view.layers[0].person_point(c.leader)
 	# 그 점이 화면의 spot 에 오게: 카메라 가운데 = 점 - (spot - 화면 가운데) / 배율
 	var spot := hud.card_ui.focus_spot()
 	var target := world_pt - (spot - get_viewport_rect().size * 0.5) / z
 	_glide_camera(target, Vector2(z, z), t)
 
+
+
+## 무전 장면이 떠 있는 동안 그 분대가 움직이면(차에서 내려 걷는 중 등) 화면이 부드럽게 따라간다 — 옮겨 가는 연출이 끝난 뒤부터
+func _step_radio_follow(delta: float) -> void:
+	if FloorLayer.radio_crew < 0 or _radio_saved.is_empty() or (_radio_tween != null and _radio_tween.is_running()) or view_mode != ViewMode.ISO:
+		return
+	var c := sim.units.get_crew(FloorLayer.radio_crew)
+	if c == null or c.leader.aboard or c.leader.level != view_level:
+		return
+	var target := iso_view.layers[0].person_point(c.leader) - (hud.card_ui.focus_spot() - get_viewport_rect().size * 0.5) / camera.zoom.x
+	camera.position = camera.position.lerp(target, 1.0 - exp(-delta * 5.0))
 
 func _glide_camera(pos: Vector2, zoom: Vector2, t: float) -> void:
 	if t <= 0.0:
@@ -1056,7 +1069,7 @@ func _crew_screen_point(crew_id: int) -> Vector2:
 	var c := sim.units.get_crew(crew_id) if sim != null else null
 	if c == null or c.leader.aboard or view_mode != ViewMode.ISO:
 		return Vector2.INF
-	var pt := iso_view.sound_point(c.leader.level, c.leader.pos)
+	var pt := iso_view.layers[0].person_point(c.leader)
 	return (pt - camera.get_screen_center_position()) * camera.zoom + get_viewport_rect().size * 0.5
 
 

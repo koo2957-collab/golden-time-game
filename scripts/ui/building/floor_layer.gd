@@ -198,6 +198,8 @@ var _smoke_helmet_items: Array = []
 var _ghost_other_mat: ShaderMaterial
 var _ghost_smoke_mat: ShaderMaterial
 var _badge_layer: Node2D
+## 무전하고 있는 조 (World 가 무전 장면에 맞춰 넣는다, 없으면 -1): 조원 몸에 노란 테두리 깜빡임 + 조장 머리 위 무전기 (2026-12-22 사용자 결정)
+static var radio_crew := -1
 var _badge_items: Dictionary = {}
 ## 고른 대원 외곽선 겹 · 차량에 가려진 대원 겹 (2026-11-26)
 var _mark_select: Node2D
@@ -1558,6 +1560,12 @@ func _draw_shell_markers() -> void:
 
 ## 소리 자리 (2026-12-19 위치 소리): 그 층 그 칸이 그려지는 전역 좌표 — 외부 화면은 그 층 높이(외벽 띠 가운데), 내부 화면은 바닥.
 ## 외벽 띠가 없는 층(가려짐)은 바닥 높이로
+## 사람을 실제로 그린 자리의 가슴 높이 (전역 화면 좌표) — 무전한 분대로 화면을 옮길 때 (2026-12-22: 차에서 내려 선 대원은
+## 계산 자리와 그린 자리가 달라, 계산 자리로 옮기면 분대가 화면 끝으로 밀렸다)
+func person_point(ff: Firefighter) -> Vector2:
+	return to_global(proj.to_screen(_shown_pos(ff, sim.clock.alpha()), 1.0))
+
+
 func sound_point(lv: int, cell: Vector2) -> Vector2:
 	var h := _marker_height(lv) if _outside() else 0.0
 	return to_global(proj.to_screen(cell, maxf(h, 0.0)))
@@ -1713,6 +1721,9 @@ static func _add_dynamic(out: Dictionary, c: Vector2i, b: BuildingData) -> void:
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if radio_crew >= 0 and _badge_layer != null and _mark_select != null:
+		_badge_layer.queue_redraw()
+		_mark_select.queue_redraw()
 	if _smoke_node == null:
 		# 사람·불(이 판) 다음, 다른 자식 겹(불빛 번짐·테두리·표식)보다 먼저 그린다 — 예전 순서 그대로
 		_smoke_node = Node2D.new()
@@ -8785,6 +8796,7 @@ func _draw_select_marks() -> void:
 	if skip_live:
 		return
 	_draw_vehicle_marks()
+	_draw_radio_marks()
 	if selection.selected.is_empty() and not selection.commander_selected:
 		return
 	var alpha := sim.clock.alpha()
@@ -8805,6 +8817,41 @@ func _draw_select_marks() -> void:
 		for ff in c.members():
 			if ff.level == level and not ff.aboard and _select_hidden(_shown_pos(ff, alpha), _indoor_at(ff)):
 				_draw_person_mark(_mark_select, ff, c, tint, alpha)
+
+
+## 무전하고 있는 조: 조원 몸에 노란 테두리가 깜빡인다 (상용 게임의 '말하는 유닛' 표시)
+func _draw_radio_marks() -> void:
+	var c := sim.units.get_crew(radio_crew) if radio_crew >= 0 else null
+	if c == null:
+		return
+	var alpha := sim.clock.alpha()
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * stack.params.radio_blink_hz)
+	var tint := Color(stack.params.select_color, 0.55 + 0.45 * pulse)
+	for ff in c.members():
+		if ff.level == level and not ff.aboard:
+			_draw_person_mark(_mark_select, ff, c, tint, alpha)
+
+
+## 무전기 아이콘 (조장 머리 위): 노란 원 + 무전기 몸통·안테나·소리 선, 깜빡임
+func _draw_radio_icon(ci: CanvasItem) -> void:
+	var c := sim.units.get_crew(radio_crew) if radio_crew >= 0 else null
+	if c == null or c.leader.level != level or c.leader.aboard:
+		return
+	var at := proj.to_screen(_shown_pos(c.leader, sim.clock.alpha()), 3.6)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * stack.params.radio_blink_hz)
+	var col := stack.params.select_color
+	var dark := Color(0.06, 0.07, 0.09, 0.92)
+	ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-7, 15), at + Vector2(7, 15), at + Vector2(0, 26)]), dark)
+	ci.draw_circle(at, 19.0 + 2.0 * pulse, dark)
+	ci.draw_circle(at, 16.5 + 2.0 * pulse, Color(col, 0.8 + 0.2 * pulse))
+	# 무전기: 몸통 + 안테나 + 화면 + 소리 선 두 줄
+	var ink := Color(0.08, 0.09, 0.11)
+	ci.draw_rect(Rect2(at + Vector2(-7, -6), Vector2(10, 15)), ink)
+	ci.draw_line(at + Vector2(1, -6), at + Vector2(1, -13), ink, 2.4)
+	ci.draw_rect(Rect2(at + Vector2(-5, -4), Vector2(6, 4)), Color(col, 0.9))
+	for k in 2:
+		var r := 6.0 + k * 4.0
+		ci.draw_arc(at + Vector2(3, 1), r, -0.7, 0.7, 8, Color(ink, 0.45 + 0.55 * pulse), 2.0)
 
 
 ## 고른 차량: 차 그림 전체 외곽선 + 그 차 운전원 몸 외곽선 (노랑 — 스타크래프트 선택 테두리).
@@ -8917,6 +8964,8 @@ func _draw_badges() -> void:
 	if sim == null:
 		return
 	var ci := _badge_layer
+	if not thermal and not ghost and not skip_live:
+		_draw_radio_icon(ci)
 	for which: String in _badge_items:
 		for it: Dictionary in _badge_items[which]:
 			var ff: Firefighter = it.ff

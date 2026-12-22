@@ -84,10 +84,7 @@ var _squad_short := ""
 ## 현장 보기 (Space 누르고 있기 / 단추 누르고 있기): 장면이 투명해지고 화면이 그 조로 간다. 떼면 장면이 돌아온다
 var _peek_btn: Button
 var peeking := false
-## 무전한 분대의 화면 좌표를 돌려주는 함수 (World 가 넣는다, 못 구하면 Vector2.INF) — 고리·말꼬리 선을 그린다
-var focus_point := Callable()
 var _focus_crew := -1
-var _tail: Control
 static var _textures: Dictionary = {}
 
 
@@ -132,12 +129,6 @@ func setup(p_sim: SimWorld) -> void:
 	_glow.size = Vector2(PORTRAIT + 60, PORTRAIT + 60)
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_glow)
-	# 무전한 분대 고리·말꼬리 선 (패널 위에 그린다 — 선은 패널 오른쪽 끝에서 나간다)
-	_tail = Control.new()
-	_tail.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tail.draw.connect(_draw_tail)
-	add_child(_tail)
 	# 왼쪽: 말하는 사람 (큰 그림)
 	_portrait = TextureRect.new()
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -341,7 +332,6 @@ func _process(delta: float) -> void:
 	if not open:
 		_shown_uid = -1
 		_set_focus(-1)
-		_tail.queue_redraw()
 		return
 	if c.uid != _shown_uid:
 		_shown_uid = c.uid
@@ -350,7 +340,6 @@ func _process(delta: float) -> void:
 		# 분대가 없는 카드(관계인·상황실 등)는 화면을 그대로 둔다 — 앞 카드의 분대를 보여 주던 중이면 그대로
 		if fc != null and not fc.leader.aboard:
 			_set_focus(fc.id)
-	_tail.queue_redraw()
 	if not peeking:
 		_reveal.step(delta)
 	# 화면 정가운데에 (2026-11-14 사용자 결정 — 예전에는 오른쪽 무전 기록 패널을 뺀 지도 영역 가운데라 왼쪽으로 쏠려 보였다).
@@ -488,28 +477,6 @@ func focus_spot() -> Vector2:
 	if free >= 180.0:
 		return Vector2(right + free * 0.5, size.y * 0.46)
 	return Vector2(size.x * 0.75, size.y * 0.25)
-
-
-## 고리(출동대 색, 깜빡임) + 장면 오른쪽 끝(말하는 사람 줄 높이)에서 분대까지 말꼬리 선
-func _draw_tail() -> void:
-	if not _open or peeking or _focus_crew < 0 or not focus_point.is_valid():
-		return
-	var p: Vector2 = focus_point.call(_focus_crew)
-	if not p.is_finite() or not Rect2(Vector2.ZERO, size).has_point(p):
-		return
-	var k := _panel.scale.x
-	var from := _panel.position + Vector2(SCENE.x - 40.0, SCENE.y * 0.42) * k
-	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.2)
-	var col := _squad_color
-	var r := 26.0 + 4.0 * pulse
-	# 선은 고리 가장자리에서 끝난다
-	var to := p + (from - p).normalized() * r
-	var line := Color(col, 0.85)
-	_tail.draw_line(from, to, Color(0, 0, 0, 0.55), 6.0, true)
-	_tail.draw_line(from, to, line, 3.0, true)
-	_tail.draw_circle(from, 5.0, line)
-	_tail.draw_arc(p, r, 0.0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
-	_tail.draw_arc(p, r, 0.0, TAU, 40, Color(col, 0.6 + 0.4 * pulse), 3.0, true)
 
 
 ## 이름 줄 "진압1 · 소방위 최현수"에서 사람 부분만 ("소방위 최현수")

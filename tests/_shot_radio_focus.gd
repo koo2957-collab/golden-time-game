@@ -57,8 +57,18 @@ func _run() -> void:
 	var card = world.hud.card_ui
 	print("장면 열림 ", card.scene_open(), " 카드 조 ", card.current().crew_id if card.current() else -1, " 배율 ", zb, " → ", world.camera.zoom)
 	var p: Vector2 = world._crew_screen_point(card._focus_crew) if card._focus_crew >= 0 else Vector2.INF
+	var FL: Script = load("res://scripts/ui/building/floor_layer.gd")
+	var l0 = world.iso_view.layers[0]
+	print("radio_crew ", FL.radio_crew, " 바탕 skip ", l0.skip_live, " ghost ", l0.ghost, " 배지 보임 ", l0._badge_layer.is_visible_in_tree(), " 층 ", l0.level, " live 보임 ", world.iso_view.current_live.visible)
 	print("분대 화면 자리 ", p, " 목표 ", card.focus_spot())
 	root.get_texture().get_image().save_png(args[0] + "/radio_open.png")
+	var img := root.get_texture().get_image()
+	var k: float = img.get_width() / world.get_viewport_rect().size.x
+	if p.is_finite():
+		var c := Vector2i(p * k)
+		var crop := img.get_region(Rect2i(c - Vector2i(160, 200), Vector2i(320, 320)))
+		crop.resize(640, 640)
+		crop.save_png(args[0] + "/radio_crop.png")
 	card.choose(0)
 	for i in 60:
 		await process_frame

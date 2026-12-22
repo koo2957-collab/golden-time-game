@@ -728,6 +728,12 @@ static func draw(ci: CanvasItem, h: HoseLine, level: int, to_screen: Callable, p
 		if gap.size() == 2:
 			cut = maxf(cut, minf(stop, float(gap[1]) + 0.2))
 		stop = cut
+	# 차에 붙은 곳 (2026-12-22 사용자: 호스가 차 바닥에만 있어 차에 연결된 느낌이 없다): 후면 방수구 높이(port_height_m)에서 결합구와 함께
+	# 나와 port_rise_m 에 걸쳐 바닥까지 처져 내려온다
+	var port_h := float(st.get("port_height_m", 0.9))
+	var port_rise := float(st.get("port_rise_m", 1.2)) / cell_m
+	if lay.has("port") and h.points.size() >= 2 and h.points[0].z == level:
+		_draw_port_coupling(ci, to_screen, lay, up, port_h, round_w, st)
 	for run in shaped_runs(h, level, cell_m, lay):
 		var run_end: float = run.dist[run.dist.size() - 1]
 		for part: Array in dry_ranges(head_cells, stop, gap):
@@ -737,12 +743,15 @@ static func draw(ci: CanvasItem, h: HoseLine, level: int, to_screen: Callable, p
 				dry_joined = cells.size()
 				_join_tail(cells, tail, tail_dir)
 			var dry := _screen(cells, to_screen)
+			var dry_port := lay.has("port") and float(part[0]) <= float(run.dist[0]) + 0.01 and float(run.dist[0]) <= 0.0001
 			if dry.size() < 2:
 				continue
 			# 그림 속 호스(대원이 낀 묶음에서 늘어진 띠)는 바닥 호스보다 좁다 — 이은 곡선에서 그 폭으로 가늘어진다
 			var flat_end := minf(flat_w, float(st.get("sprite_flat_width_m", 0.13)) * px_per_m)
 			var dry_floor := dry.duplicate()
 			_rise(dry, dry_joined, up, tail_h)
+			if dry_port:
+				_rise_from_port(dry, cells, up, port_h, port_rise)
 			var dry_pieces := _pieces(dry_floor, dry, dry_joined, flat_w, flat_end)
 			for piece: Array in dry_pieces:
 				ci.draw_polyline(_shift(piece[0], cast * 0.3), Color(shadow, shadow.a * 0.6), piece[2])
@@ -762,6 +771,8 @@ static func draw(ci: CanvasItem, h: HoseLine, level: int, to_screen: Callable, p
 		var ground := _screen(wet_cells, to_screen)
 		if ground.size() >= 2:
 			var wet := _shift(ground, lift)
+			if lay.has("port") and float(run.dist[0]) <= 0.0001:
+				_rise_from_port(wet, wet_cells, up, port_h, port_rise)
 			# 끝이 바닥이 아니면 이은 곡선을 따라 그 높이까지 올라간다 (그림자는 바닥에 남는다)
 			_rise(wet, joined, up, tail_h)
 			# 그림 속 호스는 바닥 호스보다 가늘다 — 이은 곡선에서 그 굵기로 가늘어져 닿는다 (굵기가 뚝 바뀌어 보이지 않게)
@@ -888,6 +899,33 @@ static func _pieces(floor_pts: PackedVector2Array, pts: PackedVector2Array, join
 		var to := mini(n, joined + 2 + q)
 		out.append([floor_pts.slice(joined - 1 + q, to), pts.slice(joined - 1 + q, to), lerpf(w, end_w, (q + 0.5) / m)])
 	return out
+
+
+## 방수구 쪽: 호스 시작(차 후면 방수구)에서 rise_cells 까지는 높이 h_m 에서 바닥으로 부드럽게 내려온다 (cells = 같은 점들의 칸 좌표)
+static func _rise_from_port(pts: PackedVector2Array, cells: PackedVector2Array, up: Vector2, h_m: float, rise_cells: float) -> void:
+	if cells.size() != pts.size() or rise_cells <= 0.0 or h_m <= 0.0:
+		return
+	var d := 0.0
+	for i in pts.size():
+		if i > 0:
+			d += cells[i].distance_to(cells[i - 1])
+		if d >= rise_cells:
+			break
+		var k := 1.0 - smoothstep(0.0, rise_cells, d)
+		pts[i] += up * h_m * k
+
+
+## 방수구 결합구: 차 후면에 붙은 금속 결합구 + 방수구 둘레 어두운 테 (호스가 거기서 나온다)
+static func _draw_port_coupling(ci: CanvasItem, to_screen: Callable, lay: Dictionary, up: Vector2, h_m: float, round_w: float, st: Dictionary) -> void:
+	var at: Vector2 = to_screen.call(lay.port) + up * h_m
+	var out: Vector2 = to_screen.call(lay.port_out) + up * h_m
+	var dir := (out - at).normalized() if out.distance_squared_to(at) > 0.01 else Vector2.RIGHT
+	var w := round_w * float(st.get("coupling_width_ratio", 1.5))
+	var len_px := maxf(6.0, round_w * 2.2)
+	ci.draw_circle(at, w * 0.9, Color(0.08, 0.09, 0.1, 0.9))
+	ci.draw_line(at, at + dir * len_px, Color(str(st.get("coupling_edge_color", "#2b3138"))), w + 2.0)
+	ci.draw_line(at, at + dir * len_px, Color(str(st.get("coupling_color", "#aab2ba"))), w)
+	ci.draw_line(at + dir.orthogonal() * w * 0.25, at + dir * len_px + dir.orthogonal() * w * 0.25, Color(str(st.get("coupling_light_color", "#eef2f5"))), maxf(1.0, w * 0.22))
 
 
 ## 이은 곡선(앞의 joined 개 점 뒤)을 따라 끝 높이 h_m 까지 부드럽게 올린다 (up = 높이 1m가 화면에서 올라가는 거리)

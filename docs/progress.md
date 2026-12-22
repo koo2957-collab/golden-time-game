@@ -343,3 +343,4 @@
 - 2026-12-22 · 무전 분대가 명령 칸을 피하고 몸이 번쩍임 — card_ui.focus_spot(blocked), hud.panel_rects, floor_layer._draw_radio_body, view_params radio_body_alpha. 사진 tests/_shot_radio_cases.gd(조를 골라 명령 칸을 띄운 채): 분대 자리 y 497 → 766(명령 칸 아래)
 - 2026-12-22 · 진입구 노란 틀은 마우스를 댄 곳만 — selection_controller._draw (진입구 틀). 진입 테스트 12 통과
 - 2026-12-22 · 진입구 문틀 — selection_controller(_draw_opening_frame 입체 외곽선·벽 두께, _entry_guides_off 지시 뒤 감춤·다시 고르면 풀림, 작업 중인 문 건너뜀, 마우스 댄 문 옅게). 진입·카드 테스트 21 통과, 사진 tests/_shot_entry_frame.gd
+- 2026-12-22 · 진입구 문 표시 = 문짝 면 노란 칠 — selection_controller._draw_opening_frame(선 없음, 문짝 면에 딱 맞게 0.04칸만 띄움). 진입 테스트 통과, 사진 tests/_shot_entry_frame.gd(정면 현관)

@@ -45,6 +45,9 @@ func _run() -> void:
 	world.selection._set_selection(ids)
 	world.set_view_level(1, true)
 	var e: EntryPoints.Entry = sim.entries.list[0]
+	for en: EntryPoints.Entry in sim.entries.list:
+		if en.level == 1 and en.door.x + en.door.y > e.door.x + e.door.y:
+			e = en
 	world.camera.zoom = Vector2(1.6, 1.6)
 	world.camera.position = world.projections[world.ViewMode.ISO].to_screen(Vector2(e.door) + Vector2(0.5, 0.5), 1.0)
 	for i in 30:

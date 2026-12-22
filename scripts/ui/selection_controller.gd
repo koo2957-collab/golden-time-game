@@ -876,10 +876,10 @@ func _draw_targets(z: float, gold: Color) -> void:
 
 
 ## 문·창 강조: 보이는 벽면에 붙은 얇은 틀 + 옅은 면. 창은 창턱~창 위 높이에 가운데 문살, 문은 바닥~문 위 높이에 손잡이 점
-## 문·창 테두리 (2026-12-22 사용자: 문과 모양이 다른 납작한 사각형이고, 안을 칠해 문 여는 대원이 가려진다):
-## 문틀 크기 그대로 벽 두께가 있는 입체 상자의 외곽선 (화면에서 육각형). 안쪽은 fill_a 만큼만 — 0이면 선만.
-## 벽 두께: 바깥과 닿은 문·창은 한 칸(바깥벽), 실내 문은 1/3 칸 (FloorLayer 실내 벽 두께)
-func _draw_opening_frame(o: Opening, off: Vector2, col: Color, fill_a: float, line_a: float, width: float) -> void:
+## 문·창 표시 (2026-12-22 사용자 결정 — 외곽선(납작한 사각형·입체 육각형) 대신 문 면 전체를 노랗게):
+## 문짝 면을 노랗게 칠한다. 선은 없다.
+## 진하기 = fill_a × 2 + line_a × 0.3 (고르는 동안 옅게 깜빡임 · 마우스를 댄 문 진하게). 대원이 작업 중인 문은 부르는 쪽이 건너뛴다
+func _draw_opening_frame(o: Opening, off: Vector2, col: Color, fill_a: float, line_a: float, _width: float) -> void:
 	var ab := FloorLayer.opening_span(sim.building, o)
 	var is_window := o.kind == Opening.Kind.WINDOW
 	var lo := FloorLayer.WINDOW_SILL_M if is_window else 0.0
@@ -887,25 +887,16 @@ func _draw_opening_frame(o: Opening, off: Vector2, col: Color, fill_a: float, li
 	var along: Vector2 = (ab[1] - ab[0])
 	if along.length_squared() < 0.0001:
 		return
-	var outer := o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE
-	var half := (0.5 if outer else 1.0 / 6.0)
-	var n := along.normalized().orthogonal() * half
-	var pts := PackedVector2Array()
-	for base: Vector2 in [ab[0] + n, ab[1] + n, ab[1] - n, ab[0] - n]:
-		pts.append(projection.to_screen(base, lo) + off)
-		pts.append(projection.to_screen(base, hi) + off)
-	var hull := Geometry2D.convex_hull(pts)
-	if hull.size() < 4:
-		return
-	if fill_a > 0.005:
-		draw_colored_polygon(hull.slice(0, hull.size() - 1), Color(col, fill_a))
-	# 그림자 선 + 노란 선 (어두운 바탕·밝은 벽 어디서나 보이게)
-	draw_polyline(hull, Color(0.05, 0.05, 0.03, line_a * 0.55), width + 2.0, true)
-	draw_polyline(hull, Color(col, line_a), width, true)
-	# 앞면 문틀 세로 선 (안쪽 모서리) — 상자로 읽히게
-	var front := n if (projection.to_screen(ab[0] + n, 0.0).y > projection.to_screen(ab[0] - n, 0.0).y) else -n
-	for base: Vector2 in [ab[0] + front, ab[1] + front]:
-		draw_line(projection.to_screen(base, lo) + off, projection.to_screen(base, hi) + off, Color(col, line_a * 0.7), width * 0.8, true)
+	# 문 자리(opening_span)가 이미 문짝 면이다 — 화면 쪽으로 아주 조금만 띄운다 (반 칸 밀면 문짝 앞으로 떠 보였다)
+	var n := along.normalized().orthogonal() * 0.04
+	var front := n if projection.to_screen(ab[0] + n, 0.0).y > projection.to_screen(ab[0] - n, 0.0).y else -n
+	var a0 := projection.to_screen(ab[0] + front, lo) + off
+	var b0 := projection.to_screen(ab[1] + front, lo) + off
+	var b1 := projection.to_screen(ab[1] + front, hi) + off
+	var a1 := projection.to_screen(ab[0] + front, hi) + off
+	var a := clampf(fill_a * 2.0 + line_a * 0.3, 0.0, 0.8)
+	draw_colored_polygon(PackedVector2Array([a0, b0, b1, a1]), Color(col, a))
+
 
 
 

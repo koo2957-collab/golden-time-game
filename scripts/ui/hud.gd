@@ -664,9 +664,9 @@ func _refresh_subtitles() -> void:
 	radio_subtitles.refresh()
 	var bottom := console.position.y if console else size.y - 120.0
 	radio_subtitles.reset_size()
-	# 아래 가운데, 팀 초상화 줄 바로 위 (2026-12-08 사용자 결정 — 눈이 머무는 가운데와 말한 분대 초상 사이)
-	var cx := team_strip.position.x + team_strip.size.x * 0.5 if team_strip else size.x * 0.5
-	radio_subtitles.position = Vector2(roundf(cx - radio_subtitles.size.x * 0.5), bottom - 8.0 - radio_subtitles.size.y)
+	# 아래 왼쪽, 명령 막대 바로 위 (2026-12-22 사용자 결정 — 아래 가운데에 두니 위 가운데 알림과 위아래로 겹쳐 헷갈리고 현장을 가렸다.
+	# 왼쪽은 층 막대·요구조자 현황이 있는 정보 쪽, 오른쪽은 명령 칸·무전 분대 자리). 줄 앞에는 아래 팀 초상과 같은 작은 카드
+	radio_subtitles.position = Vector2(16.0, bottom - 8.0 - radio_subtitles.size.y)
 	if _urgent.visible:
 		_urgent_left -= get_process_delta_time()
 		_urgent.modulate.a = clampf(_urgent_left, 0.0, 1.0)

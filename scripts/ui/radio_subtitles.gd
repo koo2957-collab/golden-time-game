@@ -17,6 +17,8 @@ const SHOW_S := 5.0
 const MAX_LINES := 3
 const FONT_PX := 17
 const BADGE_PX := 26.0
+## 줄 앞 작은 분대 카드 크기 (아래 팀 초상 카드를 줄인 것)
+const CARD_PX := Vector2(34.0, 36.0)
 const RING_S := 2.0
 const SAFETY_COLOR := Color("f87171")
 const CHIPS_PATH := "res://data/ui/radio_chips.json"
@@ -178,7 +180,7 @@ func _row(m: Radio.Message, live: bool) -> Control:
 	var sp := speaker_of(m.sender)
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.03, 0.05, 0.08, 0.8)
 	st.set_corner_radius_all(6)
@@ -195,11 +197,18 @@ func _row(m: Radio.Message, live: bool) -> Control:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
 	var badge := Control.new()
-	badge.custom_minimum_size = Vector2(BADGE_PX, BADGE_PX)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col: Color = sp.color
 	var lab := str(sp.label)
-	badge.draw.connect(func() -> void: draw_badge(badge, badge.size * 0.5, BADGE_PX * 0.5, col, lab))
+	var crew: Crew = sp.crew
+	if crew != null:
+		# 분대가 말한 무전: 아래 팀 초상과 같은 작은 카드 (분대 색 띠 + 헬멧 + 짧은 이름 — 2026-12-22 사용자: 아래 분대 아이콘과 맞춰 볼 수 있게)
+		var helmet := SpriteArt.helmet_color(sim.units.squads[crew.squad_id].type)
+		badge.custom_minimum_size = Vector2(CARD_PX.x, CARD_PX.y)
+		badge.draw.connect(func() -> void: draw_card(badge, Rect2(Vector2.ZERO, badge.size), col, helmet, lab))
+	else:
+		badge.custom_minimum_size = Vector2(BADGE_PX, BADGE_PX)
+		badge.draw.connect(func() -> void: draw_badge(badge, badge.size * 0.5, BADGE_PX * 0.5, col, lab))
 	row.add_child(badge)
 	var who := str(sp.name)
 	if m.receiver != CommandSystem.COMMANDER:
@@ -232,6 +241,28 @@ func _label(text: String, color: Color, strong: bool) -> Label:
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		l.add_theme_constant_override("outline_size", 2)
 	return l
+
+
+## 작은 분대 카드: 아래 팀 초상(TeamStrip) 카드와 같은 모양 — 어두운 판 + 위쪽 분대 색 띠 + 헬멧 + 이름 칸
+static func draw_card(ci: CanvasItem, r: Rect2, color: Color, helmet: Color, label: String) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = TeamStrip.CARD_BG
+	bg.set_corner_radius_all(5)
+	bg.set_border_width_all(1)
+	bg.border_color = TeamStrip.CARD_EDGE
+	ci.draw_style_box(bg, r)
+	var band := StyleBoxFlat.new()
+	band.bg_color = color
+	band.corner_radius_top_left = 5
+	band.corner_radius_top_right = 5
+	ci.draw_style_box(band, Rect2(r.position, Vector2(r.size.x, 5.0)))
+	TeamStrip.draw_helmet(ci, r.position + Vector2(r.size.x * 0.5, 15.0), 8.5, helmet)
+	var chip := Rect2(r.position + Vector2(2, r.size.y - 12.0), Vector2(r.size.x - 4, 10.0))
+	ci.draw_rect(chip, TeamStrip.CHIP_BG)
+	var font := ThemeDB.fallback_font
+	var fs := 9 if label.length() <= 3 else 8
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	ci.draw_string(font, Vector2(chip.get_center().x - w * 0.5, chip.get_center().y + fs * 0.38), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
 ## 말한 쪽 배지: 어두운 테두리 + 분대 색 원 + 짧은 이름 (아래 팀 초상과 같은 모양)

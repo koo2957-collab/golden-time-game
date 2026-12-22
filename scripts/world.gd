@@ -220,6 +220,7 @@ func _ready() -> void:
 	hud.card_ui.peek_requested.connect(_jump_to_crew)
 	hud.card_ui.focus_changed.connect(_on_radio_focus)
 	hud.card_ui.focus_point = _crew_screen_point
+	hud.card_ui.blocked = hud.panel_rects
 	# 알림 칩: 누르면 그 자리로, 뜰 때 지도에 표시 (2026-11-27 사용자 결정)
 	hud.notice_feed.jump.connect(_jump_to_spot)
 	hud.notice_feed.placed.connect(selection.notice_ping)

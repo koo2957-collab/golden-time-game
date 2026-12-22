@@ -31,6 +31,7 @@ var smoke_redraw_ms := 100
 ## 무전한 분대 보여 주기: 가장 작은 배율·옮겨 가는 시간(초)
 var radio_focus_zoom := 1.15
 var radio_blink_hz := 1.5
+var radio_body_alpha := 0.7
 var radio_focus_s := 0.4
 ## 흑백 바탕을 다른 바탕·틱과 겹치지 않게 미룰 수 있는 가장 긴 시간 (실제 ms)
 var base_spread_max_ms := 200
@@ -189,6 +190,7 @@ func apply(data: Dictionary) -> void:
 	radio_focus_zoom = float(_value(data, "radio_focus_zoom", radio_focus_zoom))
 	radio_focus_s = float(_value(data, "radio_focus_s", radio_focus_s))
 	radio_blink_hz = float(_value(data, "radio_blink_hz", radio_blink_hz))
+	radio_body_alpha = float(_value(data, "radio_body_alpha", radio_body_alpha))
 	base_spread_max_ms = int(_value(data, "base_spread_max_ms", base_spread_max_ms))
 	cull_side_m = float(_value(data, "cull_side_m", cull_side_m))
 	cull_tall_m = float(_value(data, "cull_tall_m", cull_tall_m))

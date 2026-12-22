@@ -483,14 +483,38 @@ func _set_focus(crew_id: int) -> void:
 	focus_changed.emit(crew_id)
 
 
-## 무전한 분대를 세울 화면 자리: 장면(먹물) 오른쪽 빈 곳 가운데. 오른쪽이 좁으면(작은 화면) 화면 오른쪽 위 1/4
+## 무전한 분대를 세울 화면 자리: 장면(먹물) 오른쪽 기둥에서 떠 있는 창(오른쪽 위 분대 명령 칸 등 — blocked)을 피한 가장 긴 빈 곳 가운데
+## (2026-12-22 사용자: 오른쪽 위 명령 칸에 대원이 가려진다). 오른쪽이 좁으면(작은 화면) 화면 오른쪽 위 1/4
+var blocked := Callable()
+
+
 func focus_spot() -> Vector2:
 	var k := _panel.scale.x
 	var right := _panel.position.x + SCENE.x * k
 	var free := size.x - right
-	if free >= 180.0:
-		return Vector2(right + free * 0.5, size.y * 0.46)
-	return Vector2(size.x * 0.75, size.y * 0.25)
+	if free < 180.0:
+		return Vector2(size.x * 0.75, size.y * 0.25)
+	var cx := right + free * 0.5
+	# 기둥 위아래 여유: 위 시계 줄·아래 명령 막대
+	var top := 70.0
+	var bottom := size.y - 90.0
+	var cuts: Array = []
+	if blocked.is_valid():
+		for r: Rect2 in blocked.call():
+			# 기둥 가운데 ±80px 에 걸치는 창만
+			if r.position.x < cx + 80.0 and r.end.x > cx - 80.0:
+				cuts.append([r.position.y - 10.0, r.end.y + 10.0])
+	cuts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var best := [top, bottom]
+	var best_len := -1.0
+	var y := top
+	for c: Array in cuts + [[bottom, bottom]]:
+		var y1 := minf(float(c[0]), bottom)
+		if y1 - y > best_len:
+			best_len = y1 - y
+			best = [y, y1]
+		y = maxf(y, float(c[1]))
+	return Vector2(cx, (float(best[0]) + float(best[1])) * 0.5)
 
 
 ## 이름 줄 "진압1 · 소방위 최현수"에서 사람 부분만 ("소방위 최현수")

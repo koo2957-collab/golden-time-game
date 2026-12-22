@@ -1307,3 +1307,19 @@ func update_perf(sim_ms: float) -> void:
 	_perf.text = "성능 (F12)  %d fps · 프레임 %.1fms · 시뮬레이션 %.1fms · 그리기 %d · 메모리 %dMB" % [fps,
 		1000.0 / maxf(1.0, fps), sim_ms, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)]
+
+
+## 지금 화면에 떠 있는 창(패널)들의 자리 — 무전한 분대를 그 창에 가리지 않는 곳에 세울 때 (CardUi.focus_spot, 2026-12-22).
+## 무전 장면 자신과 화면 전체를 덮는 것은 빼고, 보이는 PanelContainer 만
+func panel_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var full := get_viewport().get_visible_rect().size
+	for n in find_children("*", "PanelContainer", true, false):
+		var p := n as PanelContainer
+		if not p.is_visible_in_tree() or card_ui.is_ancestor_of(p):
+			continue
+		var r := p.get_global_rect()
+		if r.size.x <= 4.0 or r.size.y <= 4.0 or r.size.x >= full.x * 0.8:
+			continue
+		out.append(r)
+	return out

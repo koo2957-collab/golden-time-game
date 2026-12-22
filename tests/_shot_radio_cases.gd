@@ -61,6 +61,9 @@ func _run() -> void:
 				ff.pos = Vector2(spot) + Vector2(0.5 + k * 0.6, 0.5)
 				ff.prev_pos = ff.pos
 				ff.path.clear()
+		# 실제 게임처럼 조를 골라 오른쪽 명령 칸을 띄운 채
+		var ids: Array[int] = [crew.id]
+		world.selection._set_selection(ids)
 		# 밖을 보고 있다가
 		world.set_view_level(1, true)
 		for i in 20:

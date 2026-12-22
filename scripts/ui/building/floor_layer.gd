@@ -8846,6 +8846,22 @@ static func vehicle_of_crew(p_sim: SimWorld, c: Crew) -> Vehicle:
 	return list[0] if not list.is_empty() else null
 
 
+## 무전하고 있는 조원 몸이 노랗게 번쩍인다 (2026-12-22 사용자: 테두리만으로는 깜빡이는 줄 모른다) — 노란빛을 입힌 몸 그림을 맨 위에 겹친다
+## (연기·차 뒤에서도 보인다). 차에 탄 조는 차 테두리가 맡는다
+func _draw_radio_body(ci: CanvasItem) -> void:
+	var c := sim.units.get_crew(radio_crew) if radio_crew >= 0 else null
+	if c == null or c.leader.aboard:
+		return
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * stack.params.radio_blink_hz)
+	var glow := Color(stack.params.select_color.lightened(0.35), stack.params.radio_body_alpha * pulse)
+	if glow.a < 0.02:
+		return
+	var alpha := sim.clock.alpha()
+	for ff in c.members():
+		if ff.level == level and not ff.aboard:
+			_draw_person_mark(ci, ff, c, glow, alpha)
+
+
 ## 무전기 아이콘 (조장 머리 위): 노란 원 + 무전기 몸통·안테나·소리 선, 깜빡임
 func _draw_radio_icon(ci: CanvasItem) -> void:
 	var c := sim.units.get_crew(radio_crew) if radio_crew >= 0 else null
@@ -8988,6 +9004,7 @@ func _draw_badges() -> void:
 		return
 	var ci := _badge_layer
 	if not thermal and not ghost and not skip_live:
+		_draw_radio_body(ci)
 		_draw_radio_icon(ci)
 	for which: String in _badge_items:
 		for it: Dictionary in _badge_items[which]:

@@ -117,7 +117,10 @@ static func murk_num(key: String, fallback: float) -> float:
 
 ## 연기 진하기 op 만큼 연기 색 쪽으로 섞고 옅게 (방 안 대원이 연기에 묻히는 것과 같은 값)
 static func murk_color(col: Color, op: float, smoke: Color) -> Color:
-	var c := col.lerp(Color(smoke, col.a), clampf(op, 0.0, 1.0) * murk_num("smoke_tint", 0.6))
+	# 연기 속에서는 흰빛 대신 물 파랑 — 빛줄기가 아니라 물로 읽히게 (2026-12-22 같은 날 고침)
+	var wc: Array = (cfg().get("murk", {}) as Dictionary).get("value", {}).get("water_tint_color", [0.42, 0.74, 1.0])
+	var c := col.lerp(Color(float(wc[0]), float(wc[1]), float(wc[2]), col.a), clampf(op, 0.0, 1.0) * murk_num("water_tint", 0.6))
+	c = c.lerp(Color(smoke, col.a), clampf(op, 0.0, 1.0) * murk_num("smoke_tint", 0.25))
 	c.a = col.a * (1.0 - clampf(op, 0.0, 1.0) * murk_num("alpha_cut", 0.45))
 	return c
 

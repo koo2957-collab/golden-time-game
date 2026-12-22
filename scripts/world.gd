@@ -218,6 +218,8 @@ func _ready() -> void:
 	hud.card_ui.scene_changed.connect(_on_radio_scene)
 	# 무전한 조: 지도 위 표시 · 현장 보기(Space)로 그 조에게 (2026-11-27 사용자 결정)
 	hud.card_ui.peek_requested.connect(_jump_to_crew)
+	hud.card_ui.focus_changed.connect(_on_radio_focus)
+	hud.card_ui.focus_point = _crew_screen_point
 	# 알림 칩: 누르면 그 자리로, 뜰 때 지도에 표시 (2026-11-27 사용자 결정)
 	hud.notice_feed.jump.connect(_jump_to_spot)
 	hud.notice_feed.placed.connect(selection.notice_ping)
@@ -995,6 +997,67 @@ func _on_radio_scene(open: bool) -> void:
 		decision_times.append((Time.get_ticks_msec() - _scene_open_ms) / 1000.0)
 		_scene_open_ms = -1
 	_sync_hold()
+
+
+## 무전한 분대 보여 주기 (2026-12-22 사용자 결정 ②): 무전 장면이 뜨면 원래 화면(층·안팎·위치·배율)을 기억하고, 그 분대를
+## 먹물 장면 오른쪽 빈 곳(CardUi.focus_spot)에 오게 확대해 옮긴다. 다음 카드가 다른 분대면 그리로, 장면이 닫히면 원래 화면으로.
+## 배율·시간은 data/ui/view_params.json radio_focus_zoom·radio_focus_s
+var _radio_saved: Dictionary = {}
+var _radio_tween: Tween
+
+
+func _on_radio_focus(crew_id: int) -> void:
+	if sim == null or view_mode != ViewMode.ISO:
+		return
+	var t := iso_view.params.radio_focus_s
+	if _radio_tween != null:
+		_radio_tween.kill()
+		_radio_tween = null
+	if crew_id < 0:
+		if _radio_saved.is_empty():
+			return
+		var back := _radio_saved
+		_radio_saved = {}
+		if int(back.level) != view_level or bool(back.exterior) != exterior_view:
+			set_view_level(int(back.level), bool(back.exterior))
+		_glide_camera(back.pos, back.zoom, t)
+		return
+	var c := sim.units.get_crew(crew_id)
+	if c == null or c.leader.aboard:
+		return
+	if _radio_saved.is_empty():
+		_radio_saved = {"pos": camera.position, "zoom": camera.zoom, "level": view_level, "exterior": exterior_view}
+	_stop_glide()
+	_following = false
+	var outdoors := _outdoors(c.leader.level, c.leader.pos)
+	if c.leader.level != view_level or outdoors != exterior_view:
+		set_view_level(c.leader.level, outdoors)
+	var z := maxf(camera.zoom.x, iso_view.params.radio_focus_zoom)
+	var world_pt := iso_view.sound_point(c.leader.level, c.leader.pos)
+	# 그 점이 화면의 spot 에 오게: 카메라 가운데 = 점 - (spot - 화면 가운데) / 배율
+	var spot := hud.card_ui.focus_spot()
+	var target := world_pt - (spot - get_viewport_rect().size * 0.5) / z
+	_glide_camera(target, Vector2(z, z), t)
+
+
+func _glide_camera(pos: Vector2, zoom: Vector2, t: float) -> void:
+	if t <= 0.0:
+		camera.zoom = zoom
+		camera.position = pos
+		camera._clamp()
+		return
+	_radio_tween = create_tween().set_parallel(true)
+	_radio_tween.tween_property(camera, "zoom", zoom, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_radio_tween.tween_property(camera, "position", pos, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## 조장의 화면 좌표 (보는 층·안팎이 그 조와 다르면 Vector2.INF)
+func _crew_screen_point(crew_id: int) -> Vector2:
+	var c := sim.units.get_crew(crew_id) if sim != null else null
+	if c == null or c.leader.aboard or view_mode != ViewMode.ISO:
+		return Vector2.INF
+	var pt := iso_view.sound_point(c.leader.level, c.leader.pos)
+	return (pt - camera.get_screen_center_position()) * camera.zoom + get_viewport_rect().size * 0.5
 
 
 ## 무전 기록·팀 초상: 그 조로 화면 이동 (층도 바꾼다)

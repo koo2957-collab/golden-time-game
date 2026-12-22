@@ -28,6 +28,9 @@ var base_redraw_ms := 200
 var neighbor_redraw_ms := 200
 ## 지금 층 색 겹의 연기 판을 다시 그리는 간격 (실제 ms, 2026-12-22 성능)
 var smoke_redraw_ms := 100
+## 무전한 분대 보여 주기: 가장 작은 배율·옮겨 가는 시간(초)
+var radio_focus_zoom := 1.6
+var radio_focus_s := 0.4
 ## 흑백 바탕을 다른 바탕·틱과 겹치지 않게 미룰 수 있는 가장 긴 시간 (실제 ms)
 var base_spread_max_ms := 200
 ## 외부 화면 화면 밖 건너뛰기 여유 (m, 2026-12-20 성능): 좌우 / 아래쪽(위로 솟은 물체 높이)
@@ -182,6 +185,8 @@ func apply(data: Dictionary) -> void:
 	base_redraw_ms = int(_value(data, "base_redraw_ms", base_redraw_ms))
 	neighbor_redraw_ms = int(_value(data, "neighbor_redraw_ms", neighbor_redraw_ms))
 	smoke_redraw_ms = int(_value(data, "smoke_redraw_ms", smoke_redraw_ms))
+	radio_focus_zoom = float(_value(data, "radio_focus_zoom", radio_focus_zoom))
+	radio_focus_s = float(_value(data, "radio_focus_s", radio_focus_s))
 	base_spread_max_ms = int(_value(data, "base_spread_max_ms", base_spread_max_ms))
 	cull_side_m = float(_value(data, "cull_side_m", cull_side_m))
 	cull_tall_m = float(_value(data, "cull_tall_m", cull_tall_m))

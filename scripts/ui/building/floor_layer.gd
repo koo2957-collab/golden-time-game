@@ -207,6 +207,17 @@ var _mark_occluded: Node2D
 var _ghost_style_applied := "outline"
 ## 이번 그림에서 사람을 덮을 만큼 연기가 짙고 낮게 깔린 방 (Compartment.index → true)
 var _smoky := {}
+## 그림 명령이 그릴 판 (2026-12-22 성능): 평소 self, 연기 판(_smoke_node)·위 판(_over_node)을 다시 그리는 동안만 그 판
+var _ci: CanvasItem = self
+## 지금 층 색 겹의 연기 (2026-12-22 사용자: 내부 화면이 뚝뚝 끊긴다 — 연기 그리기가 매 프레임 7~13ms):
+## 연기는 천천히 흐르므로 따로 떼어 smoke_redraw_ms 마다만 다시 그린다 (시뮬레이션 틱이 든 프레임은 피한다).
+## 위 판은 연기 위에 오는 것(불빛 등·물줄기·폭발)을 매 프레임 그린다. 둘 다 색 겹(ghost_mode 4)에서만 쓴다
+var _smoke_node: Node2D
+var _over_node: Node2D
+var _smoke_ms := -1000000
+var _smoke_key: Array = []
+var _smoke_glow: Array = []
+var _frame_tick := -1
 ## 연기 상자 화면 윤곽 (진하기가 smoke_outline_opacity 이상인 방) — 그 안에 든 사람은 테두리로
 var _smoke_hulls: Array[PackedVector2Array] = []
 ## 지금 그리는 방에 걸린 송풍기 걷힘 구역 (VentSystem.clear_zones)
@@ -683,7 +694,7 @@ func _draw_shell() -> void:
 			_flush_tex()
 		else:
 			_quad(nr[0], nr[1], nr[2], nr[3], Color(neighbor.darkened(0.15), 1.0))
-		draw_polyline(PackedVector2Array([nr[0], nr[1], nr[2], nr[3], nr[0]]), SHELL_LINE, 1.0)
+		_ci.draw_polyline(PackedVector2Array([nr[0], nr[1], nr[2], nr[3], nr[0]]), SHELL_LINE, 1.0)
 	_prof_mark("외관:이웃 지붕")
 	# 외벽 면·층 띠·창틀은 저장해 둔 그림을 다시 보내고(바뀌었을 때만 다시 만든다), 유리 색·창 안 불꽃만 매 프레임 (2026-12-20 성능)
 	var key := _shell_cache_key(faces)
@@ -694,7 +705,7 @@ func _draw_shell() -> void:
 	_draw_shell_cached()
 	_prof_mark("외관:묶음 보내기")
 	for t: Array in _shell_cache.get("texts", []):
-		draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
+		_ci.draw_string(font, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, t[2], t[3])
 	_draw_shop_signs()
 	_prof_mark("외관:글자·간판")
 	_draw_shell_overlays(faces, wall)
@@ -772,7 +783,7 @@ func _build_shell_cache(faces: Array[String], wall: Color, band: Color, corner: 
 
 ## 저장한 외관 그림 + 매 프레임 바뀌는 유리 색을 예전과 같은 순서로: 창 안 불꽃 → 외벽 사진 → 벽·띠·무늬 → 유리 → 난간 → 선
 func _draw_shell_cached() -> void:
-	var ci := get_canvas_item()
+	var ci := _ci.get_canvas_item()
 	for d: Dictionary in _shell_dyn:
 		_draw_window_inner_fire(d.o, d.face, d.a, d.b, d.g0, d.g1)
 	var tx: Array = _shell_cache.get("tx", [])
@@ -808,9 +819,9 @@ func _draw_shell_cached() -> void:
 		RenderingServer.canvas_item_add_triangle_array(ci, _shell_cache.over_idx, _shell_cache.over_pts, _shell_cache.over_cols)
 	var lines: Array = _shell_cache.get("lines", [])
 	if not lines.is_empty() and not (lines[0] as PackedVector2Array).is_empty():
-		draw_multiline_colors(lines[0], lines[1], 1.5)
+		_ci.draw_multiline_colors(lines[0], lines[1], 1.5)
 	if not shine.is_empty():
-		draw_multiline_colors(shine, shine_cols, 1.5)
+		_ci.draw_multiline_colors(shine, shine_cols, 1.5)
 
 
 ## 외벽 위에 매 프레임 그리는 것: 창 상태 표시·옥상·연기 기둥·표시·층 가리킴
@@ -870,7 +881,7 @@ func _wall_tex(name: String, p0: Vector2, p1: Vector2, along0: float, h0: float,
 
 func _flush_tex() -> void:
 	if not _tx_pts.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tx_idx, _tx_pts, _tx_cols, _tx_uvs,
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), _tx_idx, _tx_pts, _tx_cols, _tx_uvs,
 			PackedInt32Array(), PackedFloat32Array(), SurfaceArt.texture().get_rid())
 	_tx_pts.clear()
 	_tx_uvs.clear()
@@ -912,8 +923,8 @@ func _draw_shop_signs() -> void:
 		var pts := PackedVector2Array([_face_point(face, u0, hb), _face_point(face, u1, hb - drop), _face_point(face, u1, ht - drop), _face_point(face, u0, ht)])
 		var board: Color = THERMAL_STRUCTURE.lightened(0.15) if thermal else (_facade.get("sign_board", Color.WHITE) as Color)
 		var edge: Color = SHELL_LINE if thermal else (_facade.get("sign_edge", Color.NAVY_BLUE) as Color)
-		draw_colored_polygon(pts, board)
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), edge, 1.5)
+		_ci.draw_colored_polygon(pts, board)
+		_ci.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), edge, 1.5)
 		var text := str(sg.get("text", ""))
 		if thermal or text == "":
 			continue
@@ -930,9 +941,9 @@ func _draw_shop_signs() -> void:
 		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		# 글자를 벽면 방향으로 기울인다 (가로축 = 면을 따라, 세로축 = 화면 세로 — 벽에 쓴 글씨처럼)
 		var along := (pts[1] - pts[0]).normalized()
-		draw_set_transform_matrix(Transform2D(along, Vector2(0, 1), mid))
-		draw_string(font, Vector2(-tw * 0.5, size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, _facade.get("sign_text", Color.BLUE) as Color)
-		draw_set_transform_matrix(Transform2D.IDENTITY)
+		_ci.draw_set_transform_matrix(Transform2D(along, Vector2(0, 1), mid))
+		_ci.draw_string(font, Vector2(-tw * 0.5, size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, _facade.get("sign_text", Color.BLUE) as Color)
+		_ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## 간판이 붙은 외관 면 (간판 칸이 외관 범위 끝에 닿은 쪽 — 남·동을 먼저 본다)
@@ -978,8 +989,8 @@ func _draw_fallen_signs() -> void:
 		var pts := PackedVector2Array([proj.to_screen(c - half - d - tilt, 0.04), proj.to_screen(c + half - d + tilt, 0.04),
 			proj.to_screen(c + half + d + tilt, 0.04), proj.to_screen(c - half + d - tilt, 0.04)])
 		var board: Color = THERMAL_STRUCTURE.lightened(0.15) if thermal else (_facade.get("sign_board", Color.WHITE) as Color).darkened(0.25)
-		draw_colored_polygon(pts, board)
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), _facade.get("sign_edge", Color.NAVY_BLUE) as Color, 1.5)
+		_ci.draw_colored_polygon(pts, board)
+		_ci.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), _facade.get("sign_edge", Color.NAVY_BLUE) as Color, 1.5)
 
 
 ## 층 고르기 (P4-5): 마우스를 올린 층의 외벽 테두리를 노랗게 (SelectionController가 hover_floor를 정한다)
@@ -995,7 +1006,7 @@ func _draw_floor_hover() -> void:
 			_fill(poly, Color(PlanStyle.ENTRY_POINT, 0.18 * glow))
 			var loop := poly.duplicate()
 			loop.append(poly[0])
-			draw_polyline(loop, Color(PlanStyle.ENTRY_POINT, 0.95), 3.0)
+			_ci.draw_polyline(loop, Color(PlanStyle.ENTRY_POINT, 0.95), 3.0)
 		# 이름은 남쪽 면 가운데 (긴 건물에서도 마우스 가까이)
 		var s: PackedVector2Array = _band_polys(float(band[1]), float(band[2]))[0]
 		var at := (s[0] + s[1] + s[2] + s[3]) * 0.25
@@ -1003,8 +1014,8 @@ func _draw_floor_hover() -> void:
 		var font := PlanStyle.font()
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		# 벽 위에서도 읽히게 어두운 바탕
-		draw_rect(Rect2(at + Vector2(-w * 0.5 - 8.0, -14.0), Vector2(w + 16.0, 26.0)), Color(0.04, 0.07, 0.12, 0.8))
-		draw_string(font, at + Vector2(-w * 0.5, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		_ci.draw_rect(Rect2(at + Vector2(-w * 0.5 - 8.0, -14.0), Vector2(w + 16.0, 26.0)), Color(0.04, 0.07, 0.12, 0.8))
+		_ci.draw_string(font, at + Vector2(-w * 0.5, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 
 
 ## 외부 보기의 층 띠 [층, 아래 높이, 위 높이] (1층 포함, 줄여 그린 층 제외)
@@ -1056,7 +1067,7 @@ func _draw_roof(wall: Color) -> void:
 			segs.append(proj.to_screen(Vector2(u, fp.end.y), top0))
 			u += rib
 		if not segs.is_empty() and rib * 35.0 * _view_scale() >= float(_facade.min_mark_px):
-			draw_multiline(segs, _facade.line, 1.0)
+			_ci.draw_multiline(segs, _facade.line, 1.0)
 	# 뒤쪽 두 면 난간의 안쪽 면이 보인다 (안쪽은 반대 방향을 보므로 앞쪽 짝 면의 음영)
 	var front := _front_faces()
 	for f: String in ["S", "E", "N", "W"]:
@@ -1084,8 +1095,8 @@ func _draw_roof(wall: Color) -> void:
 	var rim := _tile_rect(fp, _shell_top)
 	# 난간 위 두겁 (흰 띠)
 	if not thermal:
-		draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), _facade.get("roof_cap", Color.WHITE), 3.0, true)
-	draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), SHELL_LINE, 1.0)
+		_ci.draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), _facade.get("roof_cap", Color.WHITE), 3.0, true)
+	_ci.draw_polyline(PackedVector2Array([rim[0], rim[1], rim[2], rim[3], rim[0]]), SHELL_LINE, 1.0)
 
 
 ## 화면 배율 (카메라 확대 포함) — 멀리서 보면 무늬를 생략한다
@@ -1196,9 +1207,9 @@ func _facade_marks(pt: Callable, a: float, b: float, h0: float, h1: float, shade
 			_mark_quad(light[i], light[i + 1], light_col)
 		return
 	if not segs.is_empty():
-		draw_multiline(PackedVector2Array(segs), col, 1.0)
+		_ci.draw_multiline(PackedVector2Array(segs), col, 1.0)
 	if not light.is_empty():
-		draw_multiline(PackedVector2Array(light), light_col, 1.0)
+		_ci.draw_multiline(PackedVector2Array(light), light_col, 1.0)
 
 
 ## 무늬 선 하나를 얇은 사각형으로 (묶어 그릴 때 면과 같은 순서를 지키려고)
@@ -1313,7 +1324,7 @@ func _draw_window_inner_fire(o: Opening, face: String, a: float, b: float, g0: f
 	var du := clampf((b - a) * sim.building.cell_size_m / maxf(1.0, float(fm.get("tile_m", 4.0))), 0.05, 0.9)
 	var u0 := fposmod(float(o.index) * 0.37, 1.0 - du)
 	var fk := _vent_k(sim.fire.comps[o.room_a])
-	FxArt.draw_flip(self, FxArt.fire_wall, "fire_wall", PackedVector2Array([_face_point(face, a, g1), _face_point(face, b, g1),
+	FxArt.draw_flip(_ci, FxArt.fire_wall, "fire_wall", PackedVector2Array([_face_point(face, a, g1), _face_point(face, b, g1),
 		_face_point(face, b, g0), _face_point(face, a, g0)]), Vector2(u0, 0.3), Vector2(u0 + du, 1.0),
 		Color(1, 1, 1, lerpf(0.45, 1.0, fk)), o.index)
 
@@ -1370,11 +1381,11 @@ func _draw_window_signs(w: Dictionary, h0: float, fh: float) -> void:
 		var st := SmokeLook.style()
 		var sc: Array = st.get("bd_stain_color", [0.08, 0.06, 0.04, 0.6])
 		var stain := Color(float(sc[0]), float(sc[1]), float(sc[2]), float(sc[3]))
-		draw_colored_polygon(PackedVector2Array([_face_point(w.face, a, g1), _face_point(w.face, b, g1), _face_point(w.face, b, g0),
+		_ci.draw_colored_polygon(PackedVector2Array([_face_point(w.face, a, g1), _face_point(w.face, b, g1), _face_point(w.face, b, g0),
 			_face_point(w.face, a, g0)]), stain)
 		for k in 3:
 			var x := lerpf(a, b, 0.25 + 0.25 * k)
-			draw_line(_face_point(w.face, x, g1), _face_point(w.face, x + 0.04, lerpf(g1, g0, 0.55 + 0.12 * k)),
+			_ci.draw_line(_face_point(w.face, x, g1), _face_point(w.face, x + 0.04, lerpf(g1, g0, 0.55 + 0.12 * k)),
 				Color(stain.darkened(0.5), minf(1.0, stain.a + 0.25)), 2.0)
 	# 화염 분출: 불난 방(확인한 불)의 열린·깨진 창 위로 불꽃이 넘실댄다
 	# (구운 불꽃 그림이 있으면 _draw_vent_flame 이 방의 상태에 맞는 크기로 그린다 — 4단계, 2026-11-25)
@@ -1395,12 +1406,12 @@ func _draw_window_signs(w: Dictionary, h0: float, fh: float) -> void:
 		var foot := _face_point(w.face, along, g0)
 		var body_h := (g1 - g0) * IsoProjection.PX_PER_M * 0.75
 		var head := foot + Vector2(0, -body_h)
-		draw_line(foot, head + Vector2(0, 6), PERSON_BODY, 6.0)
-		draw_circle(head, 4.5, Color("f5d0a9"))
+		_ci.draw_line(foot, head + Vector2(0, 6), PERSON_BODY, 6.0)
+		_ci.draw_circle(head, 4.5, Color("f5d0a9"))
 		# 손을 흔든다
 		var wave := sin(t * 6.0 + v.id) * 5.0
-		draw_line(head + Vector2(0, 8), head + Vector2(9 + wave * 0.3, -6 + wave), PERSON_BODY, 2.5)
-		draw_arc(head + Vector2(0, body_h * 0.4), body_h * 0.75, 0.0, TAU, 20, PERSON_MARK, 1.5)
+		_ci.draw_line(head + Vector2(0, 8), head + Vector2(9 + wave * 0.3, -6 + wave), PERSON_BODY, 2.5)
+		_ci.draw_arc(head + Vector2(0, body_h * 0.4), body_h * 0.75, 0.0, TAU, 20, PERSON_MARK, 1.5)
 
 
 ## 외관 창의 구조요청 사람: 구운 그림(창가는 손 흔들기 wave — 창밖을 보고, 쓰러졌으면 그리지 않음)을 줄인 층 높이에 맞춰 줄이고,
@@ -1417,7 +1428,7 @@ func _draw_window_victim(v: Victim, w: Dictionary, a: float, b: float, h0: float
 	var inward := proj.to_screen(-n * WAVE_SILL_IN_CELLS, 0.0) - proj.to_screen(Vector2.ZERO, 0.0)
 	var feet := _face_point(w.face, along, h0) + inward * size
 	var cut := _face_point(w.face, along, g0).y
-	return art.draw_above(self, anim, SpriteArt.dir8(n), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), feet, cut, Color.WHITE, size)
+	return art.draw_above(_ci, anim, SpriteArt.dir8(n), SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5), feet, cut, Color.WHITE, size)
 
 
 ## 창 가까이(2칸 안)에 있는, 밖에서 보이는(발견했거나 지금 보이는) 구조대상자
@@ -1474,9 +1485,9 @@ func _draw_window_fire(key: int, base: Vector2, half: float, rise: float, t: flo
 		var f := fmod(k / 3.0 + t * 0.6 + key * 0.13, 1.0)
 		var pos := base + Vector2(sin(t * 2.0 + k + key) * half * 0.2, -rise * (0.15 + f * 0.9))
 		var size := half * (1.6 + f * 1.2)
-		if not FxArt.draw_puff(self, pos, size, FxArt.PUFF_FIRE, key + k, Color(1, 1, 1, 0.85 * (1.0 - f * f))):
+		if not FxArt.draw_puff(_ci, pos, size, FxArt.PUFF_FIRE, key + k, Color(1, 1, 1, 0.85 * (1.0 - f * f))):
 			return false
-	FxArt.draw_flame(self, base, half * 2.2, rise * 1.1, key * 5 + 1)
+	FxArt.draw_flame(_ci, base, half * 2.2, rise * 1.1, key * 5 + 1)
 	return true
 
 
@@ -1512,8 +1523,8 @@ func _draw_shell_plumes() -> void:
 				var pos := proj.to_screen(at, base + f * 2.5) + Vector2(sin(t + k) * 6.0, 0)
 				var r := (8.0 + f * 18.0) * (0.6 + 0.4 * strength)
 				var a := PlanStyle.SMOKE_PLUME.a * (1.0 - f) * strength
-				if not FxArt.draw_puff(self, pos, r * 3.2, FxArt.PUFF_BLACK, k + int(t), Color(0.55, 0.55, 0.58, a * 1.6)):
-					draw_circle(pos, r, Color(PlanStyle.SMOKE_PLUME, a))
+				if not FxArt.draw_puff(_ci, pos, r * 3.2, FxArt.PUFF_BLACK, k + int(t), Color(0.55, 0.55, 0.58, a * 1.6)):
+					_ci.draw_circle(pos, r, Color(PlanStyle.SMOKE_PLUME, a))
 
 
 ## 건물 안 조·발견한 구조대상자를 그 층 높이에 표식으로 (벽 너머 위치를 알려 준다)
@@ -1529,11 +1540,11 @@ func _draw_shell_markers() -> void:
 		var at := proj.to_screen(ff.pos, h)
 		var squad := sim.units.squads[ff.squad_id]
 		if crew.id in selection.selected:
-			draw_arc(at, 13.0, 0.0, TAU, 24, PlanStyle.SELECTION, 2.5)
-		draw_circle(at, 10.0, Color(squad.color, 0.95))
-		draw_arc(at, 10.0, 0.0, TAU, 24, Color.WHITE, 1.5)
-		draw_string(font, at + Vector2(-10, 5), str(crew.number), HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color.WHITE)
-		draw_string(font, at + Vector2(-50, -14), squad.name, HORIZONTAL_ALIGNMENT_CENTER, 100, 11, Color("e2e8f0"))
+			_ci.draw_arc(at, 13.0, 0.0, TAU, 24, PlanStyle.SELECTION, 2.5)
+		_ci.draw_circle(at, 10.0, Color(squad.color, 0.95))
+		_ci.draw_arc(at, 10.0, 0.0, TAU, 24, Color.WHITE, 1.5)
+		_ci.draw_string(font, at + Vector2(-10, 5), str(crew.number), HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color.WHITE)
+		_ci.draw_string(font, at + Vector2(-50, -14), squad.name, HORIZONTAL_ALIGNMENT_CENTER, 100, 11, Color("e2e8f0"))
 	for v in sim.rescue.victims:
 		if not v.discovered or not v.alive() or v.level == _first_level and sim.building.cell(v.level, floori(v.pos.x), floori(v.pos.y)) in BuildingData.OUTDOOR:
 			continue
@@ -1541,8 +1552,8 @@ func _draw_shell_markers() -> void:
 		if h < 0.0:
 			continue
 		var at := proj.to_screen(v.pos, h)
-		draw_circle(at, 7.0, Color("4ade80"))
-		draw_arc(at, 7.0, 0.0, TAU, 16, Color.WHITE, 1.2)
+		_ci.draw_circle(at, 7.0, Color("4ade80"))
+		_ci.draw_arc(at, 7.0, 0.0, TAU, 16, Color.WHITE, 1.2)
 
 
 ## 소리 자리 (2026-12-19 위치 소리): 그 층 그 칸이 그려지는 전역 좌표 — 외부 화면은 그 층 높이(외벽 띠 가운데), 내부 화면은 바닥.
@@ -1702,6 +1713,20 @@ static func _add_dynamic(out: Dictionary, c: Vector2i, b: BuildingData) -> void:
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _smoke_node == null:
+		# 사람·불(이 판) 다음, 다른 자식 겹(불빛 번짐·테두리·표식)보다 먼저 그린다 — 예전 순서 그대로
+		_smoke_node = Node2D.new()
+		_smoke_node.name = "Smoke"
+		_smoke_node.draw.connect(_paint_smoke)
+		add_child(_smoke_node)
+		move_child(_smoke_node, 0)
+		_over_node = Node2D.new()
+		_over_node.name = "OverSmoke"
+		_over_node.draw.connect(_paint_over)
+		add_child(_over_node)
+		move_child(_over_node, 1)
+	if ghost_mode == 4 and sim != null:
+		_schedule_smoke()
 	if _glow == null:
 		_glow = FireGlowLayer.new()
 		add_child(_glow)
@@ -1723,6 +1748,8 @@ func _process(_delta: float) -> void:
 		# 느린 PC에서는 프레임마다 틱이 바뀌어 매 프레임 다시 그렸다 → 실제 시간 간격도 지킨다 (2026-12-08 성능)
 		if _drawn_tick >= 0 and Time.get_ticks_msec() - _drawn_ms < stack.params.neighbor_redraw_ms:
 			return
+		if not _base_due():
+			return
 		_drawn_tick = tick
 		_drawn_ms = Time.get_ticks_msec()
 	elif depth == 0 and skip_live and ghost_mode == 0 and not ghost and sim != null and not _outside():
@@ -1731,14 +1758,83 @@ func _process(_delta: float) -> void:
 		# 층 배치·설정이 바뀌면 refresh()·setter 가 바로 다시 그린다
 		if sim.clock.tick == _drawn_tick or (_drawn_tick >= 0 and Time.get_ticks_msec() - _drawn_ms < stack.params.base_redraw_ms):
 			return
+		if not _base_due():
+			return
 		_drawn_tick = sim.clock.tick
 		_drawn_ms = Time.get_ticks_msec()
 	queue_redraw()
 
 
+## 흑백 바탕(벽·문·가구·바닥 색)이 실제로 바뀌었을 때만 다시 그린다 (2026-12-22 사용자: 내부 화면이 뚝뚝 끊긴다 —
+## 바탕 한 번에 약 50ms인데 바뀐 것이 없어도 0.3초마다 다시 그렸다). 바탕이 읽는 것: 이 층 칸의 시야·불 상태·본 그을음,
+## 문·창 열림·깨짐, 문 작업 진행 막대, 정보 안개 켜짐. 열화상은 온도를 그리므로 예전처럼 간격마다.
+## 또 한 프레임에 무거운 바탕은 하나만, 시뮬레이션 틱이 든 프레임은 피한다 (base_spread_max_ms 를 넘게 밀리면 그냥 그린다)
+var _base_sig := -1
+var _base_wait_ms := -1
+static var _heavy_frame := -1
+static var _heavy_tick := -1
+static var _last_seen_tick := -1
+static var _tick_frame := -1
+
+
+func _base_due() -> bool:
+	var frame := Engine.get_process_frames()
+	# 이번 프레임에 틱이 바뀌었는가 (모든 층이 같은 값을 본다)
+	if sim.clock.tick != _last_seen_tick:
+		_last_seen_tick = sim.clock.tick
+		_tick_frame = frame
+	if not thermal:
+		var sig := _base_signature()
+		if sig == _base_sig:
+			return false
+		var now := Time.get_ticks_msec()
+		if _base_wait_ms < 0:
+			_base_wait_ms = now
+		var late := now - _base_wait_ms >= stack.params.base_spread_max_ms
+		if not late and (_heavy_frame == frame or _tick_frame == frame):
+			return false
+		_base_sig = sig
+		_base_wait_ms = -1
+	_heavy_frame = frame
+	return true
+
+
+## 바탕이 읽는 상태의 지문 (C++ 배열 hash — 칸 수천 개도 마이크로초)
+func _base_signature() -> int:
+	var b := sim.building
+	var n := b.width * b.height
+	var start := sim.fire.grid.index(level, 0, 0)
+	var p := sim.perception
+	var parts := [level, p.enabled, hash(sim.fire.grid.state.slice(start, start + n))]
+	if p.enabled:
+		parts.append(hash(p.visible_now.slice(start, start + n)))
+		parts.append(hash(p.seen_burnt.slice(start, start + n)))
+	var doors := PackedInt32Array()
+	for o in sim.fire.openings:
+		if o.level == level:
+			doors.append(int(o.is_open) + int(o.broken) * 2 + int(o.locked) * 4 + int(o.forced) * 8)
+	parts.append(hash(doors))
+	for t in sim.doors.tasks:
+		parts.append(roundi(float(t.progress) / maxf(0.001, float(t.required)) * 20.0))
+	# 글자·표시: 면 확인(A면 ✓), 방 이름 색(소리 들린 방·보고된 방), 대기 장소, 떨어진 간판, 불빛 보이는 창
+	var survey := sim.command.survey
+	for face: String in sim.building.faces:
+		parts.append(survey.face_seen(face))
+	parts.append(hash(sim.rescue.heard_rooms.keys()))
+	parts.append(hash(survey.reported_rooms.keys()))
+	parts.append(hash(sim.command.resources.staging_rects()))
+	parts.append(hash(sim.falls.sign_fallen.keys()))
+	var lit := PackedInt32Array()
+	for o in survey.lit_windows():
+		lit.append(o.index)
+	parts.append(hash(lit))
+	return hash(parts)
+
+
 ## 층 배치가 바뀌었다 — 아래층도 바로 다시 그린다
 func refresh() -> void:
 	_drawn_tick = -1
+	_base_sig = -1
 	queue_redraw()
 
 
@@ -1779,7 +1875,7 @@ func _draw_layer() -> void:
 	if _mark_select:
 		_mark_select.queue_redraw()
 		_mark_occluded.queue_redraw()
-	if not _smoky.is_empty() or not _smoke_hulls.is_empty():
+	if ghost_mode != 4 and (not _smoky.is_empty() or not _smoke_hulls.is_empty()):
 		_smoky.clear()
 		_smoke_hulls.clear()
 		_smoke_outline.queue_redraw()
@@ -1818,10 +1914,10 @@ func _draw_layer() -> void:
 		if depth == 0:
 			_draw_face_labels()
 		_draw_staging()
-		SurroundDraw.draw_zones(self, proj, sim.building)
+		SurroundDraw.draw_zones(_ci, proj, sim.building)
 		_draw_fallen_signs()
 		if depth == 0 and not skip_live:
-			ZoneDraw.draw_ground(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
+			ZoneDraw.draw_ground(_ci, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
 	if not skip_live:
 		_draw_route_lines(alpha)
 	_prof_mark("구역·경로")
@@ -1930,7 +2026,7 @@ func _draw_layer() -> void:
 				if skip_live and not (item[1] is Witness or mass or crowd_i >= 0):
 					continue
 				if mass:
-					SurroundDraw.draw_chunk(self, item[1])
+					SurroundDraw.draw_chunk(_ci, item[1])
 				elif crowd_i >= 0:
 					_draw_onlooker(crowd_i)
 				elif item[1] is Dictionary:
@@ -1978,12 +2074,12 @@ func _draw_layer() -> void:
 	for e in sim.rekindle.spotted_cells():
 		if e.z == level and not _outside():
 			var ep := proj.to_screen(Vector2(e.x, e.y) + Vector2(0.5, 0.5), 0.05)
-			draw_circle(ep, 4.0, PlanStyle.EMBER)
-			draw_arc(ep, 7.0, 0.0, TAU, 16, PlanStyle.EMBER, 1.5)
+			_ci.draw_circle(ep, 4.0, PlanStyle.EMBER)
+			_ci.draw_arc(ep, 7.0, 0.0, TAU, 16, PlanStyle.EMBER, 1.5)
 	if level == _first_level and depth == 0:
 		_draw_staging_label()
-		SurroundDraw.draw_zone_labels(self, proj, sim.building)
-		ZoneDraw.draw_marks(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14, sim.clock.tick)
+		SurroundDraw.draw_zone_labels(_ci, proj, sim.building)
+		ZoneDraw.draw_marks(_ci, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14, sim.clock.tick)
 	_prof_mark("나머지")
 
 
@@ -1996,6 +2092,8 @@ var _prof_t := 0
 func _prof_start() -> void:
 	if prof_on:
 		_prof_t = Time.get_ticks_usec()
+		var who := "회:%s" % name
+		prof[who] = int(prof.get(who, 0)) + 1
 
 
 func _prof_mark(part: String) -> void:
@@ -2177,7 +2275,7 @@ func _turned_cells(objects: Dictionary, extra: Dictionary) -> Dictionary:
 func _draw_ground() -> void:
 	_update_ground_colors()
 	if thermal or DisplaySettings.low_spec or not _ground_groups.has(level):
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ground_indices[level], _ground_points[level], _ground_colors)
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), _ground_indices[level], _ground_points[level], _ground_colors)
 	else:
 		# 바깥 땅은 종류마다 무늬를 곱해 한 번씩 (2026-12-12 — 차도·마당·보도, 실내 바닥은 무늬 없이)
 		var groups: Dictionary = _ground_groups[level]
@@ -2187,12 +2285,12 @@ func _draw_ground() -> void:
 				continue
 			var tex := GroundTexture.texture(kind) if kind != "plain" else null
 			if tex == null:
-				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_points[level], _ground_colors)
+				RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), idx, _ground_points[level], _ground_colors)
 			else:
-				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_points[level], _ground_colors,
+				RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), idx, _ground_points[level], _ground_colors,
 					_ground_uvs[level], PackedInt32Array(), PackedFloat32Array(), tex.get_rid())
 	if not thermal and not _stair_colors.is_empty():
-		draw_multiline_colors(_stair_points[level], _stair_colors, 1.0)
+		_ci.draw_multiline_colors(_stair_points[level], _stair_colors, 1.0)
 	if not thermal:
 		_draw_grid_lines()
 		_draw_lane_line()
@@ -2300,7 +2398,7 @@ func _draw_ground_shadows() -> void:
 		_shade_static[key] = _build_static_shade()
 	var s: Dictionary = _shade_static[key]
 	if not (s.indices as PackedInt32Array).is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), s.indices, s.points, s.colors)
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), s.indices, s.points, s.colors)
 	_draw_furniture_shadows()
 
 
@@ -2447,7 +2545,7 @@ func _draw_furniture_shadows() -> void:
 		_furn_shadow_cols.resize(_furn_shadow_pts.size())
 		_furn_shadow_cols.fill(ShadowDraw.color("furniture_alpha"))
 	if not _furn_shadow_idx.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _furn_shadow_idx, _furn_shadow_pts, _furn_shadow_cols)
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), _furn_shadow_idx, _furn_shadow_pts, _furn_shadow_cols)
 
 
 ## 차량이 땅에 드리우는 그림자 (지상층). 차량·사람·호스보다 먼저 그린다
@@ -2463,16 +2561,16 @@ func _draw_vehicle_shadows(alpha: float) -> void:
 				and _mask_now[floori(center.y) * sim.building.width + floori(center.x)] == 0:
 			continue
 		var off := ShadowDraw.cast_offset(proj, minf(v.height_m, VEHICLE_CUT_M), sim.building.cell_size_m)
-		ShadowDraw.fill_convex(self, _lift(ShadowDraw.sweep_hull(v.footprint(center), off), 0.0), col)
+		ShadowDraw.fill_convex(_ci, _lift(ShadowDraw.sweep_hull(v.footprint(center), off), 0.0), col)
 
 
 ## 사람 발밑 그림자 (타원). 그림자 설정이 켜져 있으면 가장자리가 옅어지는 타원, 꺼져 있거나 열화상이면 예전의 또렷한 타원
 func _contact_shadow(feet: Vector2, rx: float, ry: float, plain_alpha: float) -> void:
 	if thermal or not ShadowDraw.on():
-		draw_colored_polygon(_ellipse(feet, rx, ry), Color(0, 0, 0, plain_alpha))
+		_ci.draw_colored_polygon(_ellipse(feet, rx, ry), Color(0, 0, 0, plain_alpha))
 		return
 	var k := ShadowDraw.num("contact_scale", 1.0)
-	ShadowDraw.soft_ellipse(self, feet, rx * k, ry * GROUND_RATIO * k, ShadowDraw.color("contact_alpha"))
+	ShadowDraw.soft_ellipse(_ci, feet, rx * k, ry * GROUND_RATIO * k, ShadowDraw.color("contact_alpha"))
 
 
 ## 대기1단계 장소: 차로 바닥에 점선 테두리와 이름
@@ -2481,7 +2579,7 @@ func _draw_staging() -> void:
 	for r in rects:
 		var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 		for k in 4:
-			draw_dashed_line(proj.to_screen(corners[k], 0.02), proj.to_screen(corners[(k + 1) % 4], 0.02), PlanStyle.STAGING_COLOR, 2.0, 8.0)
+			_ci.draw_dashed_line(proj.to_screen(corners[k], 0.02), proj.to_screen(corners[(k + 1) % 4], 0.02), PlanStyle.STAGING_COLOR, 2.0, 8.0)
 
 
 
@@ -2490,7 +2588,7 @@ func _draw_staging_label() -> void:
 	var rects := sim.command.resources.staging_rects()
 	if not rects.is_empty():
 		var p := proj.to_screen(Vector2(rects[0].position.x + 0.5, rects[0].end.y + 0.8), 0.02)
-		draw_string(PlanStyle.font(), p, "대기1단계 장소 (%s)" % sim.command.resources.staging_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlanStyle.STAGING_COLOR.lightened(0.3))
+		_ci.draw_string(PlanStyle.font(), p, "대기1단계 장소 (%s)" % sim.command.resources.staging_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlanStyle.STAGING_COLOR.lightened(0.3))
 
 
 func _draw_lane_line() -> void:
@@ -2502,7 +2600,7 @@ func _draw_lane_line() -> void:
 	var y := (rows.x + rows.y + 1) * 0.5
 	var x := 0
 	while x < sim.building.width:
-		draw_line(proj.to_screen(Vector2(x, y), 0.01), proj.to_screen(Vector2(x + 2, y), 0.01), PlanStyle.LANE_LINE, 2.0)
+		_ci.draw_line(proj.to_screen(Vector2(x, y), 0.01), proj.to_screen(Vector2(x + 2, y), 0.01), PlanStyle.LANE_LINE, 2.0)
 		x += 4
 
 
@@ -2510,9 +2608,9 @@ func _draw_grid_lines() -> void:
 	var b := sim.building
 	var line := Color(0, 0, 0, 0.06)
 	for x in range(0, b.width + 1, 2):
-		draw_line(proj.to_screen(Vector2(x, 0)), proj.to_screen(Vector2(x, b.height)), line, 1.0)
+		_ci.draw_line(proj.to_screen(Vector2(x, 0)), proj.to_screen(Vector2(x, b.height)), line, 1.0)
 	for y in range(0, b.height + 1, 2):
-		draw_line(proj.to_screen(Vector2(0, y)), proj.to_screen(Vector2(b.width, y)), line, 1.0)
+		_ci.draw_line(proj.to_screen(Vector2(0, y)), proj.to_screen(Vector2(b.width, y)), line, 1.0)
 
 
 func _draw_room_labels() -> void:
@@ -2524,14 +2622,14 @@ func _draw_room_labels() -> void:
 			continue
 		var r: Rect2i = room.rect
 		var center := proj.to_screen(Vector2(r.position) + Vector2(r.size) * 0.5)
-		draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 0.35), room.name, HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.ROOM_LABEL)
+		_ci.draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 0.35), room.name, HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.ROOM_LABEL)
 		if _room_searched(room.id):
-			draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 1.6), "[검색 완료]", HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.SEARCHED)
+			_ci.draw_string(font, center + Vector2(-60, LABEL_FONT_SIZE * 1.6), "[검색 완료]", HORIZONTAL_ALIGNMENT_CENTER, 120, LABEL_FONT_SIZE, PlanStyle.SEARCHED)
 		elif sim.rescue.heard_rooms.has(room.id):
 			# 벽 너머로 사람 소리를 들은 방 — 위치는 모른다 (검색해야 찾는다, 2026-11-30)
-			draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[소리: 구조대상자 있음]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
+			_ci.draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[소리: 구조대상자 있음]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
 		elif sim.command.survey.reported_rooms.has(room.id):
-			draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[제보: 구조대상자 가능]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
+			_ci.draw_string(font, center + Vector2(-90, LABEL_FONT_SIZE * 1.6), "[제보: 구조대상자 가능]", HORIZONTAL_ALIGNMENT_CENTER, 180, LABEL_FONT_SIZE, PlanStyle.REPORTED_ROOM)
 
 
 func _draw_face_labels() -> void:
@@ -2549,7 +2647,7 @@ func _draw_face_labels() -> void:
 		if anchors.has(side):
 			var p := proj.to_screen(anchors[side])
 			var seen := sim.command.survey.face_seen(face)
-			draw_string(PlanStyle.font(), p + Vector2(-50, 0), "%s면%s" % [face, " ✓" if seen else ""], HORIZONTAL_ALIGNMENT_CENTER, 100, FACE_FONT_SIZE, PlanStyle.FACE_LABEL)
+			_ci.draw_string(PlanStyle.font(), p + Vector2(-50, 0), "%s면%s" % [face, " ✓" if seen else ""], HORIZONTAL_ALIGNMENT_CENTER, 100, FACE_FONT_SIZE, PlanStyle.FACE_LABEL)
 
 
 func _draw_path(ff: Firefighter, alpha: float) -> void:
@@ -2561,7 +2659,7 @@ func _draw_path(ff: Firefighter, alpha: float) -> void:
 			break
 		points.append(proj.to_screen(Vector2(wp.x + 0.5, wp.y + 0.5), 0.02))
 	if points.size() >= 2:
-		draw_polyline(points, PlanStyle.PATH_LINE, 1.5)
+		_ci.draw_polyline(points, PlanStyle.PATH_LINE, 1.5)
 
 
 # --- 대각선 순서로 그리는 물체 ---
@@ -2610,41 +2708,41 @@ func _draw_cell_objects(x: int, y: int) -> void:
 	if not contents_seen:
 		return
 	if level == _first_level and Vector2i(x, y) in sim.building.hydrants:
-		if not draw_hydrant_sprite(self, proj, Vector2(x + 0.5, y + 0.5)):
+		if not draw_hydrant_sprite(_ci, proj, Vector2(x + 0.5, y + 0.5)):
 			_box(Vector2(x + 0.3, y + 0.3), Vector2(x + 0.7, y + 0.7), 0.0, HYDRANT_M, PlanStyle.HYDRANT_COLOR, PlanStyle.HYDRANT_COLOR)
 		var label := proj.to_screen(Vector2(x + 0.5, y + 0.5), HYDRANT_M + 0.4)
-		draw_string(PlanStyle.font(), label + Vector2(-30, 0), "소화전", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, PlanStyle.HYDRANT_COLOR.lightened(0.4))
+		_ci.draw_string(PlanStyle.font(), label + Vector2(-30, 0), "소화전", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, PlanStyle.HYDRANT_COLOR.lightened(0.4))
 	var b := sim.building
 	if level == _first_level:
 		for m in sim.falls.mats:
 			if Vector2i(m.floor()) == Vector2i(x, y):
 				_box(m - Vector2(1.2, 0.8), m + Vector2(1.2, 0.8), 0.0, 0.5, Color("fde047"), Color("facc15"))
-				draw_string(PlanStyle.font(), proj.to_screen(m, 0.9) + Vector2(-50, 0), "공기안전매트", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("fef08a"))
+				_ci.draw_string(PlanStyle.font(), proj.to_screen(m, 0.9) + Vector2(-50, 0), "공기안전매트", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("fef08a"))
 		for z in sim.falls.zones:
 			if Vector2i(z.center.floor()) == Vector2i(x, y):
 				var pts := PackedVector2Array()
 				for k in 25:
 					var a := TAU * k / 24.0
 					pts.append(proj.to_screen(z.center + Vector2(cos(a), sin(a)) * z.radius, 0.02))
-				draw_polyline(pts, Color(0.95, 0.3, 0.3, 0.8), 2.0)
-				draw_string(PlanStyle.font(), proj.to_screen(z.center, 0.1) + Vector2(-50, 0), "낙하물 위험", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color(1, 0.6, 0.6))
+				_ci.draw_polyline(pts, Color(0.95, 0.3, 0.3, 0.8), 2.0)
+				_ci.draw_string(PlanStyle.font(), proj.to_screen(z.center, 0.1) + Vector2(-50, 0), "낙하물 위험", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color(1, 0.6, 0.6))
 	if b.has_standpipe() and ((level == _first_level and Vector2i(x, y) == b.fdc) or Vector3i(x, y, level) in b.outlets):
 		var is_fdc := Vector2i(x, y) == b.fdc and level == _first_level
 		var sc := PlanStyle.STANDPIPE_COLOR
 		_box(Vector2(x + 0.2, y + 0.2), Vector2(x + 0.8, y + 0.8), 0.0, 0.8, sc, sc)
 		var sl := proj.to_screen(Vector2(x + 0.5, y + 0.5), 1.2)
 		var txt := "송수구%s" % (" (연결)" if sim.water.fdc_vehicle >= 0 else "") if is_fdc else "방수구"
-		draw_string(PlanStyle.font(), sl + Vector2(-50, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 100, 13, sc.lightened(0.4))
+		_ci.draw_string(PlanStyle.font(), sl + Vector2(-50, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 100, 13, sc.lightened(0.4))
 	if level == _first_level and Vector2i(x, y) == sim.gas.valve and sim.gas.known(sim.command.survey):
 		var gc := PlanStyle.GAS_COLOR if sim.gas.open else PlanStyle.GAS_COLOR.darkened(0.5)
 		_box(Vector2(x + 0.25, y + 0.25), Vector2(x + 0.75, y + 0.75), 0.0, 0.9, gc, gc)
 		var gl := proj.to_screen(Vector2(x + 0.5, y + 0.5), 1.3)
-		draw_string(PlanStyle.font(), gl + Vector2(-60, 0), "%s%s" % [sim.gas.valve_text, "" if sim.gas.open else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 120, 13, gc.lightened(0.4))
+		_ci.draw_string(PlanStyle.font(), gl + Vector2(-60, 0), "%s%s" % [sim.gas.valve_text, "" if sim.gas.open else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 120, 13, gc.lightened(0.4))
 	if level == _first_level and Vector2i(x, y) == sim.power.panel and sim.power.known(sim.command.survey):
 		var pc := PlanStyle.POWER_COLOR if sim.power.live else PlanStyle.POWER_COLOR.darkened(0.5)
 		_box(Vector2(x + 0.25, y + 0.25), Vector2(x + 0.75, y + 0.75), 0.0, 1.1, pc, pc)
 		var pl := proj.to_screen(Vector2(x + 0.5, y + 0.5), 1.5)
-		draw_string(PlanStyle.font(), pl + Vector2(-70, 0), "%s%s" % [sim.power.panel_text, "" if sim.power.live else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 140, 13, pc.lightened(0.4))
+		_ci.draw_string(PlanStyle.font(), pl + Vector2(-70, 0), "%s%s" % [sim.power.panel_text, "" if sim.power.live else " (차단)"], HORIZONTAL_ALIGNMENT_CENTER, 140, 13, pc.lightened(0.4))
 	if level == _first_level and not sim.plan.office.is_empty() and Vector2i(x, y) == sim.plan.office.cell:
 		_draw_office(x, y)
 	var fh := _furniture_height(x, y)
@@ -2727,10 +2825,10 @@ func _draw_door(x: int, y: int) -> void:
 	if task:
 		var top := proj.to_screen(o.center(), door_h + 0.3)
 		var r := Rect2(top.x - 22.0, top.y + 4.0, 44.0, 5.0)
-		draw_rect(r, PlanStyle.TANK_BG)
-		draw_rect(Rect2(r.position, Vector2(r.size.x * task.progress / task.required, r.size.y)), Color("ffb74d"))
+		_ci.draw_rect(r, PlanStyle.TANK_BG)
+		_ci.draw_rect(Rect2(r.position, Vector2(r.size.x * task.progress / task.required, r.size.y)), Color("ffb74d"))
 		if task.waiting_people:
-			draw_string(PlanStyle.font(), top + Vector2(-40, 22), "인원 부족", HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("ff8a80"))
+			_ci.draw_string(PlanStyle.font(), top + Vector2(-40, 22), "인원 부족", HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("ff8a80"))
 
 
 ## 지금 층(과 보기)의 문 그림 배치. 처음 부를 때 계산해 둔다 (건물 모양은 바뀌지 않는다)
@@ -2938,7 +3036,7 @@ func _op_quad(x: int, y: int, face: String, d: float, u0: float, u1: float, h0: 
 func _op_rect_line(x: int, y: int, face: String, d: float, u0: float, u1: float, h0: float, h1: float, color: Color, width := 1.5) -> void:
 	var pts := PackedVector2Array([_op_pt(x, y, face, d, u0, h0), _op_pt(x, y, face, d, u1, h0), _op_pt(x, y, face, d, u1, h1),
 		_op_pt(x, y, face, d, u0, h1), _op_pt(x, y, face, d, u0, h0)])
-	draw_polyline(pts, color, width, true)
+	_ci.draw_polyline(pts, color, width, true)
 
 
 ## 문 모양 (2026-11-30): 벽 두께 문틀(양쪽 기둥 + 윗틀) + 얇은 문짝. 닫힘 = 여는 쪽 면에 맞춘 문짝,
@@ -3059,7 +3157,7 @@ func _door_leaf_marks(pt: Callable, lh: float, kind: String, width_m: float) -> 
 		var inset := Color(line, 0.5 * _door_fade)
 		box.call(0.16, 0.84, 1.1, lh - 0.18, inset)
 		box.call(0.16, 0.84, 0.18, 0.9, inset)
-		draw_circle(handle, 2.6, Color(Color("d4a72c"), _door_fade))
+		_ci.draw_circle(handle, 2.6, Color(Color("d4a72c"), _door_fade))
 		return
 	box.call(0.05, 0.95, 0.04, lh - 0.04, line)
 	# 도어클로저 (경첩 쪽 위 막대)
@@ -3070,7 +3168,7 @@ func _door_leaf_marks(pt: Callable, lh: float, kind: String, width_m: float) -> 
 	hc.a *= _door_fade
 	_wall_line(handle, pt.call(0.72, 1.0), hc)
 	_wall_line(handle + Vector2(0, 1), pt.call(0.72, 1.0) + Vector2(0, 1), hc)
-	draw_circle(handle, 2.2, hc)
+	_ci.draw_circle(handle, 2.2, hc)
 	if kind != "fire":
 		return
 	var sign_c := _structure_color(skin.color("fire_sign"))
@@ -3086,21 +3184,21 @@ func _door_leaf_marks(pt: Callable, lh: float, kind: String, width_m: float) -> 
 		if absf(ang) > PI * 0.5:
 			ang += PI
 			start = sb
-		draw_set_transform(start, ang, Vector2.ONE)
-		draw_string(PlanStyle.font(), Vector2(0, 0), "방화문", HORIZONTAL_ALIGNMENT_CENTER, w, maxi(8, roundi(w / 5.0)), Color(1, 1, 1, _door_fade))
-		draw_set_transform(Vector2.ZERO)
+		_ci.draw_set_transform(start, ang, Vector2.ONE)
+		_ci.draw_string(PlanStyle.font(), Vector2(0, 0), "방화문", HORIZONTAL_ALIGNMENT_CENTER, w, maxi(8, roundi(w / 5.0)), Color(1, 1, 1, _door_fade))
+		_ci.draw_set_transform(Vector2.ZERO)
 
 
 ## 자물쇠 표시 (글자 '잠김' 대신): 주황 몸통 + 고리 + 열쇠 구멍
 func _draw_padlock(at: Vector2) -> void:
 	var c := _structure_color(skin.color("lock_mark"))
 	var body := Rect2(at + Vector2(-7, -6), Vector2(14, 11))
-	draw_arc(at + Vector2(0, -6), 4.6, PI, TAU, 12, Color(0.05, 0.05, 0.06, 0.9), 4.2, true)
-	draw_arc(at + Vector2(0, -6), 4.6, PI, TAU, 12, c, 2.4, true)
-	draw_rect(body.grow(1.2), Color(0.05, 0.05, 0.06, 0.9))
-	draw_rect(body, c)
-	draw_circle(at + Vector2(0, -1.5), 1.6, Color(0.1, 0.08, 0.05))
-	draw_line(at + Vector2(0, -1.5), at + Vector2(0, 2.0), Color(0.1, 0.08, 0.05), 1.4)
+	_ci.draw_arc(at + Vector2(0, -6), 4.6, PI, TAU, 12, Color(0.05, 0.05, 0.06, 0.9), 4.2, true)
+	_ci.draw_arc(at + Vector2(0, -6), 4.6, PI, TAU, 12, c, 2.4, true)
+	_ci.draw_rect(body.grow(1.2), Color(0.05, 0.05, 0.06, 0.9))
+	_ci.draw_rect(body, c)
+	_ci.draw_circle(at + Vector2(0, -1.5), 1.6, Color(0.1, 0.08, 0.05))
+	_ci.draw_line(at + Vector2(0, -1.5), at + Vector2(0, 2.0), Color(0.1, 0.08, 0.05), 1.4)
 
 
 func _draw_window(x: int, y: int) -> void:
@@ -3122,7 +3220,7 @@ func _draw_window(x: int, y: int) -> void:
 		_block(x, y, 0.0, h, wall, _cut_top(h))
 		if glass.a > 0.0 and not thermal:
 			var g := _tile(x + 0.4, y + 0.4, h)
-			draw_line((g[0] + g[3]) * 0.5, (g[1] + g[2]) * 0.5, Color(glass, 0.9), 2.0)
+			_ci.draw_line((g[0] + g[3]) * 0.5, (g[1] + g[2]) * 0.5, Color(glass, 0.9), 2.0)
 		return
 	_block(x, y, 0.0, WINDOW_SILL_M, wall)
 	_cell_facade(x, y, 0.0, WINDOW_SILL_M)
@@ -3193,8 +3291,8 @@ func _window_detail(x: int, y: int, face: String, d: float, g0: float, g1: float
 	# 하늘 반사 (보통 유리일 때만 — 불빛·연기 색 창은 그 색을 읽어야 하므로)
 	if glass == GLASS_COLOR:
 		var r := Color(1, 1, 1, 0.38)
-		draw_line(_op_pt(x, y, face, d, u0 + 0.06, g1 - 0.35), _op_pt(x, y, face, d, u0 + 0.2, g1 - 0.06), r, 2.0, true)
-		draw_line(_op_pt(x, y, face, d, u0 + 0.06, g1 - 0.62), _op_pt(x, y, face, d, u0 + 0.3, g1 - 0.08), Color(r, 0.22), 1.5, true)
+		_ci.draw_line(_op_pt(x, y, face, d, u0 + 0.06, g1 - 0.35), _op_pt(x, y, face, d, u0 + 0.2, g1 - 0.06), r, 2.0, true)
+		_ci.draw_line(_op_pt(x, y, face, d, u0 + 0.06, g1 - 0.62), _op_pt(x, y, face, d, u0 + 0.3, g1 - 0.08), Color(r, 0.22), 1.5, true)
 
 
 ## 지금 층의 불(채) 목록 (FireDraw.bodies — 2026-11-22): 가까운 타는 칸을 묶어 열방출률에 맞는 크기의 불꽃 하나로.
@@ -3291,7 +3389,7 @@ func _draw_fire_body(f: Dictionary, through := 0.0) -> void:
 	var ground := (proj.to_screen(Vector2(1, -1), 0.0) - proj.to_screen(Vector2.ZERO, 0.0)).length() / (sqrt(2.0) * sim.building.cell_size_m)
 	if not bool(f.satellite) and through <= 0.0:
 		var rx := maxf(float(f.diameter_m) * 0.65, 0.3) * ground
-		ShadowDraw.soft_ellipse(self, base, rx, rx * GROUND_RATIO, Color(1.0, 0.45, 0.1, FireDraw.num("ember_alpha", 0.4) * fade))
+		ShadowDraw.soft_ellipse(_ci, base, rx, rx * GROUND_RATIO, Color(1.0, 0.45, 0.1, FireDraw.num("ember_alpha", 0.4) * fade))
 		# 전실 화재의 기둥은 저마다 불빛을 더하지 않는다 — 수십 개가 겹치면 방 전체가 뿌옇고 밝은 한 덩어리가 된다 (방 하나의 불빛은 _draw_room_fire 가 더한다)
 		if depth == 0 and fade >= 1.0 and not bool(f.get("full", false)):
 			var glow_m := float(f.width_m) * FireDraw.num("glow_per_m", 1.7) + FireDraw.num("glow_base_m", 1.6)
@@ -3310,12 +3408,12 @@ func _draw_fire_body(f: Dictionary, through := 0.0) -> void:
 	# 불에 붙은 연기를 먼저 (불꽃 뒤·위에 — 화염이미지처럼 불꽃이 앞에 선다). 연기 판 위에 다시 그릴 때도 그린다 — 진하기는 제 값으로
 	if FxArt.fires.has(str(f.kind)):
 		_draw_fire_smoke(f, h_px / IsoProjection.PX_PER_M, fade if through <= 0.0 else fade / through)
-	if FxArt.draw_fire(self, str(f.kind), base, w_px, h_px, key, tint):
+	if FxArt.draw_fire(_ci, str(f.kind), base, w_px, h_px, key, tint):
 		return
 	if through > 0.0:
 		return
 	# 구운 불꽃 그림이 없으면 예전 불꽃(셰이더로 구운 것), 그것도 없으면 도형
-	if FxArt.draw_flame(self, base, w_px, h_px, key, Color(1, 1, 1, fade)):
+	if FxArt.draw_flame(_ci, base, w_px, h_px, key, Color(1, 1, 1, fade)):
 		return
 	var half := w_px * 0.35
 	_fill(_flame_shape(base, half, proj.to_screen(at, base_m + float(f.height_m))), Color(0.95, 0.3, 0.06, 0.9 * fade))
@@ -3329,7 +3427,7 @@ func _draw_fire_glow_only(f: Dictionary) -> void:
 	var ground := (proj.to_screen(Vector2(1, -1), 0.0) - proj.to_screen(Vector2.ZERO, 0.0)).length() / (sqrt(2.0) * sim.building.cell_size_m)
 	var k := FireDraw.num("glow_only_strength", 0.75)
 	var rx := maxf(float(f.diameter_m) * 0.8, 0.4) * ground
-	ShadowDraw.soft_ellipse(self, base, rx, rx * GROUND_RATIO, Color(1.0, 0.42, 0.08, FireDraw.num("ember_alpha", 0.4) * k))
+	ShadowDraw.soft_ellipse(_ci, base, rx, rx * GROUND_RATIO, Color(1.0, 0.42, 0.08, FireDraw.num("ember_alpha", 0.4) * k))
 	if depth == 0:
 		var glow_m := float(f.width_m) * FireDraw.num("glow_per_m", 1.7) + FireDraw.num("glow_base_m", 1.6)
 		_glow_spots.append([base, glow_m * ground, clampf(float(f.height_m) / CEILING_M, 0.3, 1.0) * k, int(f.seed) % 9973])
@@ -3372,7 +3470,7 @@ func _draw_fire_smoke(f: Dictionary, flame_m: float, fade: float) -> void:
 	# 연기 덩어리 하나가 늘 붙어 있다 (제자리에서 조금씩 부풀었다 줄어든다). 그 위로 덩어리들이 이어 솟는다
 	var cap_at := float(f.base_m) + flame_m * FireDraw.num("smoke_cap_at", 0.8)
 	var swell := 1.0 + 0.07 * sin(t * TAU + key)
-	FxArt.draw_billow(self, proj.to_screen(at, cap_at), width * IsoProjection.PX_PER_M * FireDraw.num("smoke_cap_size", 1.3) * swell, key + 41,
+	FxArt.draw_billow(_ci, proj.to_screen(at, cap_at), width * IsoProjection.PX_PER_M * FireDraw.num("smoke_cap_size", 1.3) * swell, key + 41,
 		Color(col, alpha * FireDraw.num("smoke_cap_alpha", 0.85)))
 	if top - tip < 0.25:
 		return
@@ -3385,8 +3483,8 @@ func _draw_fire_smoke(f: Dictionary, flame_m: float, fade: float) -> void:
 		# 불꽃을 가리지 않게 작게 시작해 솟으면서 커진다 (처음엔 불꽃 폭의 절반)
 		var size := width * IsoProjection.PX_PER_M * lerpf(0.5, 1.25, ph)
 		var a := alpha * minf(1.0, ph * 5.0) * (1.0 - ph * ph * 0.55)
-		if not FxArt.draw_billow(self, pos, size * 1.25, key + j, Color(col, a)):
-			FxArt.draw_puff(self, pos, size, FxArt.PUFF_WHITE, key + j, Color(col, a))
+		if not FxArt.draw_billow(_ci, pos, size * 1.25, key + j, Color(col, a)):
+			FxArt.draw_puff(_ci, pos, size, FxArt.PUFF_WHITE, key + j, Color(col, a))
 
 
 func _draw_unit(ff: Firefighter, alpha: float) -> void:
@@ -3409,10 +3507,10 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	if ff.incapacitated:
 		# 쓰러진 대원: 바닥에 누운 모습 + 경고 표시
 		if not _draw_unit_sprite(ff, crew, squad, feet):
-			draw_colored_polygon(_ellipse(feet, 16, 6), body_color.darkened(0.2))
-			draw_circle(feet + Vector2(14, -2), UNIT_HEAD_R * 0.8, Color.WHITE)
+			_ci.draw_colored_polygon(_ellipse(feet, 16, 6), body_color.darkened(0.2))
+			_ci.draw_circle(feet + Vector2(14, -2), UNIT_HEAD_R * 0.8, Color.WHITE)
 		var warn := proj.to_screen(p, 0.9 + lift)
-		draw_string(PlanStyle.font(), warn + Vector2(-40, 0), "행동 불능", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("ff6b6b"))
+		_ci.draw_string(PlanStyle.font(), warn + Vector2(-40, 0), "행동 불능", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("ff6b6b"))
 		return
 	var scale := CROUCH_SCALE if ff.crouched else 1.0
 	if not _draw_unit_sprite(ff, crew, squad, feet):
@@ -3424,17 +3522,17 @@ func _draw_unit(ff: Firefighter, alpha: float) -> void:
 	# 이름표: 나뉜 조는 사람마다 조 번호, 나누지 않은 분대는 말하는 사람(팀장) 위에만 분대 이름 (2026-11-16)
 	if crew.solo:
 		# 한 명 보내기로 나간 대원: 맡은 임무 (급수 지원·방재실 연락·장비 가져오기·복귀 중)
-		draw_string(PlanStyle.font(), label + Vector2(-60, 0), sim.solo_label(crew.id), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("fde68a"))
+		_ci.draw_string(PlanStyle.font(), label + Vector2(-60, 0), sim.solo_label(crew.id), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("fde68a"))
 	elif not sim.units.whole_squad(crew):
-		draw_string(PlanStyle.font(), label + Vector2(-30, 0), str(crew.number) + _role_tag(crew), HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color.WHITE)
+		_ci.draw_string(PlanStyle.font(), label + Vector2(-30, 0), str(crew.number) + _role_tag(crew), HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color.WHITE)
 	elif ff == crew.speaker():
-		draw_string(PlanStyle.font(), label + Vector2(-45, 0), squad.name + _role_tag(crew), HORIZONTAL_ALIGNMENT_CENTER, 90, 12, Color.WHITE)
+		_ci.draw_string(PlanStyle.font(), label + Vector2(-45, 0), squad.name + _role_tag(crew), HORIZONTAL_ALIGNMENT_CENTER, 90, 12, Color.WHITE)
 	# 팀장(분대 지휘관): 머리 위 ★ (선착대장은 파란 헬멧 지휘관 캐릭터라 따로)
 	if ff.officer:
-		PlanStyle.draw_star(self, label + Vector2(0, -20), 7.0)
+		PlanStyle.draw_star(_ci, label + Vector2(0, -20), 7.0)
 	# 할 일 없이 서 있는 분대: 앞사람 머리 위 '대기' (임무 완료 뒤 다음 지시를 기다림, 2026-11-17)
 	if ff == crew.leader and not crew.solo and not sim.ems.is_ems_crew(crew.id) and sim.squad_idle(crew.id):
-		draw_string(PlanStyle.font(), label + Vector2(-30, -32), "대기", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, IDLE_TAG)
+		_ci.draw_string(PlanStyle.font(), label + Vector2(-30, -32), "대기", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, IDLE_TAG)
 	# 공기 막대는 고른 분대이거나 잔량이 경고(air_warn) 아래일 때만 (2026-12-07 사용자: 늘 보이니 지저분하다 — 스타크래프트처럼 필요할 때만)
 	if crew.id in selection.selected or ff.air_ratio() <= SidePanelStyle.get_default().air_warn:
 		_draw_air_bar(label + Vector2(0, 4), ff)
@@ -3610,7 +3708,7 @@ func _draw_unit_sprite(ff: Firefighter, crew: Crew, squad: Squad, feet: Vector2)
 	var pose := _unit_pose(ff, crew, art)
 	# 헬멧 색은 출동대 종류로만 (진압 검정·구조 주황·구급 흰색). RIT·안전담당은 임무라 이름표로 (_role_tag)
 	var tint := Color.WHITE.lerp(Color(1.0, 0.45, 0.35), clampf(ff.heat_stress, 0.0, 1.0) * 0.6)
-	if not art.draw(self, pose[0], pose[1], pose[2], feet, tint, SpriteArt.helmet_color(squad.type)):
+	if not art.draw(_ci, pose[0], pose[1], pose[2], feet, tint, SpriteArt.helmet_color(squad.type)):
 		return false
 	_pose_drawn = [art, pose[0], pose[1], pose[2]]
 	return true
@@ -4445,7 +4543,7 @@ func _draw_driver(d: Dictionary) -> void:
 	# 고른 차의 운전원: 발밑 고리 (2026-12-13 사용자: 구조·운전·구급대원 모두)
 	if str(d.get("who", "driver")) == "driver" and v.id in selection.selected_vehicles:
 		_select_ring(dp.feet, false)
-	dp.art.draw(self, dp.anim, dp.k, dp.frame, dp.feet, Color.WHITE, dp.helmet)
+	dp.art.draw(_ci, dp.anim, dp.k, dp.frame, dp.feet, Color.WHITE, dp.helmet)
 	# 누르면 그 차를 고르도록 화면 자리를 남긴다 (2026-12-10 사용자 결정 — SelectionController._driver_at)
 	driver_spots[v.id] = [dp.feet, Engine.get_frames_drawn()]
 
@@ -4619,7 +4717,7 @@ const COT_BESIDE_M := 1.0
 func _draw_empty_cot(cot: Dictionary) -> void:
 	var cart := SpriteArt.get_set(str(SpriteArt.config().get("cot_empty", "")))
 	if cart != null and cart.frames("cot_e") > 0:
-		cart.draw(self, "cot_e", int(cot.k), 0, proj.to_screen(cot.pos, 0.0))
+		cart.draw(_ci, "cot_e", int(cot.k), 0, proj.to_screen(cot.pos, 0.0))
 
 
 ## 응급처치 배치 (A9): 구급대 조가 환자 곁에 멈춰 처치 중이면
@@ -5549,11 +5647,11 @@ func _draw_commander(alpha: float) -> void:
 	else:
 		_face_building(c)
 	var anim := "walk" if moving else "idle"
-	if art == null or not art.draw(self, anim, int(_facing.get(-1, 1)), SpriteArt.frame_at(anim, art.frames(anim)), feet,
+	if art == null or not art.draw(_ci, anim, int(_facing.get(-1, 1)), SpriteArt.frame_at(anim, art.frames(anim)), feet,
 			Color.WHITE, SpriteArt.helmet_color("지휘")):
 		_draw_figure(p, 1.0, PlanStyle.COMMANDER_BODY, PlanStyle.COMMANDER_HELMET)
 	var label := proj.to_screen(p, UNIT_LABEL_M)
-	draw_string(PlanStyle.font(), label + Vector2(-30, 0), "지휘", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color.WHITE)
+	_ci.draw_string(PlanStyle.font(), label + Vector2(-30, 0), "지휘", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color.WHITE)
 
 
 ## 멈춘 지휘관이 건물 쪽으로 한 칸(45°)씩 몸을 돌릴 때까지 쌓인 실제 초
@@ -5598,10 +5696,10 @@ func _draw_witness(w: Witness) -> void:
 	var feet := proj.to_screen(w.pos, 0.0)
 	_contact_shadow(feet, 10, 5, 0.3)
 	var art := _witness_art(w)
-	if art == null or not art.draw(self, "idle", 1, SpriteArt.frame_at("idle", art.frames("idle"), 0.5), feet):
+	if art == null or not art.draw(_ci, "idle", 1, SpriteArt.frame_at("idle", art.frames("idle"), 0.5), feet):
 		_draw_figure(w.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 	var label := proj.to_screen(w.pos, UNIT_LABEL_M)
-	draw_string(PlanStyle.font(), label + Vector2(-60, 0), "관계인 · %s" % w.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, PlanStyle.WITNESS_HEAD)
+	_ci.draw_string(PlanStyle.font(), label + Vector2(-60, 0), "관계인 · %s" % w.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, PlanStyle.WITNESS_HEAD)
 
 
 ## 구경꾼 자리 (지도 자료로 한 번만 고른다 — Onlookers)
@@ -5622,7 +5720,7 @@ func _draw_onlooker(i: int) -> void:
 	var feet := proj.to_screen(o.pos, 0.0)
 	_contact_shadow(feet, 10, 5, 0.3)
 	var art := SpriteArt.citizen_set(str(o.kind))
-	if art == null or not art.draw(self, "idle", int(o.dir), SpriteArt.frame_at("idle", art.frames("idle"), float(o.phase)), feet):
+	if art == null or not art.draw(_ci, "idle", int(o.dir), SpriteArt.frame_at("idle", art.frames("idle"), float(o.phase)), feet):
 		_draw_figure(o.pos, 1.0, PlanStyle.WITNESS_BODY, PlanStyle.WITNESS_HEAD, false)
 
 
@@ -5631,20 +5729,20 @@ func _draw_onlooker(i: int) -> void:
 ## 그 아래로 내려가면 막대가 빨갛게 깜빡이고 옆에 남은 압력 "48bar"
 func _draw_air_bar(at: Vector2, ff: Firefighter) -> void:
 	var r := Rect2(at.x - 13.0, at.y, 26.0, 5.0)
-	draw_rect(r, PlanStyle.TANK_BG)
+	_ci.draw_rect(r, PlanStyle.TANK_BG)
 	var f := ff.air_ratio()
 	var alarmed := ff.air_alarmed()
 	var col := PlanStyle.AIR_LOW if alarmed else PlanStyle.AIR_OK
 	if alarmed:
 		col.a = 0.45 + 0.55 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 140.0))
-	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
+	_ci.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
 	var tx := r.position.x + r.size.x * Firefighter.alarm_ratio
-	draw_line(Vector2(tx, r.position.y - 1.0), Vector2(tx, r.end.y + 1.0), Color(1, 1, 1, 0.85), 1.0)
+	_ci.draw_line(Vector2(tx, r.position.y - 1.0), Vector2(tx, r.end.y + 1.0), Color(1, 1, 1, 0.85), 1.0)
 	if alarmed:
 		var tp := Vector2(r.end.x + 3.0, r.end.y + 2.0)
 		var txt := "%dbar" % ff.air_bar()
-		draw_string_outline(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.9))
-		draw_string(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("fca5a5"))
+		_ci.draw_string_outline(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.9))
+		_ci.draw_string(PlanStyle.font(), tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("fca5a5"))
 
 
 # --- 차량·수관·방수 ---
@@ -5681,8 +5779,8 @@ func _draw_hoses(alpha := 0.0) -> void:
 					lay.tail_h = float(carry.get("tail_h", 0.0))
 			if carry.has("gap"):
 				lay.gap = carry.gap
-		HoseDraw.draw(self, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, h.water_head, one, up, lay)
-		HoseDraw.draw_nozzle(self, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, up)
+		HoseDraw.draw(_ci, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, h.water_head, one, up, lay)
+		HoseDraw.draw_nozzle(_ci, h, level, to_screen, IsoProjection.PX_PER_M, sim.building.cell_size_m, up)
 
 
 ## 열린 후면 셔터 (2026-11-22 사용자 결정: 차 그림을 다시 굽지 않고 게임에서 덧그린다 — 펌프차는 후면 셔터 안에 접어 쌓은 호스와
@@ -5702,7 +5800,7 @@ func _draw_open_shutter(fp: PackedVector2Array, h: float) -> void:
 	var quad := func(from: Vector2, to: Vector2, z0: float, z1: float) -> PackedVector2Array:
 		return PackedVector2Array([proj.to_screen(from, z0), proj.to_screen(to, z0), proj.to_screen(to, z1), proj.to_screen(from, z1)])
 	# 열린 칸 (어두운 안쪽)
-	draw_colored_polygon(quad.call(a, b, bottom, top), Color(str(st.get("shutter_dark_color", "#0e0e11"))))
+	_ci.draw_colored_polygon(quad.call(a, b, bottom, top), Color(str(st.get("shutter_dark_color", "#0e0e11"))))
 	# 접어 쌓은 호스
 	var rows := int(st.get("shutter_stack_rows", 7))
 	var pitch := float(st.get("shutter_stack_pitch_m", 0.07))
@@ -5712,12 +5810,12 @@ func _draw_open_shutter(fp: PackedVector2Array, h: float) -> void:
 		var z0 := bottom + 0.1 + i * pitch
 		if z0 + pitch * 0.65 > top:
 			break
-		draw_colored_polygon(quad.call(a.lerp(b, 0.04), a.lerp(b, stack_to), z0, z0 + pitch * 0.65), hose_color)
+		_ci.draw_colored_polygon(quad.call(a.lerp(b, 0.04), a.lerp(b, stack_to), z0, z0 + pitch * 0.65), hose_color)
 	# 동작 패널
-	draw_colored_polygon(quad.call(a.lerp(b, stack_to + 0.06), a.lerp(b, 0.96), bottom + 0.15, minf(top - 0.1, bottom + 0.75)),
+	_ci.draw_colored_polygon(quad.call(a.lerp(b, stack_to + 0.06), a.lerp(b, 0.96), bottom + 0.15, minf(top - 0.1, bottom + 0.75)),
 		Color(str(st.get("shutter_panel_color", "#73787f"))))
 	# 말려 올라간 셔터
-	draw_colored_polygon(quad.call(a, b, top, minf(h, top + 0.14)), Color(str(st.get("shutter_roll_color", "#9ea3a8"))))
+	_ci.draw_colored_polygon(quad.call(a, b, top, minf(h, top + 0.14)), Color(str(st.get("shutter_roll_color", "#9ea3a8"))))
 
 
 func _draw_vehicle(v: Vehicle, alpha: float) -> void:
@@ -5729,13 +5827,13 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 	var art := SpriteArt.vehicle_set(v.type) if not thermal else null
 	var anim := _vehicle_anim(v, art)
 	var frame := SpriteArt.frame_at(anim, art.frames(anim), v.id * 0.5) if art != null else 0
-	if art != null and art.draw(self, anim, SpriteArt.dir8(v.heading), frame, proj.to_screen(center, 0.0), Color(1, 1, 1, VEHICLE_ALPHA)):
+	if art != null and art.draw(_ci, anim, SpriteArt.dir8(v.heading), frame, proj.to_screen(center, 0.0), Color(1, 1, 1, VEHICLE_ALPHA)):
 		_vehicle_details_sprite(v, center)
 	else:
 		_prism(fp, 0.0, h, color)
 		# 앞쪽 1/4 운전석 지붕
 		var cab := PackedVector2Array([fp[0].lerp(fp[1], 0.75), fp[1], fp[2], fp[3].lerp(fp[2], 0.75)])
-		draw_colored_polygon(_lift(cab, h), Color(color.darkened(0.35), VEHICLE_ALPHA))
+		_ci.draw_colored_polygon(_lift(cab, h), Color(color.darkened(0.35), VEHICLE_ALPHA))
 		if not thermal:
 			_vehicle_details(v, fp, h)
 	if not thermal:
@@ -5749,9 +5847,9 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 		var wp := sim.water.work_progress(v)
 		if wp >= 0.0:
 			var top := proj.to_screen(center, h + 1.2)
-			draw_rect(Rect2(top + Vector2(-30, 0), Vector2(60, 6)), Color(0.1, 0.1, 0.1, 0.8))
-			draw_rect(Rect2(top + Vector2(-30, 0), Vector2(60 * wp, 6)), Color("ffb74d"))
-			draw_string(ThemeDB.fallback_font, top + Vector2(-50, -4), "%s %d초" % [v.work.label, ceili(float(v.work.remain))], HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("ffe0b2"))
+			_ci.draw_rect(Rect2(top + Vector2(-30, 0), Vector2(60, 6)), Color(0.1, 0.1, 0.1, 0.8))
+			_ci.draw_rect(Rect2(top + Vector2(-30, 0), Vector2(60 * wp, 6)), Color("ffb74d"))
+			_ci.draw_string(ThemeDB.fallback_font, top + Vector2(-50, -4), "%s %d초" % [v.work.label, ceili(float(v.work.remain))], HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("ffe0b2"))
 		# 분대가 후면에서 호스를 꺼내는 중 (docs/motions.md E1): 차 후면 위에 진행 막대 (여러 분대면 위로 쌓는다)
 		var row := 0
 		for hz in sim.water.hoses:
@@ -5759,22 +5857,22 @@ func _draw_vehicle(v: Vehicle, alpha: float) -> void:
 				continue
 			var left := maxi(0, hz.fetch_until - sim.clock.tick)
 			var at := proj.to_screen(v.rear_point(0.0, 0.0, center), h + 0.4) + Vector2(0, -20.0 * row)
-			draw_rect(Rect2(at + Vector2(-30, 0), Vector2(60, 6)), Color(0.1, 0.1, 0.1, 0.8))
-			draw_rect(Rect2(at + Vector2(-30, 0), Vector2(60 * (1.0 - float(left) / hz.fetch_ticks), 6)), Color("ffb74d"))
-			draw_string(ThemeDB.fallback_font, at + Vector2(-50, -4), "수관 준비 %d초" % ceili(left * SimClock.TICK_DT), HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("ffe0b2"))
+			_ci.draw_rect(Rect2(at + Vector2(-30, 0), Vector2(60, 6)), Color(0.1, 0.1, 0.1, 0.8))
+			_ci.draw_rect(Rect2(at + Vector2(-30, 0), Vector2(60 * (1.0 - float(left) / hz.fetch_ticks), 6)), Color("ffb74d"))
+			_ci.draw_string(ThemeDB.fallback_font, at + Vector2(-50, -4), "수관 준비 %d초" % ceili(left * SimClock.TICK_DT), HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("ffe0b2"))
 			row += 1
 	# 고른 차량은 차 그림 전체 외곽선 (노랑, _draw_select_marks — 2026-12-10 사용자 결정: 지붕 사각형만 초록이던 것)
 	if v.id in selection.selected_vehicles and (art == null or thermal):
 		var hull := _vehicle_hull(v, center)
 		hull.append(hull[0])
-		draw_polyline(hull, Color(stack.params.select_color, 0.97), 2.5)
+		_ci.draw_polyline(hull, Color(stack.params.select_color, 0.97), 2.5)
 	var label := proj.to_screen(center, h + 0.6)
 	var text := v.short_name + (" · 후진" if v.reversing else "")
-	draw_string(PlanStyle.font(), label + Vector2(-50, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, Color.WHITE)
+	_ci.draw_string(PlanStyle.font(), label + Vector2(-50, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 100, 14, Color.WHITE)
 	# 물탱크 칩: 차 이름 위 (2026-12-11 — 숫자 없는 작은 막대였다)
 	if v.tank_capacity > 0.0:
 		var z := get_global_transform_with_canvas().get_scale().x
-		TankGauge.draw(self, label + Vector2(0, -18.0), v, z, TankGauge.trend(v, sim.clock.tick), Time.get_ticks_msec())
+		TankGauge.draw(_ci, label + Vector2(0, -18.0), v, z, TankGauge.trend(v, sim.clock.tick), Time.get_ticks_msec())
 
 
 ## 달리는 중이면 바퀴가 도는 동작 (그 그림이 구워져 있는 차량만, 2026-11-12 사용자 결정)
@@ -5803,23 +5901,23 @@ func _vehicle_details(v: Vehicle, fp: PackedVector2Array, h: float) -> void:
 	var stripe_color := Color.WHITE if v.color.get_luminance() < 0.6 else Color("ef4444")
 	var band := PackedVector2Array([proj.to_screen(side[0], h * 0.38), proj.to_screen(side[1], h * 0.38),
 		proj.to_screen(side[1], h * 0.46), proj.to_screen(side[0], h * 0.46)])
-	draw_colored_polygon(band, Color(stripe_color, 0.9))
+	_ci.draw_colored_polygon(band, Color(stripe_color, 0.9))
 	for f in [0.18, 0.78]:
 		var wp := proj.to_screen(side[0].lerp(side[1], f), 0.45)
-		draw_circle(wp, 0.45 * IsoProjection.PX_PER_M, Color(0.08, 0.08, 0.1))
-		draw_circle(wp, 0.2 * IsoProjection.PX_PER_M, Color(0.5, 0.5, 0.55))
+		_ci.draw_circle(wp, 0.45 * IsoProjection.PX_PER_M, Color(0.08, 0.08, 0.1))
+		_ci.draw_circle(wp, 0.2 * IsoProjection.PX_PER_M, Color(0.5, 0.5, 0.55))
 	# 앞면(fp[1] → fp[2])이 보이면 유리창
 	if ((fp[1] + fp[2]) * 0.5 - (fp[0] + fp[3]) * 0.5).dot(Vector2.ONE) > 0.0:
 		var glass := PackedVector2Array([proj.to_screen(fp[1], h * 0.62), proj.to_screen(fp[2], h * 0.62),
 			proj.to_screen(fp[2], h * 0.92), proj.to_screen(fp[1], h * 0.92)])
-		draw_colored_polygon(glass, Color(0.15, 0.25, 0.35, 0.95))
+		_ci.draw_colored_polygon(glass, Color(0.15, 0.25, 0.35, 0.95))
 	# 지붕 경광등 (운전석 위, 빨강·파랑 깜빡임)
 	var t := Time.get_ticks_msec() / 1000.0
 	var on := int(t * 3.0) % 2 == 0
 	var bar_a := fp[1].lerp(fp[0], 0.12).lerp(fp[2].lerp(fp[3], 0.12), 0.3)
 	var bar_b := fp[1].lerp(fp[0], 0.12).lerp(fp[2].lerp(fp[3], 0.12), 0.7)
-	draw_circle(proj.to_screen(bar_a, h + 0.1), 5.0, Color("ef4444") if on else Color("7f1d1d"))
-	draw_circle(proj.to_screen(bar_b, h + 0.1), 5.0, Color("3b82f6") if not on else Color("1e3a8a"))
+	_ci.draw_circle(proj.to_screen(bar_a, h + 0.1), 5.0, Color("ef4444") if on else Color("7f1d1d"))
+	_ci.draw_circle(proj.to_screen(bar_b, h + 0.1), 5.0, Color("3b82f6") if not on else Color("1e3a8a"))
 
 
 ## 구운 차량 그림 위에 경광등 깜빡임만 (P15). 차체·바퀴·유리는 그림에 있다
@@ -5834,8 +5932,8 @@ func _vehicle_details_sprite(v: Vehicle, center: Vector2) -> void:
 	var front := center + v.heading * v.length_cells * float(bar.get("forward", 0.3))
 	var side := Vector2(-v.heading.y, v.heading.x) * v.width_cells * float(bar.get("side", 0.2))
 	var h := float(bar.get("h_m", v.height_m)) + 0.05
-	draw_circle(proj.to_screen(front + side, h), 4.0, Color("ef4444") if on else Color("7f1d1d"))
-	draw_circle(proj.to_screen(front - side, h), 4.0, Color("3b82f6") if not on else Color("1e3a8a"))
+	_ci.draw_circle(proj.to_screen(front + side, h), 4.0, Color("ef4444") if on else Color("7f1d1d"))
+	_ci.draw_circle(proj.to_screen(front - side, h), 4.0, Color("3b82f6") if not on else Color("1e3a8a"))
 
 
 func _draw_sprays(alpha: float) -> void:
@@ -5883,7 +5981,7 @@ func _draw_sprays(alpha: float) -> void:
 		# 물줄기 그림 (사용자 참고 그림, 2026-11-12): 직사는 가는 줄기와 튀는 물, 그 밖(분무 등)은 원뿔 물안개. 없으면 아래 도형
 		var straight := h.pattern == HoseLine.Pattern.STRAIGHT or h.pattern == HoseLine.Pattern.PENCIL
 		var spread := 0.0 if straight else sim.water.radius_cells(h.pattern) * IsoProjection.HALF_W
-		if not thermal and FxArt.draw_water(self, from, to, straight, spread, Color(0.88, 0.95, 1.0, 0.95), h.crew_id, arc_px, on_wall,
+		if not thermal and FxArt.draw_water(_ci, from, to, straight, spread, Color(0.88, 0.95, 1.0, 0.95), h.crew_id, arc_px, on_wall,
 				nozzle_dir if not h.exterior else Vector2.ZERO):
 			continue
 		if straight:
@@ -5892,17 +5990,17 @@ func _draw_sprays(alpha: float) -> void:
 			for k in 13:
 				var f := k / 12.0
 				arc.append(from.lerp(to, f) + Vector2(0, -sin(f * PI) * 16.0))
-			draw_polyline(arc, Color(PlanStyle.WATER_COLOR, 0.45), 2.0)
+			_ci.draw_polyline(arc, Color(PlanStyle.WATER_COLOR, 0.45), 2.0)
 			for k in 8:
 				var f := fmod(k / 8.0 + t * 1.6, 1.0)
-				draw_circle(from.lerp(to, f) + Vector2(0, -sin(f * PI) * 16.0), 2.4, PlanStyle.WATER_COLOR)
-			draw_colored_polygon(_ellipse(to, 9, 4.5), Color(PlanStyle.WATER_COLOR, 0.5))
+				_ci.draw_circle(from.lerp(to, f) + Vector2(0, -sin(f * PI) * 16.0), 2.4, PlanStyle.WATER_COLOR)
+			_ci.draw_colored_polygon(_ellipse(to, 9, 4.5), Color(PlanStyle.WATER_COLOR, 0.5))
 		else:
 			var r := sim.water.radius_cells(h.pattern) * IsoProjection.HALF_W
 			var side := (to - from).orthogonal().normalized() * r * 0.8
 			# 관창이 목표 칸 바로 앞이면 물줄기 삼각형이 넓이 0이 된다 (그리기 경고 'triangulation failed') — 원만 그린다
 			if from.distance_to(to) > 1.0:
-				draw_colored_polygon(PackedVector2Array([from, to + side, to - side]), PlanStyle.FOG_COLOR)
+				_ci.draw_colored_polygon(PackedVector2Array([from, to + side, to - side]), PlanStyle.FOG_COLOR)
 			_fill(_ellipse(to, r, r * 0.5), Color(PlanStyle.FOG_COLOR, 0.25))
 
 
@@ -5987,7 +6085,9 @@ func _draw_smoke() -> void:
 	if not _outside():
 		_update_fire_rooms()
 	# 불에서 솟는 연기 기둥 (연기층보다 먼저 — 위쪽은 연기층에 묻힌다)
+	_prof_mark("연기:준비")
 	var fires := _draw_fire_plumes()
+	_prof_mark("연기:불 연기 기둥")
 	var ppv_zones := sim.vent.clear_zones(level)
 	for c in rooms:
 		# 천장을 다 덮기 전에는 출발점에서 선두까지 둥글게, 천장류 두께로만 (기획안 5-3-1)
@@ -6048,10 +6148,13 @@ func _draw_smoke() -> void:
 			for z: Dictionary in ppv_zones:
 				if c.index in z.rooms:
 					_clear_now.append(z)
+		_prof_mark("연기:방 준비")
 		var drew := _draw_smoke_cloud(c, h, layer_d, a, density, fires, spread, op, cover)
 		_clear_now = []
+		_prof_mark("연기:방 연기층")
 		if drew:
 			_draw_fires_through_smoke(c)
+			_prof_mark("연기:연기 속 불")
 			if c.rollover and p.rollover_visible(c):
 				_draw_rollover(c, h, fires, spread)
 			elif c.flashed and _fire_rooms_clear.has(c.index):
@@ -6069,14 +6172,16 @@ func _draw_smoke() -> void:
 		_fill(plane, Color(FireView.SMOKE_COLOR, a * 0.65))
 		_draw_smoke_texture(plane, r, a, c.index)
 		plane.append(plane[0])
-		draw_polyline(plane, Color(FireView.SMOKE_COLOR.darkened(0.3), minf(1.0, a + 0.15)), 1.5)
+		_ci.draw_polyline(plane, Color(FireView.SMOKE_COLOR.darkened(0.3), minf(1.0, a + 0.15)), 1.5)
 		_draw_fires_through_smoke(c)
 		if c.rollover and p.rollover_visible(c):
 			_draw_rollover(c, h, fires, spread)
 		elif c.flashed and _fire_rooms_clear.has(c.index):
 			_draw_room_fire(c, fires, spread, fade)
+	_prof_mark("연기:방 나머지")
 	if not _draw_smoke_spills():
 		_draw_smoke_plumes()
+	_prof_mark("연기:새는 연기")
 	if _smoke_outline:
 		_smoke_outline.queue_redraw()
 
@@ -6161,7 +6266,7 @@ func _draw_smoke_cloud(c: Compartment, h: float, thick: float, a: float, density
 		var w := w0 * (0.9 + 0.2 * _rand01(seed + 5))
 		var hh := h0 * (0.9 + 0.25 * pulse)
 		var bottom := proj.to_screen(at, bottom_m)
-		FxArt.draw_puff_rect(self, Rect2(bottom - Vector2(w * 0.5, hh * 0.9), Vector2(w, hh)), kind, seed, Color(tint, alpha))
+		FxArt.draw_puff_rect(_ci, Rect2(bottom - Vector2(w * 0.5, hh * 0.9), Vector2(w, hh)), kind, seed, Color(tint, alpha))
 	if curtain:
 		_draw_curtain_faces(r, h, Color(col, op), c.index, reach)
 	if reach.z >= 0.0:
@@ -6245,7 +6350,7 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 			var swell := 1.0 + sp.smoke_billow_top_swell * sin(t * 0.5 + seed * 0.61)
 			var size2 := sp.smoke_billow_top_m * 2.2 * swell * IsoProjection.PX_PER_M
 			var a2 := op * sp.smoke_billow_top_alpha * sin(ph * PI) * clampf(thick / 0.6, 0.3, 1.0) * _clear_mul(at2)
-			FxArt.draw_billow(self, proj.to_screen(at2, CEILING_M), size2, seed, Color(col, a2))
+			FxArt.draw_billow(_ci, proj.to_screen(at2, CEILING_M), size2, seed, Color(col, a2))
 			continue
 		var jit := Vector2(_rand01(seed) - 0.5, _rand01(seed + 3) - 0.5) * (0.25 if front else under * 0.35)
 		var at := (p + jit + (drift if not front else Vector2.ZERO)).clamp(lo_r, hi_r)
@@ -6263,7 +6368,7 @@ func _draw_smoke_billows(c: Compartment, h: float, thick: float, density: float,
 			mid = h + 0.12 + 0.06 * sway
 			size = sp.smoke_billow_under_m * (2.0 + 0.5 * _rand01(seed + 7)) * IsoProjection.PX_PER_M
 			alpha = op * 0.22 * clampf(thick / 0.6, 0.3, 1.0)
-		FxArt.draw_billow(self, proj.to_screen(at, mid), size, seed, Color(col, alpha * _clear_mul(at)))
+		FxArt.draw_billow(_ci, proj.to_screen(at, mid), size, seed, Color(col, alpha * _clear_mul(at)))
 
 
 ## 송풍기 바람이 지나간 만큼 연기를 옅게 그리는 배율 (1 = 그대로). 선두 안쪽 CLEAR_EDGE_CELLS 에 걸쳐 CLEAR_MIN_ALPHA 까지
@@ -6300,7 +6405,7 @@ func _draw_smoke_front_edge(r: Rect2i, h: float, front: Vector3, col: Color, see
 		var hh := w * 0.5
 		var bottom := proj.to_screen(p, h - 0.05 + 0.04 * roll)
 		# 흰 김 덩어리에 연기 판 색을 곱한다 (검은 덩어리는 작게 그리면 테두리가 고리처럼 보인다)
-		FxArt.draw_puff_rect(self, Rect2(bottom - Vector2(w * 0.5, hh * 0.85), Vector2(w, hh)), FxArt.PUFF_WHITE, seed + k, Color(col, col.a * (0.6 + 0.25 * roll)))
+		FxArt.draw_puff_rect(_ci, Rect2(bottom - Vector2(w * 0.5, hh * 0.85), Vector2(w, hh)), FxArt.PUFF_WHITE, seed + k, Color(col, col.a * (0.6 + 0.25 * roll)))
 
 
 ## 잘린 앞면(동·남)에 연기 커튼: 위 = 천장, 그림의 body_v 높이 = 연기층 아랫면(h), 그 아래는 말려 내려오는 가장자리.
@@ -6336,7 +6441,7 @@ func _draw_curtain_faces(r: Rect2i, h: float, col: Color, seed: int, front := Ve
 			var u1 := u0 + (e - s) / tile
 			var pa := Vector2(fixed, s) if face == 0 else Vector2(s, fixed)
 			var pb := Vector2(fixed, e) if face == 0 else Vector2(e, fixed)
-			FxArt.draw_curtain(self, proj.to_screen(pa, CEILING_M), proj.to_screen(pb, CEILING_M), proj.to_screen(pb, bottom), proj.to_screen(pa, bottom), u0, u1, col, seed + face, fade_end)
+			FxArt.draw_curtain(_ci, proj.to_screen(pa, CEILING_M), proj.to_screen(pb, CEILING_M), proj.to_screen(pb, bottom), proj.to_screen(pa, bottom), u0, u1, col, seed + face, fade_end)
 			s = e
 
 
@@ -6405,8 +6510,8 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 							var bcols := PackedColorArray()
 							for fc in fcols:
 								bcols.append(Color(base, base.a * fc.a / maxf(0.001, col.a)))
-							draw_polygon(fpts, bcols)
-						FxArt.draw_flip_poly(self, tex, key, fpts, fuvs, col, seed, fcols)
+							_ci.draw_polygon(fpts, bcols)
+						FxArt.draw_flip_poly(_ci, tex, key, fpts, fuvs, col, seed, fcols)
 						sy = ey
 					sx = ex
 			elif cut.is_empty():
@@ -6414,7 +6519,7 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 					proj.to_screen(Vector2(xe, ye), h), proj.to_screen(Vector2(x, ye), h)])
 				if base.a > 0.0:
 					_fill(pts, base)
-				FxArt.draw_flip(self, tex, key, pts, Vector2(u0, v0), Vector2(u1, v1), col, seed)
+				FxArt.draw_flip(_ci, tex, key, pts, Vector2(u0, v0), Vector2(u1, v1), col, seed)
 			else:
 				# 선두 원과 겹친 조각만
 				for poly: PackedVector2Array in cut:
@@ -6431,10 +6536,10 @@ func _draw_sheet_tiles(tex: Texture2D, key: String, r: Rect2i, h: float, col: Co
 							var bc := PackedColorArray()
 							for pc in pcols:
 								bc.append(Color(base, base.a * pc.a / maxf(0.001, col.a)))
-							draw_polygon(spts, bc)
+							_ci.draw_polygon(spts, bc)
 						else:
 							_fill(spts, base)
-					FxArt.draw_flip_poly(self, tex, key, spts, uvs, col, seed, pcols)
+					FxArt.draw_flip_poly(_ci, tex, key, spts, uvs, col, seed, pcols)
 			y = ye
 		x = xe
 
@@ -6522,7 +6627,7 @@ func _draw_fire_plumes() -> Array[Vector2]:
 		# 전실 화재의 방은 불 위 연기 기둥도 옅게 (불기둥 한가운데에 검은 기둥이 서지 않게 — 연기 상자와 같은 비율, 2026-11-25)
 		if key >= 0 and key < sim.fire.comps.size() and sim.fire.comps[key].flashed:
 			col.a *= 1.0 - FireDraw.num("full_smoke_cut", 0.75) * FireDraw.rollover_strength(sim.fire.comps[key].t_upper, sim.fire.comps[key].flashover_temp)
-		FxArt.draw_flip(self, FxArt.plume, "smoke_plume", PackedVector2Array([top + Vector2(-hw, 0), top + Vector2(hw, 0),
+		FxArt.draw_flip(_ci, FxArt.plume, "smoke_plume", PackedVector2Array([top + Vector2(-hw, 0), top + Vector2(hw, 0),
 			bottom + Vector2(hw, 0), bottom + Vector2(-hw, 0)]), Vector2.ZERO, Vector2.ONE, col, key + 3, 1.0, float(plk.get("rate", 1.0)))
 	return fires
 
@@ -6572,7 +6677,7 @@ func _draw_spill(s: Array, floor_h: float, ceil_m: float, seed: int) -> void:
 	var hi := floor_h + top + (img_h - lintel) * k * lerpf(1.0, reach, 0.5)
 	var col: Color = lk.get("color", Color(0.34, 0.34, 0.36) if float(s[1]) >= 0.6 else Color(0.78, 0.79, 0.82))
 	col.a = stack.params.smoke_spill_alpha * clampf(float(s[1]), 0.3, 1.0)
-	FxArt.draw_flip(self, FxArt.spill, "smoke_spill", PackedVector2Array([proj.to_screen(wall, hi), proj.to_screen(wall + dir * out, hi),
+	FxArt.draw_flip(_ci, FxArt.spill, "smoke_spill", PackedVector2Array([proj.to_screen(wall, hi), proj.to_screen(wall + dir * out, hi),
 		proj.to_screen(wall + dir * out, lo), proj.to_screen(wall, lo)]), Vector2.ZERO, Vector2.ONE, col, seed, 1.0, float(lk.get("rate", 1.0)))
 
 
@@ -6662,14 +6767,14 @@ func _draw_vent_flame(v: Array, floor_h: float, fh: float, facade: bool) -> void
 		spots.sort_custom(func(m0: Vector2, m1: Vector2) -> bool: return m0.x + m0.y < m1.x + m1.y)
 		var glow_at := proj.to_screen(at + dir * 0.8, lintel + rise * 0.3) + lean * 0.5
 		var glow_r := maxf(open_m, rise) * IsoProjection.PX_PER_M * (0.7 + 0.5 * k)
-		ShadowDraw.soft_ellipse(self, glow_at, glow_r, glow_r * 0.8, Color(1.0, 0.5, 0.12, 0.28 * k * a))
+		ShadowDraw.soft_ellipse(_ci, glow_at, glow_r, glow_r * 0.8, Color(1.0, 0.5, 0.12, 0.28 * k * a))
 		# 불꽃 위로 피어오르는 연기 (그 방의 연기 색)
 		var look: Dictionary = _smoke_look(room)
 		var scol: Color = look.get("color", Color(0.2, 0.2, 0.22))
 		var t := Time.get_ticks_msec() / 1000.0 * FireDraw.num("smoke_puff_speed", 0.4) * float(look.get("rate", 1.0))
 		var tip := proj.to_screen(at + dir * 0.55, lintel + rise * 0.8) + lean
 		# 불꽃 윗부분에 붙은 연기 덩어리 하나 + 그 위로 솟는 덩어리들
-		FxArt.draw_billow(self, tip + Vector2(0, rise * 0.15 * IsoProjection.PX_PER_M), each_w * IsoProjection.PX_PER_M * FireDraw.num("smoke_cap_size", 1.3), key + 41,
+		FxArt.draw_billow(_ci, tip + Vector2(0, rise * 0.15 * IsoProjection.PX_PER_M), each_w * IsoProjection.PX_PER_M * FireDraw.num("smoke_cap_size", 1.3), key + 41,
 			Color(scol, FireDraw.num("smoke_puff_alpha", 0.6) * FireDraw.num("smoke_cap_alpha", 0.85) * a))
 		var puffs := 3 + int(k * 2.0)
 		for j in puffs:
@@ -6677,9 +6782,9 @@ func _draw_vent_flame(v: Array, floor_h: float, fh: float, facade: bool) -> void
 			# 밖으로 나온 불의 연기는 길게 솟는다 (천장이 없다)
 			var pos := tip + Vector2(sin(t * 2.0 + j * 2.1 + key) * 6.0, -ph * (0.8 + 2.2 * k) * IsoProjection.PX_PER_M) + lean * ph * 0.4
 			var size := each_w * IsoProjection.PX_PER_M * lerpf(0.8, 1.9, ph)
-			FxArt.draw_billow(self, pos, size, key + j, Color(scol, FireDraw.num("smoke_puff_alpha", 0.6) * a * minf(1.0, ph * 5.0) * (1.0 - ph * ph * 0.7)))
+			FxArt.draw_billow(_ci, pos, size, key + j, Color(scol, FireDraw.num("smoke_puff_alpha", 0.6) * a * minf(1.0, ph * 5.0) * (1.0 - ph * ph * 0.7)))
 		for i in spots.size():
-			FxArt.draw_fire(self, FireDraw.kind_for(flame_h, each_w), proj.to_screen(spots[i], lo), each_w * IsoProjection.PX_PER_M,
+			FxArt.draw_fire(_ci, FireDraw.kind_for(flame_h, each_w), proj.to_screen(spots[i], lo), each_w * IsoProjection.PX_PER_M,
 				flame_h * IsoProjection.PX_PER_M * (0.88 + 0.12 * _rand01(key + i * 7)), key + i * 5, Color(1, 1, 1, a), lean, 0.0)
 		return
 	# 분출 화염 그림이 없으면: 불꽃 그림을 개구부 위에 세운다
@@ -6690,8 +6795,8 @@ func _draw_vent_flame(v: Array, floor_h: float, fh: float, facade: bool) -> void
 	var base := proj.to_screen(base_at, lintel - drop)
 	# 외벽·옆 방 천장에 번지는 불빛
 	var glow := maxf(width, height) * IsoProjection.PX_PER_M * (0.7 + 0.5 * k)
-	ShadowDraw.soft_ellipse(self, base + Vector2(0, -height * IsoProjection.PX_PER_M * 0.45), glow, glow * 0.8, Color(1.0, 0.5, 0.12, 0.28 * k * a))
-	FxArt.draw_fire(self, FireDraw.kind_for(height, width), base, width * IsoProjection.PX_PER_M, height * IsoProjection.PX_PER_M, key, Color(1, 1, 1, a))
+	ShadowDraw.soft_ellipse(_ci, base + Vector2(0, -height * IsoProjection.PX_PER_M * 0.45), glow, glow * 0.8, Color(1.0, 0.5, 0.12, 0.28 * k * a))
+	FxArt.draw_fire(_ci, FireDraw.kind_for(height, width), base, width * IsoProjection.PX_PER_M, height * IsoProjection.PX_PER_M, key, Color(1, 1, 1, a))
 
 
 ## 개구부로 넘치는 연기: [위치(개구부 가운데, 셀), 세기 0~1, 흐르는 방향(셀 단위 축), 인방 높이(m),
@@ -6796,7 +6901,7 @@ func _draw_backdraft_seep(s: Array, floor_h: float) -> void:
 	var col: Color = _smoke_look(sim.fire.comps[int(s[3])]).get("color", Color(0.1, 0.1, 0.11))
 	col = col.darkened(0.25)
 	col.a = float(st.get("bd_alpha", 0.8)) * (0.45 + 0.55 * push)
-	FxArt.draw_flip(self, FxArt.spill, "smoke_spill", PackedVector2Array([proj.to_screen(wall, hi), proj.to_screen(wall + dir * out, hi),
+	FxArt.draw_flip(_ci, FxArt.spill, "smoke_spill", PackedVector2Array([proj.to_screen(wall, hi), proj.to_screen(wall + dir * out, hi),
 		proj.to_screen(wall + dir * out, lo), proj.to_screen(wall, lo)]), Vector2.ZERO, Vector2.ONE, col, int(s[5]) + 11, 1.0, 0.6)
 
 
@@ -6833,7 +6938,7 @@ func _draw_smoke_texture(plane: PackedVector2Array, r: Rect2i, a: float, seed: i
 		for cv: Vector2 in corners:
 			uvs.append(cv * scale + drift + Vector2(seed * 0.37, seed * 0.21))
 		var col := Color(FireView.SMOKE_COLOR.lightened(0.15 * layer), a * (0.55 if layer == 0 else 0.35))
-		draw_polygon(plane, PackedColorArray([col, col, col, col]), uvs, FxArt.noise)
+		_ci.draw_polygon(plane, PackedColorArray([col, col, col, col]), uvs, FxArt.noise)
 
 
 ## 방 직사각형의 앞면(남 "S" 또는 동 "E")에서 높이 h0~h1 띠
@@ -6879,7 +6984,7 @@ func _draw_rollover(c: Compartment, h: float, fires: Array[Vector2] = [], reach 
 			var u := j / 12.0
 			var wave := sin(u * 10.0 + t * 6.0 + k) * 0.25
 			pts.append(proj.to_screen(Vector2(lerpf(r.position.x, r.end.x, u), lerpf(r.position.y, r.end.y, f) + wave), h + 0.05))
-		draw_polyline(pts, Color(1.0, 0.45 + 0.2 * sin(t * 9.0 + k), 0.1, 0.75), 2.5)
+		_ci.draw_polyline(pts, Color(1.0, 0.45 + 0.2 * sin(t * 9.0 + k), 0.1, 0.75), 2.5)
 
 
 ## 천장 화염 판 (롤오버·전실 화재가 같이 쓴다): 윗면(천장 높이)에 깔고, 무늬를 불에서 멀어지는 쪽으로 흘린다.
@@ -6967,7 +7072,7 @@ func _draw_fire_faces(tex: Texture2D, key: String, r: Rect2i, bottom: float, v1:
 			var u1 := u0 + (e - s) / tile
 			var pa := Vector2(fixed, s) if face == 0 else Vector2(s, fixed)
 			var pb := Vector2(fixed, e) if face == 0 else Vector2(e, fixed)
-			FxArt.draw_flip(self, tex, key, PackedVector2Array([proj.to_screen(pa, CEILING_M), proj.to_screen(pb, CEILING_M),
+			FxArt.draw_flip(_ci, tex, key, PackedVector2Array([proj.to_screen(pa, CEILING_M), proj.to_screen(pb, CEILING_M),
 				proj.to_screen(pb, bottom), proj.to_screen(pa, bottom)]), Vector2(u0, 0.0), Vector2(u1, clampf(v1, 0.05, 1.0)), col, seed + face)
 			s = e
 
@@ -6980,8 +7085,8 @@ func _draw_blasts() -> void:
 		var at := proj.to_screen(blast[0], 1.0)
 		if _draw_blast_art(at, age, int(blast[2])):
 			continue
-		draw_circle(at, 20.0 + age * 90.0, Color(1.0, 0.5, 0.1, 0.6 * (1.0 - age)))
-		draw_circle(at, 10.0 + age * 50.0, Color(1.0, 0.9, 0.4, 0.8 * (1.0 - age)))
+		_ci.draw_circle(at, 20.0 + age * 90.0, Color(1.0, 0.5, 0.1, 0.6 * (1.0 - age)))
+		_ci.draw_circle(at, 10.0 + age * 50.0, Color(1.0, 0.9, 0.4, 0.8 * (1.0 - age)))
 
 
 ## 폭발(플래시오버·백드래프트) 순간 (구운 그림): 처음엔 흰 섬광, 이어서 불덩이 여럿이 퍼지며 검은 연기로 바뀐다
@@ -6994,11 +7099,11 @@ func _draw_blast_art(at: Vector2, age: float, key: int) -> bool:
 		var pos := at + dir * (10.0 + age * 70.0) + Vector2(0, -age * 30.0)
 		var size := 60.0 + age * 110.0
 		# 뒤쪽은 검은 연기로 번진다
-		FxArt.draw_puff(self, pos + Vector2(0, -12), size * 1.15, FxArt.PUFF_BLACK, key + k, Color(0.3, 0.3, 0.32, 0.5 * fade * age))
-		if not FxArt.draw_puff(self, pos, size, FxArt.PUFF_FIRE, key + k, Color(1, 1, 1, 0.95 * fade)):
+		FxArt.draw_puff(_ci, pos + Vector2(0, -12), size * 1.15, FxArt.PUFF_BLACK, key + k, Color(0.3, 0.3, 0.32, 0.5 * fade * age))
+		if not FxArt.draw_puff(_ci, pos, size, FxArt.PUFF_FIRE, key + k, Color(1, 1, 1, 0.95 * fade)):
 			return false
 	if age < 0.35:
-		FxArt.draw_puff(self, at, 90.0 + age * 160.0, FxArt.PUFF_FLASH, key, Color(1, 1, 1, 1.0 - age / 0.35))
+		FxArt.draw_puff(_ci, at, 90.0 + age * 160.0, FxArt.PUFF_FLASH, key, Color(1, 1, 1, 1.0 - age / 0.35))
 	return true
 
 
@@ -7024,7 +7129,7 @@ func _draw_victim(v: Victim) -> void:
 				var va := str(el.victim_anim)
 				var walking := ec.leader.level == ec.leader.prev_level and (ec.leader.pos - ec.leader.prev_pos).length_squared() > 0.000001
 				var fr := SpriteArt.frame_at(va, vart.frames(va), ec.leader.id * 0.37) if walking else 0
-				vart.draw(self, va, int(el.k), fr, proj.to_screen(el.victim, 0.0))
+				vart.draw(_ci, va, int(el.k), fr, proj.to_screen(el.victim, 0.0))
 				return
 	if v.carried_by >= 0:
 		# 옮겨지는 중 (2026-11-15): 누운 그림을 운반 배치대로 — 2인 운반은 두 사람 사이에 들려서(머리가 뒷사람 쪽),
@@ -7038,16 +7143,16 @@ func _draw_victim(v: Victim) -> void:
 			var c := sim.units.get_crew(v.carried_by)
 			var walking := c.leader.level == c.leader.prev_level and (c.leader.pos - c.leader.prev_pos).length_squared() > 0.000001
 			var fr := SpriteArt.frame_at(held_anim, held_art.frames(held_anim), c.leader.id * 0.37) if walking else 0
-			held_art.draw(self, held_anim, int(lay.get("victim_dir", lay.k)), fr, proj.to_screen(lay.victim, 0.0))
+			held_art.draw(_ci, held_anim, int(lay.get("victim_dir", lay.k)), fr, proj.to_screen(lay.victim, 0.0))
 			return
 		if held_art != null and held_art.frames("down_up") > 0:
 			var spot: Vector2 = lay.victim
 			_contact_shadow(proj.to_screen(spot, 0.0), 14, 5, 0.25)
 			var feet_dir := int(lay.k) if str(lay.mode) == "lift" else posmod(int(lay.k) + 4, 8)
-			held_art.draw(self, "down_up", feet_dir, 0, proj.to_screen(spot, float(lay.victim_h)))
+			held_art.draw(_ci, "down_up", feet_dir, 0, proj.to_screen(spot, float(lay.victim_h)))
 			return
 		var at := proj.to_screen(v.pos, 1.5)
-		draw_colored_polygon(_ellipse(at, 12, 4), color)
+		_ci.draw_colored_polygon(_ellipse(at, 12, 4), color)
 		return
 	if v.state == Victim.State.RESCUED:
 		var p := sim.ems.patient_of(v.id)
@@ -7062,18 +7167,18 @@ func _draw_victim(v: Victim) -> void:
 		var vart := SpriteArt.victim_set(v.label()) if not al.is_empty() else null
 		if vart != null:
 			var fr := SpriteArt.frame_at("aid_v", vart.frames("aid_v"), ac.leader.id * 0.37)
-			vart.draw(self, "aid_v", int(al.k), fr, proj.to_screen(al.victim, 0.0))
+			vart.draw(_ci, "aid_v", int(al.k), fr, proj.to_screen(al.victim, 0.0))
 		elif not _draw_victim_sprite(v, at):
-			draw_colored_polygon(_ellipse(at + Vector2(0, -3), 13, 5), color)
-		draw_circle(at + Vector2(12, -5), 5.0, tag)
-		draw_string(PlanStyle.font(), at + Vector2(-70, -14), "%s · %s · %s" % [v.label(), sim.ems.shown_name(p), str(sim.ems.flow(v).step)], HORIZONTAL_ALIGNMENT_CENTER, 140, 12, tag.lightened(0.3))
+			_ci.draw_colored_polygon(_ellipse(at + Vector2(0, -3), 13, 5), color)
+		_ci.draw_circle(at + Vector2(12, -5), 5.0, tag)
+		_ci.draw_string(PlanStyle.font(), at + Vector2(-70, -14), "%s · %s · %s" % [v.label(), sim.ems.shown_name(p), str(sim.ems.flow(v).step)], HORIZONTAL_ALIGNMENT_CENTER, 140, 12, tag.lightened(0.3))
 		return
 	var feet := proj.to_screen(v.pos, 0.05)
 	_contact_shadow(feet, 15, 6, 0.35)
 	if not _draw_victim_sprite(v, feet):
-		draw_colored_polygon(_ellipse(feet + Vector2(0, -3), 13, 5), color)
-		draw_circle(feet + Vector2(12, -5), 5.0, color.lightened(0.3))
-	draw_string(PlanStyle.font(), feet + Vector2(-50, -14), "%s · %s" % [v.label(), v.state_name()], HORIZONTAL_ALIGNMENT_CENTER, 100, 12, color.lightened(0.4))
+		_ci.draw_colored_polygon(_ellipse(feet + Vector2(0, -3), 13, 5), color)
+		_ci.draw_circle(feet + Vector2(12, -5), 5.0, color.lightened(0.3))
+	_ci.draw_string(PlanStyle.font(), feet + Vector2(-50, -14), "%s · %s" % [v.label(), v.state_name()], HORIZONTAL_ALIGNMENT_CENTER, 100, 12, color.lightened(0.4))
 
 
 ## 구운 그림으로 요구조자 (P15): 의식 있음 = 서 있음(대피 중이면 걷기), 그 밖 = 누움. 사망은 어둡게
@@ -7094,7 +7199,7 @@ func _draw_victim_sprite_art(v: Victim, feet: Vector2) -> bool:
 	var pose := _victim_pose(v, art)
 	if pose[0] == "wave":
 		feet = proj.to_screen(_victim_draw_pos(v, "wave"), 0.05)
-	return art.draw(self, pose[0], pose[1], pose[2], feet, pose[3])
+	return art.draw(_ci, pose[0], pose[1], pose[2], feet, pose[3])
 
 
 ## 바깥으로 연기가 뿜어져 나오는 창·문 (밖에서 늘 보이는 상황 판단 단서)
@@ -7108,8 +7213,8 @@ func _draw_smoke_plumes() -> void:
 			var pos := proj.to_screen(at, 1.6 + f * 2.5) + Vector2(sin(t + k) * 6.0, 0)
 			var r := (8.0 + f * 18.0) * (0.6 + 0.4 * strength)
 			var col := Color(PlanStyle.SMOKE_PLUME, PlanStyle.SMOKE_PLUME.a * (1.0 - f) * strength)
-			if not FxArt.draw_puff(self, pos, r * 3.2, 0, k + int(t), Color(0.55, 0.55, 0.58, col.a * 1.6)):
-				draw_circle(pos, r, col)
+			if not FxArt.draw_puff(_ci, pos, r * 3.2, 0, k + int(t), Color(0.55, 0.55, 0.58, col.a * 1.6)):
+				_ci.draw_circle(pos, r, col)
 
 
 ## 연기가 바깥으로 나오는 개구부: [위치(셀 좌표), 세기 0~1] 목록
@@ -7301,7 +7406,7 @@ func _wall_line(a: Vector2, b: Vector2, col: Color) -> void:
 	if d.length_squared() < 0.0001:
 		return
 	var o := Vector2(-d.y, d.x).normalized() * 0.5
-	draw_primitive(PackedVector2Array([a - o, b - o, b + o, a + o]), PackedColorArray([col, col, col, col]), _wall_uvs())
+	_ci.draw_primitive(PackedVector2Array([a - o, b - o, b + o, a + o]), PackedColorArray([col, col, col, col]), _wall_uvs())
 
 
 ## 실내 벽 (2026-11-12 사용자 결정 F04): 높이 h0~h1 구간을 바닥 0m 진하기 inner_wall_alpha_bottom → 천장 inner_wall_alpha_top 으로
@@ -7348,13 +7453,13 @@ func _draw_open_walls() -> void:
 		var b0 := proj.to_screen(run.b, 0.02)
 		var a1 := proj.to_screen(run.a, CEILING_M)
 		var b1 := proj.to_screen(run.b, CEILING_M)
-		draw_line(a0, b0, line, 1.5)
-		draw_dashed_line(a1, b1, dash, 1.5, 6.0)
+		_ci.draw_line(a0, b0, line, 1.5)
+		_ci.draw_dashed_line(a1, b1, dash, 1.5, 6.0)
 		# 세로기둥은 건물 바깥 모서리에만 (벽이 꺾이는 곳), 굵고 진하게
 		var post := Color(1, 1, 1, stack.params.corner_post_alpha)
 		for end: Vector2 in [run.a, run.b]:
 			if _outer_corner(Vector2i(end.floor())):
-				draw_dashed_line(proj.to_screen(end, 0.02), proj.to_screen(end, CEILING_M), post, 2.5, 8.0)
+				_ci.draw_dashed_line(proj.to_screen(end, 0.02), proj.to_screen(end, CEILING_M), post, 2.5, 8.0)
 
 
 ## 건물 바깥 모서리 칸인가: 바깥에 닿은 벽 칸이 가로·세로 두 방향으로 꺾인다
@@ -7403,11 +7508,11 @@ func _draw_supply_hose(line: PackedVector2Array, charged := true) -> void:
 		var px := PackedVector2Array()
 		for p in line:
 			px.append(proj.to_screen(p, 0.05))
-		draw_polyline(px, PlanStyle.SUPPLY_LINE, 4.0)
+		_ci.draw_polyline(px, PlanStyle.SUPPLY_LINE, 4.0)
 		return
 	var to_screen := func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03)
 	var up := proj.to_screen(Vector2.ZERO, 1.0) - proj.to_screen(Vector2.ZERO, 0.0)
-	HoseDraw.draw_path(self, line, to_screen, IsoProjection.PX_PER_M, charged, up, float(HoseDraw.style().get("supply_width_scale", 1.4)))
+	HoseDraw.draw_path(_ci, line, to_screen, IsoProjection.PX_PER_M, charged, up, float(HoseDraw.style().get("supply_width_scale", 1.4)))
 
 
 ## 굴러가는 호스 뭉치 (2026-12-10 사용자 결정): 세워진 원반이 호스 길을 따라 구르며 작아진다 (풀린 만큼).
@@ -7433,31 +7538,85 @@ func _draw_hose_roll(d: Dictionary) -> void:
 		var a := TAU * i / 20.0
 		pts.append(c + u * cos(a) + up * sin(a))
 		inner.append(c + (u * cos(a) + up * sin(a)) * 0.32)
-	draw_colored_polygon(pts, body)
+	_ci.draw_colored_polygon(pts, body)
 	pts.append(pts[0])
-	draw_polyline(pts, edge, 1.5, true)
+	_ci.draw_polyline(pts, edge, 1.5, true)
 	# 감긴 결: 동심 고리 둘 + 구른 만큼 도는 살 하나
 	for ring: float in [0.72, 0.5]:
 		var rp := PackedVector2Array()
 		for i in 21:
 			var a := TAU * i / 20.0
 			rp.append(c + (u * cos(a) + up * sin(a)) * ring)
-		draw_polyline(rp, Color(edge, 0.6), 1.0, true)
-	draw_colored_polygon(inner, edge)
+		_ci.draw_polyline(rp, Color(edge, 0.6), 1.0, true)
+	_ci.draw_colored_polygon(inner, edge)
 	var turn := float(d.turned_m) / maxf(0.05, r_m)
-	draw_line(c + (u * cos(turn) + up * sin(turn)) * 0.32, c + (u * cos(turn) + up * sin(turn)) * 0.95, Color(edge, 0.8), 1.5, true)
+	_ci.draw_line(c + (u * cos(turn) + up * sin(turn)) * 0.32, c + (u * cos(turn) + up * sin(turn)) * 0.95, Color(edge, 0.8), 1.5, true)
 
 
 ## 색 겹 (ghost_mode 4, 2026-11-12 사용자 결정 — 정적인 것은 무채색, 움직이는 것만 색):
 ## 바탕(바닥·벽·가구)은 색을 뺀 같은 층 노드가 그리고, 여기서는 구역·경로·수관·차량·불꽃·사람·연기만 원래 색으로
+## 연기 판을 다시 그릴 때인가 (색 겹의 _process 에서 매 프레임): 보는 층·열화상·화면 방향이 바뀌면 바로,
+## 아니면 smoke_redraw_ms 가 지나고 이번 프레임에 시뮬레이션 틱이 들지 않았을 때 (두 배가 지나면 틱과 겹쳐도)
+func _schedule_smoke() -> void:
+	var key := [level, thermal, proj.turn, visible]
+	var now := Time.get_ticks_msec()
+	var tick := sim.clock.tick
+	var wait := now - _smoke_ms
+	var every := stack.params.smoke_redraw_ms
+	if key != _smoke_key or wait >= every * 2 or (wait >= every and tick == _frame_tick):
+		_smoke_key = key
+		_smoke_ms = now
+		_smoke_node.queue_redraw()
+	_frame_tick = tick
+
+
+## 연기 판 그리기 — 예전 색 겹의 _draw_smoke 그대로, 그릴 판만 연기 판
+func _paint_smoke() -> void:
+	if sim == null or ghost_mode != 4:
+		return
+	_prof_start()
+	_smoky.clear()
+	_smoke_hulls.clear()
+	var before := _glow_spots.size()
+	_ci = _smoke_node
+	if not thermal:
+		_draw_smoke()
+	_ci = self
+	_smoke_glow = _glow_spots.slice(before)
+	_glow_spots.resize(before)
+	if _smoke_outline:
+		_smoke_outline.queue_redraw()
+	_prof_mark("색 겹:연기")
+
+
+## 위 판 그리기 (매 프레임): 연기 위에 와야 하는 것
+func _paint_over() -> void:
+	if sim == null or ghost_mode != 4:
+		return
+	_prof_start()
+	_ci = _over_node
+	_draw_over_smoke(sim.clock.alpha())
+	_ci = self
+	_prof_mark("색 겹:물줄기·나머지")
+
+
+func _draw_over_smoke(alpha: float) -> void:
+	_draw_lanterns()
+	_draw_sprays(alpha)
+	_draw_blasts()
+
+
 func _draw_live_only() -> void:
 	var alpha := sim.clock.alpha()
+	_prof_start()
 	_draw_vehicle_shadows(alpha)
 	if level == _first_level and depth == 0:
-		ZoneDraw.draw_ground(self, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
+		ZoneDraw.draw_ground(_ci, sim.zones, func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03), 14)
 	_draw_route_lines(alpha)
+	_prof_mark("색 겹:그림자·경로")
 	for f in _fire_layout():
 		_draw_fire_body(f)
+	_prof_mark("색 겹:불꽃")
 	# 사람·차량은 깊이(x + y) 순서로
 	var items: Array = []
 	for ff in sim.units.firefighters:
@@ -7495,11 +7654,14 @@ func _draw_live_only() -> void:
 			_draw_victim(o)
 		else:
 			_draw_vehicle(o, alpha)
-	if not thermal:
-		_draw_smoke()
-	_draw_lanterns()
-	_draw_sprays(alpha)
-	_draw_blasts()
+	_prof_mark("색 겹:사람·차")
+	# 연기는 연기 판(_paint_smoke, 가끔), 그 위 불빛 등·물줄기·폭발은 위 판(_paint_over, 매 프레임)이 그린다
+	if _over_node:
+		_over_node.queue_redraw()
+	else:
+		_draw_over_smoke(alpha)
+	# 연기 판에서 나온 불빛 번짐 자리는 다시 그릴 때까지 그대로 쓴다
+	_glow_spots.append_array(_smoke_glow)
 	if _glow:
 		_glow.z_as_relative = true
 		_glow.z_index = 0
@@ -7539,7 +7701,7 @@ func _quad_grad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, bottom: Color, t
 		_bq_cols.append_array([bottom, bottom, top, top])
 		_bq_idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 		return
-	draw_primitive(PackedVector2Array([a, b, c, d]), PackedColorArray([bottom, bottom, top, top]), _wall_uvs())
+	_ci.draw_primitive(PackedVector2Array([a, b, c, d]), PackedColorArray([bottom, bottom, top, top]), _wall_uvs())
 
 
 ## 벽 조각이면 네 점 모두 벽 표시 UV, 아니면 빈 배열
@@ -7556,7 +7718,7 @@ func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void
 		_bq_cols.append_array([color, color, color, color])
 		_bq_idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 		return
-	draw_primitive(PackedVector2Array([a, b, c, d]), PackedColorArray([color, color, color, color]), _wall_uvs())
+	_ci.draw_primitive(PackedVector2Array([a, b, c, d]), PackedColorArray([color, color, color, color]), _wall_uvs())
 
 
 ## 선 (묶어 그리는 중이면 모았다가 한 번에)
@@ -7566,16 +7728,16 @@ func _line(a: Vector2, b: Vector2, color: Color) -> void:
 		_bl_pts.append(b)
 		_bl_cols.append(color)
 		return
-	draw_line(a, b, color, 1.5)
+	_ci.draw_line(a, b, color, 1.5)
 
 
 func _flush_batch() -> void:
 	_batching = false
 	_flush_tex()
 	if not _bq_pts.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _bq_idx, _bq_pts, _bq_cols)
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), _bq_idx, _bq_pts, _bq_cols)
 	if not _bl_pts.is_empty():
-		draw_multiline_colors(_bl_pts, _bl_cols, 1.5)
+		_ci.draw_multiline_colors(_bl_pts, _bl_cols, 1.5)
 	_bq_pts.clear()
 	_bq_cols.clear()
 	_bq_idx.clear()
@@ -7602,7 +7764,7 @@ func _fill(pts: PackedVector2Array, color: Color) -> void:
 		area += a.x * b.y - b.x * a.y
 	if absf(area) < 1.0:
 		return
-	draw_colored_polygon(pts, color)
+	_ci.draw_colored_polygon(pts, color)
 
 
 static func _ellipse(center: Vector2, rx: float, ry: float, closed := false) -> PackedVector2Array:
@@ -7624,22 +7786,22 @@ func _draw_figure(p: Vector2, scale: float, body: Color, helmet: Color, stripes 
 		Vector2(feet.x - UNIT_FOOT_HALF_W, feet.y), Vector2(feet.x + UNIT_FOOT_HALF_W, feet.y),
 		Vector2(feet.x + w * 0.8, hip), Vector2(feet.x + w, shoulder + 3.0), Vector2(feet.x + w * 0.7, shoulder),
 		Vector2(feet.x - w * 0.7, shoulder), Vector2(feet.x - w, shoulder + 3.0), Vector2(feet.x - w * 0.8, hip)])
-	draw_colored_polygon(poly, body)
+	_ci.draw_colored_polygon(poly, body)
 	# 장화·다리 사이
-	draw_rect(Rect2(feet.x - UNIT_FOOT_HALF_W, feet.y - 5.0, UNIT_FOOT_HALF_W * 2.0, 5.0), body.darkened(0.55))
-	draw_line(Vector2(feet.x, feet.y), Vector2(feet.x, lerpf(feet.y, hip, 0.85)), body.darkened(0.45), 1.5)
+	_ci.draw_rect(Rect2(feet.x - UNIT_FOOT_HALF_W, feet.y - 5.0, UNIT_FOOT_HALF_W * 2.0, 5.0), body.darkened(0.55))
+	_ci.draw_line(Vector2(feet.x, feet.y), Vector2(feet.x, lerpf(feet.y, hip, 0.85)), body.darkened(0.45), 1.5)
 	if stripes:
 		for h in [0.35, 1.05]:
 			var y := proj.to_screen(p, h * scale).y
 			var half := lerpf(UNIT_FOOT_HALF_W, w * 0.8, clampf(h / UNIT_HIP_M, 0.0, 1.0)) if h < UNIT_HIP_M else w * 0.85
-			draw_line(Vector2(feet.x - half, y), Vector2(feet.x + half, y), REFLECTIVE, 2.5)
+			_ci.draw_line(Vector2(feet.x - half, y), Vector2(feet.x + half, y), REFLECTIVE, 2.5)
 	poly.append(poly[0])
-	draw_polyline(poly, PlanStyle.UNIT_OUTLINE, 1.0)
+	_ci.draw_polyline(poly, PlanStyle.UNIT_OUTLINE, 1.0)
 	var head := proj.to_screen(p, UNIT_HEAD_M * scale)
-	draw_circle(head + Vector2(0, 2), UNIT_HEAD_R * 0.8, Color(0.93, 0.78, 0.65))
-	draw_colored_polygon(_ellipse(head + Vector2(0, 1), UNIT_HEAD_R * 1.25, UNIT_HEAD_R * 0.3), helmet.darkened(0.15))
-	draw_circle(head - Vector2(0, 2), UNIT_HEAD_R * 0.9, helmet)
-	draw_arc(head - Vector2(0, 2), UNIT_HEAD_R * 0.9, PI, TAU, 10, PlanStyle.UNIT_OUTLINE, 1.0)
+	_ci.draw_circle(head + Vector2(0, 2), UNIT_HEAD_R * 0.8, Color(0.93, 0.78, 0.65))
+	_ci.draw_colored_polygon(_ellipse(head + Vector2(0, 1), UNIT_HEAD_R * 1.25, UNIT_HEAD_R * 0.3), helmet.darkened(0.15))
+	_ci.draw_circle(head - Vector2(0, 2), UNIT_HEAD_R * 0.9, helmet)
+	_ci.draw_arc(head - Vector2(0, 2), UNIT_HEAD_R * 0.9, PI, TAU, 10, PlanStyle.UNIT_OUTLINE, 1.0)
 
 
 func _wall_height(x: int, y: int) -> float:
@@ -7868,7 +8030,7 @@ func _draw_furniture_sprite(info: Dictionary, x: int, y: int) -> void:
 	elif grid.state[i] == FuelGrid.State.BURNING and sim.perception.is_visible(level, x, y):
 		tint = Color(0.6, 0.4, 0.3)
 	for c: Vector2 in info.segments:
-		art.draw(self, "idle", int(info.dir), 0, proj.to_screen(c, 0.0), tint, Color(0, 0, 0, 0), float(info.size))
+		art.draw(_ci, "idle", int(info.dir), 0, proj.to_screen(c, 0.0), tint, Color(0, 0, 0, 0), float(info.size))
 
 
 func _furniture_height(x: int, y: int) -> float:
@@ -7936,7 +8098,7 @@ func _draw_office(x: int, y: int) -> void:
 		label += " — 도면 확인 중 %d%%" % roundi(sim.plan.dwell_progress() * 100.0)
 	else:
 		label += " (조를 보내면 도면)"
-	draw_string(PlanStyle.font(), at + Vector2(-110, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, oc.lightened(0.4))
+	_ci.draw_string(PlanStyle.font(), at + Vector2(-110, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, oc.lightened(0.4))
 
 
 ## 방수포 물줄기(펌프차 → 창)와 송풍기 표시 (R11). 지금 층의 창만 그린다
@@ -7953,12 +8115,12 @@ func _draw_monitors_and_fans() -> void:
 		for k in 17:
 			var t := k / 16.0
 			pts.append(a.lerp(mid, t).lerp(mid.lerp(b, t), t))
-		draw_polyline(pts, Color(0.55, 0.8, 1.0, 0.85), 5.0, true)
-		draw_string(PlanStyle.font(), b + Vector2(-40, -18), "방수포", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("bae6fd"))
+		_ci.draw_polyline(pts, Color(0.55, 0.8, 1.0, 0.85), 5.0, true)
+		_ci.draw_string(PlanStyle.font(), b + Vector2(-40, -18), "방수포", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("bae6fd"))
 	# 라이트라인·비상용승강기는 건물 안 — 외부 보기에서는 외관에 가려진다
 	for lc: Vector3i in sim.lifeline.cells:
 		if lc.z == level and not _outside():
-			draw_circle(proj.to_screen(Vector2(lc.x + 0.5, lc.y + 0.5), 0.15), 3.0, Color("facc15"))
+			_ci.draw_circle(proj.to_screen(Vector2(lc.x + 0.5, lc.y + 0.5), 0.15), 3.0, Color("facc15"))
 	if sim.elevator.available() and not _outside():
 		# 승강로: 위층이 함께 보이면 위층 바닥까지 이어 그려 여러 층을 관통한다 (R17)
 		var ec := Vector2(sim.elevator.cell) + Vector2(0.5, 0.5)
@@ -7968,7 +8130,7 @@ func _draw_monitors_and_fans() -> void:
 		if sim.building.lift_doors.is_empty():
 			_box(ec - Vector2(0.45, 0.45), ec + Vector2(0.45, 0.45), 0.0, top, shaft, shaft.darkened(0.25), shaft.lightened(0.4))
 		if depth == 0:
-			draw_string(PlanStyle.font(), proj.to_screen(ec, 2.6) + Vector2(-60, 0), sim.elevator.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("e2e8f0"))
+			_ci.draw_string(PlanStyle.font(), proj.to_screen(ec, 2.6) + Vector2(-60, 0), sim.elevator.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("e2e8f0"))
 	_draw_fans()
 
 
@@ -7988,7 +8150,7 @@ func _draw_fans() -> void:
 			_draw_fan_wind(f, t, cell)
 		var label := "송풍기 가동" if on and f.exhaust and not f.forced else ("송풍기 — 배출구 없음" if on else ("송풍기 설치 중" if placed else ""))
 		if label != "":
-			draw_string(PlanStyle.font(), proj.to_screen(at, 1.45) + Vector2(-70, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 13,
+			_ci.draw_string(PlanStyle.font(), proj.to_screen(at, 1.45) + Vector2(-70, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 13,
 				Color("fde68a") if on and f.exhaust else Color("e2e8f0"))
 
 
@@ -8033,10 +8195,10 @@ func _draw_fan_body(uid: int) -> void:
 	if not placed and f.outside and not f.plan.is_empty():
 		dir = sim.vent.carried_dir(f)
 	# 구운 송풍기 그림 (2026-12-09): 바퀴로 굴러가니 들고 띄우지 않고 늘 바닥에
-	if draw_fan_sprite(self, proj, at, dir, Color.WHITE):
+	if draw_fan_sprite(_ci, proj, at, dir, Color.WHITE):
 		return
 	var spin := Time.get_ticks_msec() / 1000.0 * 14.0 + f.uid if f.active() else f.uid * 0.7
-	draw_fan(self, proj, at, dir, sim.building.cell_size_m, 0.0 if placed else 0.35, spin, Color("f59e0b"), 1.0)
+	draw_fan(_ci, proj, at, dir, sim.building.cell_size_m, 0.0 if placed else 0.35, spin, Color("f59e0b"), 1.0)
 
 
 ## 가동 중인 송풍기의 바람 줄기: 송풍기에서 문을 지나 방 안으로 흘러가며 퍼진다 (문까지는 문 폭만큼 좁게)
@@ -8055,7 +8217,7 @@ func _draw_fan_wind(f: VentSystem.Fan, t: float, cell: float) -> void:
 		var p1 := p0 + d * 0.55 * k
 		var hh := 0.5 + (r1 - 0.5) * 0.45
 		var a := 0.6 * sin(ph * PI)
-		draw_line(proj.to_screen(p0, hh), proj.to_screen(p1, hh), Color(0.86, 0.94, 1.0, a), 2.0, true)
+		_ci.draw_line(proj.to_screen(p0, hh), proj.to_screen(p1, hh), Color(0.86, 0.94, 1.0, a), 2.0, true)
 
 
 ## 구운 송풍기 그림 (art.json ppv_fan, 2026-12-09 — 사용자 참고 그림 송풍기.jpg): 원통 가운데 아래 바닥이 at, 철망이 dir 쪽을 본다.
@@ -8280,7 +8442,7 @@ func _draw_outdoor_ground() -> void:
 		_ghost_outdoor_idx[level] = idx
 	var oi: PackedInt32Array = _ghost_outdoor_idx[level]
 	if not oi.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), oi, _ground_points[level], _ground_colors)
+		RenderingServer.canvas_item_add_triangle_array(_ci.get_canvas_item(), oi, _ground_points[level], _ground_colors)
 
 
 ## 다른 층 (2026-11-12 사용자 결정): 면 칠 없이 흰 점선만 — 지금 층 연기와 겹쳐 진해지지 않는다.
@@ -8334,13 +8496,13 @@ func _draw_adjacent() -> void:
 			rb += along
 		var a0 := proj.to_screen(ra, 0.02)
 		var b0 := proj.to_screen(rb, 0.02)
-		draw_dashed_line(a0, b0, line, 1.2, dash)
+		_ci.draw_dashed_line(a0, b0, line, 1.2, dash)
 		if outer:
 			var a1 := proj.to_screen(ra, CEILING_M)
 			var b1 := proj.to_screen(rb, CEILING_M)
-			draw_dashed_line(a1, b1, line, 1.2, dash)
-			draw_dashed_line(a0, a1, line, 1.2, dash)
-			draw_dashed_line(b0, b1, line, 1.2, dash)
+			_ci.draw_dashed_line(a1, b1, line, 1.2, dash)
+			_ci.draw_dashed_line(a0, a1, line, 1.2, dash)
+			_ci.draw_dashed_line(b0, b1, line, 1.2, dash)
 	# 위층은 뒷벽·왼쪽 벽 상자와 바닥 턱만 — 바깥 윤곽 점선은 그리지 않는다 (2026-11-12 사용자 결정: 지금 층 위를 가로질러 복잡)
 	if upper:
 		_draw_upper_ledge(tone)
@@ -8361,7 +8523,7 @@ func _stub_face(a: Vector2, b: Vector2, lift: Vector2, dir: float, color: Color,
 	for k in range(1, n + 1):
 		var cur_p := a.lerp(b, float(k) / n)
 		var cur_h := CEILING_M * (ratio + (_rand01(seed + k * 17) - 0.5) * 0.3)
-		draw_polygon(PackedVector2Array([proj.to_screen(prev_p, 0.0) + lift, proj.to_screen(cur_p, 0.0) + lift,
+		_ci.draw_polygon(PackedVector2Array([proj.to_screen(prev_p, 0.0) + lift, proj.to_screen(cur_p, 0.0) + lift,
 			proj.to_screen(cur_p, cur_h * dir) + lift, proj.to_screen(prev_p, prev_h * dir) + lift]),
 			PackedColorArray([base, base, faded, faded]))
 		prev_p = cur_p
@@ -8571,18 +8733,18 @@ func _draw_person_mark(ci: CanvasItem, ff: Firefighter, c: Crew, tint: Color, al
 func _select_ring(feet: Vector2, outer: bool) -> void:
 	var rx := stack.params.select_ring_px
 	var col := stack.params.select_color
-	draw_colored_polygon(_ellipse(feet, rx, rx * 0.5), Color(col, 0.16))
-	draw_polyline(_ellipse(feet + Vector2(0, 1.5), rx, rx * 0.5, true), Color(0.05, 0.05, 0.03, 0.55), 3.6, true)
-	draw_polyline(_ellipse(feet, rx, rx * 0.5, true), Color(col, 0.95), 2.4, true)
+	_ci.draw_colored_polygon(_ellipse(feet, rx, rx * 0.5), Color(col, 0.16))
+	_ci.draw_polyline(_ellipse(feet + Vector2(0, 1.5), rx, rx * 0.5, true), Color(0.05, 0.05, 0.03, 0.55), 3.6, true)
+	_ci.draw_polyline(_ellipse(feet, rx, rx * 0.5, true), Color(col, 0.95), 2.4, true)
 	# 뒤쪽 반(화면 위쪽)에 밝은 선 — 빛을 받는 고리 윗면
 	var top := PackedVector2Array()
 	for i in 17:
 		var a := PI + PI * i / 16.0
 		top.append(feet + Vector2(cos(a) * (rx - 0.8), sin(a) * (rx * 0.5 - 0.6)))
-	draw_polyline(top, Color(col.lightened(0.55), 0.9), 1.0, true)
+	_ci.draw_polyline(top, Color(col.lightened(0.55), 0.9), 1.0, true)
 	if outer:
-		draw_polyline(_ellipse(feet + Vector2(0, 1.0), rx + 5.0, rx * 0.5 + 2.5, true), Color(0.05, 0.05, 0.03, 0.45), 2.4, true)
-		draw_polyline(_ellipse(feet, rx + 5.0, rx * 0.5 + 2.5, true), Color(col, 0.8), 1.4, true)
+		_ci.draw_polyline(_ellipse(feet + Vector2(0, 1.0), rx + 5.0, rx * 0.5 + 2.5, true), Color(0.05, 0.05, 0.03, 0.45), 2.4, true)
+		_ci.draw_polyline(_ellipse(feet, rx + 5.0, rx * 0.5 + 2.5, true), Color(col, 0.8), 1.4, true)
 
 
 ## 고른 사람이 가려졌는가 (2026-12-13 사용자 결정: 노란 몸 외곽선은 가려졌을 때만): 차 그림 뒤 · 짙은 연기 속 · 외부 보기에서 건물 안

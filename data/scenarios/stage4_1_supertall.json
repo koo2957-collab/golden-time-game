@@ -13,6 +13,7 @@
     "stage": "4-1"
   },
   "building": "res://data/buildings/supertall_52f.json",
+  "commander_flow": "high_rise",
   "roster": "res://data/units/squad_roster.json",
   "seed": 2041,
   "dispatch": {

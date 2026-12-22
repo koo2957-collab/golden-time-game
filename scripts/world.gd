@@ -127,6 +127,9 @@ func _ready() -> void:
 	hud.set_span_state(interior_span, _max_span())
 	hud.split_gap_step.connect(_step_split_gap)
 	hud.board_done_fn = _board_done
+	# 지휘 순서 목록의 '다음' 표시는 교육·훈련만 (실전·악조건은 스스로 — 평가, 2026-12-22 사용자 결정)
+	if hud.flow_panel:
+		hud.flow_panel.teaches_fn = func() -> bool: return not _graded_later()
 	hud.board_state_fn = _board_item_state
 	hud.command_ui.order_issued.connect(sim.issue)
 	hud.command_ui.dialog_changed.connect(_on_dialog_changed)

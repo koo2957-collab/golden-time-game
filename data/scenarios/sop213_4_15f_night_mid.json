@@ -13,6 +13,7 @@
     "stage": "2-1"
   },
   "building": "res://data/buildings/apartment_15f.json",
+  "commander_flow": "high_rise",
   "units": {
     "note": "세대별 변형·집기 세트 (기획안 4-2-1, P2-2). 시드로 고르고, 발화·요구조자 세대는 시나리오 설계대로 고정한다. 가중치는 게임 설정값",
     "mix": {

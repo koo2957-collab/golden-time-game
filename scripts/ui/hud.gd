@@ -76,6 +76,11 @@ var top_bar: TopBar
 var tutorial_ui: TutorialUi
 ## 아래 바 '조작(?)' 단추 — 튜토리얼 중에는 지금 단계 카드를 다시 띄운다
 var help_button: CmdButton
+## 오른쪽 위 '지휘 순서' 목록 (2026-12-22 사용자 결정): 지휘관을 고르거나 아무것도 고르지 않았을 때 — 4×3 지휘관 판 대신
+var flow_panel: CommanderFlowPanel
+## 목록만 있을 때 오른쪽 위 창 너비 (px)
+const FLOW_ONLY_W := 300.0
+var _side_sep: HSeparator
 ## 질문 카드 (화면 위쪽 가운데) — 전술상황판보다 뒤에 더해 위에 뜬다
 var card_ui: CardUi
 ## 오른쪽 무전 기록 패널, 팀 초상 줄, 전술상황판 (기획안 9-2·9-2-1, P10-1)
@@ -309,12 +314,21 @@ func _refresh_selection() -> void:
 			_side_model = SelectionModel.new(sim)
 		var any := not _crew_ids.is_empty() or not _vehicle_ids.is_empty() or _commander_selected
 		var m := _side_model.build(_crew_ids, _vehicle_ids, _commander_selected, _portrait_texture(_selected_kind()) if any else null)
-		side_panel.visible = not m.is_empty()
-		if side_panel.visible:
+		# 지휘 순서 목록: 지휘관을 골랐거나 아무것도 고르지 않았을 때 (기획안 — 선택을 풀면 지휘관 명령, 2026-12-22 사용자 결정)
+		var flow_on := flow_panel != null and (not any or (_commander_selected and _crew_ids.is_empty() and _vehicle_ids.is_empty()))
+		side_panel.visible = not m.is_empty() or flow_on
+		side_info.visible = not m.is_empty()
+		_side_sep.visible = not m.is_empty()
+		if not m.is_empty():
 			side_info.set_model(m)
-	# 선택 대상에 따라 명령 카드 세트가 바뀐다. 아무것도 안 고르면 카드는 숨는다 (지휘관 명령은 아래 바에 늘 있다)
+		if flow_panel:
+			flow_panel.visible = flow_on
+		# 목록만 있을 때는 좁게
+		side_panel.custom_minimum_size.x = SidePanelStyle.get_default().panel_w if not m.is_empty() else FLOW_ONLY_W
+		side_panel.reset_size()
+	# 선택 대상에 따라 명령 카드 세트가 바뀐다. 아무것도 안 고르면 카드는 숨는다. 지휘관 세트는 글쇠로만 쓰고 칸은 지휘 순서 목록이 대신한다
 	card.set_target(card_set())
-	_command_panel.visible = card.set_name != ""
+	_command_panel.visible = card.set_name != "" and not (flow_panel != null and flow_panel.visible)
 	_refresh_card()
 	_refresh_board()
 
@@ -905,12 +919,19 @@ func _build_side_panel() -> void:
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", SidePanelStyle.LINE)
 	box.add_child(sep)
+	_side_sep = sep
 	$SelectionPanel.visible = false
 	# 고른 조·차량의 명령 카드
 	_command_panel.get_parent().remove_child(_command_panel)
 	_command_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_command_panel.visible = false
 	box.add_child(_command_panel)
+	flow_panel = CommanderFlowPanel.new()
+	flow_panel.setup(sim)
+	flow_panel.locked_fn = _locked
+	flow_panel.pressed.connect(func(id: String) -> void: board_pressed.emit(id))
+	flow_panel.visible = false
+	box.add_child(flow_panel)
 	side_panel.visible = false
 	add_child(side_panel)
 	move_child(side_panel, 1)

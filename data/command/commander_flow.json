@@ -1,0 +1,62 @@
+{
+  "note": "지휘 순서 (2026-12-22 사용자 결정 — 지휘관 명령이 두 번씩 들어가야 하고 'RIT 지정'이 '안전' 안에 있어 찾기 어렵다): 오른쪽 위 지휘관 칸에 지휘관만 할 수 있는 명령을 시간 순서대로, 한 줄 한 번 누르면 바로 지시. 대원을 움직여 하는 일(지휘소로 이동 등)은 넣지 않는다. flows = 순서 묶음(시나리오의 commander_flow 키로 고른다, 없으면 default). phases = 그 묶음이 저절로 펼쳐지는 활동 단계(PhaseSystem.Phase). repeat = 순서와 상관없이 되풀이하는 명령(작은 칩), emergency = 늘 맨 아래 빨간 줄. done = 그 명령을 한 것으로 보는 기록(event 이름, field·equals 로 골라냄, all_faces = 모든 면을 다 봤을 때, last = 마지막 기록 시각). 교육·훈련은 다음 할 일에 '다음' 표시, 실전·악조건은 표시 없음(평가). 순서는 교관이 고칠 수 있다",
+  "source": "SOP 101(지휘권 선언·360° 확인)·104(지휘소)·103(지원 요청)·SSG 9(RIT)·108(안전담당)·402-3(임시의료소·의료소장)·223-2.8(자원대기소)·202-6(완진)·112(이양) 순서 — 게임 설정값",
+  "flows": {
+    "default": [
+      {"id": "arrive", "label": "도착", "phases": ["DISPATCH", "COMMAND"], "items": ["declare", "survey", "zone_post", "support_more"]},
+      {"id": "deploy", "label": "전개", "phases": ["OPERATIONS"], "items": ["rit", "zone_safe", "zone_line", "zone_forward", "officer"]},
+      {"id": "care", "label": "구조·구급", "phases": ["KNOCKDOWN"], "items": ["zone_casualty", "zone_chief"]},
+      {"id": "close", "label": "마무리", "phases": ["OVERHAUL", "ALL_CLEAR", "CLOSE_OUT", "ENDED"], "items": ["all_clear", "transfer", "end"]}
+    ],
+    "high_rise": [
+      {"id": "arrive", "label": "도착", "phases": ["DISPATCH", "COMMAND"], "items": ["declare", "survey", "zone_post", "support_more"]},
+      {"id": "deploy", "label": "전개", "phases": ["OPERATIONS"], "items": ["rit", "zone_safe", "zone_line", "zone_forward", "zone_staging", "officer"]},
+      {"id": "care", "label": "구조·구급", "phases": ["KNOCKDOWN"], "items": ["zone_casualty", "zone_chief"]},
+      {"id": "close", "label": "마무리", "phases": ["OVERHAUL", "ALL_CLEAR", "CLOSE_OUT", "ENDED"], "items": ["all_clear", "transfer", "end"]}
+    ]
+  },
+  "repeat": ["update_report", "par", "strategy"],
+  "emergency": ["withdraw_all", "evacuate"],
+  "labels": {
+    "declare": "지휘권 선언·최초보고",
+    "survey": "360° 둘러보기",
+    "zone_post": "지휘소 설치",
+    "support_more": "추가 출동대 요청",
+    "rit": "RIT 지정 (동료 구조팀)",
+    "zone_safe": "안전구역 지정",
+    "zone_line": "진입통제선 긋기",
+    "zone_forward": "직전대기 장소 (후착대)",
+    "zone_staging": "자원대기소 (화점 아래층)",
+    "officer": "안전담당 지정",
+    "zone_casualty": "임시의료소 설치",
+    "zone_chief": "의료소장 지정",
+    "all_clear": "완진 선언",
+    "transfer": "지휘권 이양",
+    "end": "활동 종료",
+    "update_report": "보완 보고",
+    "par": "인원 점검",
+    "strategy": "전략 변경",
+    "withdraw_all": "전원 철수",
+    "evacuate": "긴급탈출"
+  },
+  "done": {
+    "declare": {"event": "command_declared"},
+    "survey": {"event": "face_seen", "all_faces": true},
+    "zone_post": {"event": "command_post_set"},
+    "support_more": {"event": "support_requested"},
+    "rit": {"event": "role_assigned", "field": "role", "equals": "신속동료구조팀(RIT)"},
+    "officer": {"event": "role_assigned", "field": "role", "equals": "현장안전담당"},
+    "zone_safe": {"event": "zone_set", "field": "kind", "equals": "안전구역"},
+    "zone_line": {"event": "zone_set", "field": "kind", "equals": "진입통제선"},
+    "zone_casualty": {"event": "zone_set", "field": "kind", "equals": "임시의료소"},
+    "zone_forward": {"event": "forward_set"},
+    "zone_staging": {"event": "staging_set"},
+    "zone_chief": {"event": "medical_chief_set"},
+    "all_clear": {"event": "all_clear_declared"},
+    "transfer": {"event": "command_transferred"},
+    "end": {"event": "activity_ended"},
+    "update_report": {"event": "report_updated", "last": true},
+    "par": {"event": "par_done", "last": true},
+    "strategy": {"event": "strategy_set", "last": true}
+  }
+}

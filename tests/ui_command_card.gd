@@ -32,7 +32,7 @@ func _run() -> void:
 	sel._set_selection([] as Array[int], [] as Array[int])
 	await process_frame
 	_check("선택 없음 → 세트 없음 · 카드 숨김", [card.set_name, hud._command_panel.visible], ["", false])
-	_check("지휘관 세트는 없다 (명령 칸으로 옮김)", sets.has("commander"), false)
+	_check("지휘관 세트가 있다 (2026-12-12 — 글쇠용, 칸은 지휘 순서 목록 2026-12-22)", sets.has("commander"), true)
 	world._press_card("Q")
 	_check("선택 없이 Q → 아무 일 없음", [card.parent, cui.any_dialog_open()], ["", false])
 	# 지휘관 명령: 아래 바에 네 묶음 단추, 누르면 그 세부 명령이 단추 위에 펼쳐진다 (2026-11-14 결정)

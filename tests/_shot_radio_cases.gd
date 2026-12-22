@@ -69,7 +69,7 @@ func _run() -> void:
 		for i in 20:
 			await process_frame
 		sim.cards._raise_trigger("mission_done", {"type": "mission_done", "crew": sim.units.crew_name(crew), "crew_id": crew.id, "done": "점검", "air": "90%", "next": "다음"}, sim.clock.tick)
-		for i in 90:
+		for i in 150:
 			await process_frame
 		var p: Vector2 = world._crew_screen_point(crew.id)
 		var vv = load("res://scripts/ui/building/floor_layer.gd").vehicle_of_crew(sim, crew)

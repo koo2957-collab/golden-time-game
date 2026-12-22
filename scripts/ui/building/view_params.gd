@@ -33,6 +33,10 @@ var smoke_redraw_ms := 100
 var radio_pan_s := 0.7
 var radio_fly_s := 1.4
 var radio_far_screens := 1.0
+## 무전 장면 왼쪽으로 비켜 서기 (2026-12-22 사용자 결정 ③): 가운데서 기다리는 시간·미끄러지는 시간(초)·왼쪽 여백(px)
+var radio_dock_delay_s := 0.4
+var radio_dock_s := 0.6
+var radio_dock_margin_px := 16.0
 var radio_blink_hz := 1.5
 var radio_body_alpha := 0.7
 ## 흑백 바탕을 다른 바탕·틱과 겹치지 않게 미룰 수 있는 가장 긴 시간 (실제 ms)
@@ -192,6 +196,9 @@ func apply(data: Dictionary) -> void:
 	radio_pan_s = float(_value(data, "radio_pan_s", radio_pan_s))
 	radio_fly_s = float(_value(data, "radio_fly_s", radio_fly_s))
 	radio_far_screens = float(_value(data, "radio_far_screens", radio_far_screens))
+	radio_dock_delay_s = float(_value(data, "radio_dock_delay_s", radio_dock_delay_s))
+	radio_dock_s = float(_value(data, "radio_dock_s", radio_dock_s))
+	radio_dock_margin_px = float(_value(data, "radio_dock_margin_px", radio_dock_margin_px))
 	radio_blink_hz = float(_value(data, "radio_blink_hz", radio_blink_hz))
 	radio_body_alpha = float(_value(data, "radio_body_alpha", radio_body_alpha))
 	base_spread_max_ms = int(_value(data, "base_spread_max_ms", base_spread_max_ms))

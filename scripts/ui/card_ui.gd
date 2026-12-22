@@ -88,6 +88,16 @@ var _focus_crew := -1
 ## 무전한 분대(차에 탔으면 그 차)의 화면 좌표를 돌려주는 함수 (World 가 넣는다, 못 구하면 Vector2.INF) — 스포트라이트 자리
 var focus_point := Callable()
 var _spot_mat: ShaderMaterial
+var _blot: TextureRect
+## 왼쪽으로 비켜 서기 (2026-12-22 사용자 결정 ③): 분대가 무전하면 장면이 가운데에서 뜨고, dock_delay_s 뒤 dock_s 동안
+## 왼쪽 끝으로 미끄러지며 큰 초상을 접는다 (질문·단추는 원래 크기). 무전한 분대는 화면 가운데에 온다. 값은 World 가 view_params 에서 넣는다
+var dock_delay_s := 0.4
+var dock_s := 0.6
+var dock_margin_px := 16.0
+## 0 = 가운데 (초상까지 다), 1 = 왼쪽에 비켜 섬 (질문 칸만)
+var _dock := 0.0
+var _dock_on := false
+var _dock_wait := 0.0
 static var _textures: Dictionary = {}
 
 
@@ -111,6 +121,7 @@ func setup(p_sim: SimWorld) -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
 	var blot := TextureRect.new()
+	_blot = blot
 	blot.texture = _texture(BLOT_PATH)
 	blot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	blot.stretch_mode = TextureRect.STRETCH_SCALE
@@ -346,6 +357,9 @@ func _process(delta: float) -> void:
 	if not open:
 		_shown_uid = -1
 		_set_focus(-1)
+		_dock = 0.0
+		_dock_on = false
+		_dock_wait = 0.0
 		return
 	if c.uid != _shown_uid:
 		_shown_uid = c.uid
@@ -360,7 +374,8 @@ func _process(delta: float) -> void:
 	# 장면은 다른 화면 요소 위에 그린다. 화면이 작으면 줄여서 넣는다
 	var k := minf(1.0, minf(size.x / (SCENE.x + 40.0), size.y / (SCENE.y + 40.0)))
 	_panel.scale = Vector2(k, k)
-	_panel.position = Vector2((size.x - SCENE.x * k) * 0.5, maxf(20.0, (size.y - SCENE.y * k) * 0.46))
+	_step_dock(delta)
+	_place_panel(k)
 	var waiting := sim.cards.queue.size() - 1
 	var entries := sim.command.waiting_squads().size()
 	_all.visible = c.id == CommandOrder.ENTRY_CARD and entries >= 2
@@ -398,6 +413,11 @@ func _fill(c: CardSystem.Card) -> void:
 	var sp := speaker(sim, c)
 	var judgment := c.judgment() and str(sp.get("half", "")) != ""
 	var crew := sim.units.get_crew(c.crew_id)
+	# 분대가 말하면 비켜 선다 (이미 비켜 서 있으면 기다리지 않고 그대로)
+	var dock := crew != null and not (crew.leader.aboard and _crew_away(crew))
+	if dock and not _dock_on:
+		_dock_wait = dock_delay_s if _dock < 0.01 else 0.0
+	_dock_on = dock
 	_squad_row.visible = crew != null
 	_peek_btn.visible = crew != null and not crew.leader.aboard
 	if crew != null:
@@ -490,11 +510,19 @@ var blocked := Callable()
 
 func focus_spot() -> Vector2:
 	var k := _panel.scale.x
-	var right := _panel.position.x + SCENE.x * k
-	var free := size.x - right
-	if free < 180.0:
-		return Vector2(size.x * 0.75, size.y * 0.25)
-	var cx := right + free * 0.5
+	var cx: float
+	if _dock_on:
+		# 비켜 선 뒤: 화면 가운데 (장면 오른쪽 끝이 가운데에 가까우면 그 오른쪽 빈 곳 가운데)
+		var docked_right := dock_margin_px + (TEXT_W + DOCK_PAD * 2.0) * k
+		cx = maxf(size.x * 0.5, docked_right + 110.0)
+		if cx > size.x - 110.0:
+			cx = (docked_right + size.x) * 0.5
+	else:
+		var right := _panel.position.x + SCENE.x * k
+		var free := size.x - right
+		if free < 180.0:
+			return Vector2(size.x * 0.75, size.y * 0.25)
+		cx = right + free * 0.5
 	# 기둥 위아래 여유: 위 시계 줄·아래 명령 막대
 	var top := 70.0
 	var bottom := size.y - 90.0
@@ -515,6 +543,50 @@ func focus_spot() -> Vector2:
 			best = [y, y1]
 		y = maxf(y, float(c[1]))
 	return Vector2(cx, (float(best[0]) + float(best[1])) * 0.5)
+
+
+## 비켜 선 장면의 질문 칸 둘레 먹물 여백 (장면 좌표 px)
+const DOCK_PAD := 60.0
+
+
+## 차에 탄 채 아직 현장에 오지 않은 조 (World 도 그때는 화면을 옮기지 않는다)
+func _crew_away(crew: Crew) -> bool:
+	var v := FloorLayer.vehicle_of_crew(sim, crew)
+	return v == null or v.away
+
+
+## 비켜 서기 진행: 기다린 뒤 dock_s 동안 0 ↔ 1
+func _step_dock(delta: float) -> void:
+	if _dock_on and _dock_wait > 0.0:
+		_dock_wait -= delta
+		return
+	var step := delta / maxf(0.01, dock_s)
+	_dock = clampf(_dock + (step if _dock_on else -step), 0.0, 1.0)
+
+
+## 카메라가 분대로 옮겨 가기 전에 기다릴 시간 (장면이 가운데에서 먼저 읽히고, 비켜 서는 것과 같이 움직이게 — World)
+func dock_wait() -> float:
+	return maxf(0.0, _dock_wait) if _dock_on else 0.0
+
+
+## 비켜 서기 정도 (0~1, 화면 점검·테스트)
+func dock_amount() -> float:
+	return _dock
+
+
+## 장면 자리: 가운데(0) → 질문 칸이 왼쪽 끝에 붙은 자리(1). 큰 초상·빛·세로 줄은 흐려지고, 먹물은 질문 칸 둘레로 줄어든다
+func _place_panel(k: float) -> void:
+	var e := _dock * _dock * (3.0 - 2.0 * _dock)
+	var center := Vector2((size.x - SCENE.x * k) * 0.5, maxf(20.0, (size.y - SCENE.y * k) * 0.46))
+	var box_x := _box.position.x
+	var left := box_x - DOCK_PAD
+	var docked_x := dock_margin_px - left * k
+	_panel.position = Vector2(lerpf(center.x, docked_x, e), center.y)
+	_blot.position.x = lerpf(0.0, left, e)
+	_blot.size.x = lerpf(SCENE.x, TEXT_W + DOCK_PAD * 2.0, e)
+	var fade := 1.0 - clampf(e * 1.6, 0.0, 1.0)
+	for n: CanvasItem in [_portrait, _glow, _badge, _vline]:
+		n.modulate.a = fade
 
 
 ## 이름 줄 "진압1 · 소방위 최현수"에서 사람 부분만 ("소방위 최현수")

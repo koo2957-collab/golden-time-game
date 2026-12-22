@@ -52,8 +52,12 @@ func _run() -> void:
 			break
 	print("조 ", crew.id, " 차에 탐 ", crew.leader.aboard, " 보기 ", world.view_mode)
 	sim.cards._raise_trigger("mission_done", {"type": "mission_done", "crew": sim.units.crew_name(crew), "crew_id": crew.id, "done": "점검", "air": "90%", "next": "다음"}, sim.clock.tick)
-	for i in 60:
+	for i in 8:
 		await process_frame
+	root.get_texture().get_image().save_png(args[0] + "/radio_start.png")
+	for i in 110:
+		await process_frame
+	print("비켜 서기 ", world.hud.card_ui.dock_amount())
 	var card = world.hud.card_ui
 	print("장면 열림 ", card.scene_open(), " 카드 조 ", card.current().crew_id if card.current() else -1, " 배율 ", zb, " → ", world.camera.zoom)
 	var p: Vector2 = world._crew_screen_point(card._focus_crew) if card._focus_crew >= 0 else Vector2.INF

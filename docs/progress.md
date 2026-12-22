@@ -354,3 +354,4 @@
 - 2026-12-22 · 무전 분대로 미끄러지기·날아가기 — world(_fly_camera, 배율 유지), view_params radio_pan_s·radio_fly_s·radio_far_screens (radio_focus_zoom·radio_focus_s 삭제). 점검 tests/_shot_radio_cases.gd: 배율 그대로, 분대 목표 자리 0~9px
 - 2026-12-22 · 운전원 호스 작업 튐 없앰 — floor_layer(_driver_step A·B 자리·prev_where, _driver_stand, _turn_k, _driver_walk_path), art.json driver_timing turn_s. 점검 tests/_probe_driver_jumps.gd: 소화전 120초·급수 80초 작업에서 0.35칸 넘게 튀는 곳 11 → 0. 운전원·급수 테스트 15 통과
 - 2026-12-22 · 무전 자막 왼쪽 아래 + 줄 앞 분대 카드 — hud._refresh_subtitles, radio_subtitles(draw_card, CARD_PX, 왼쪽 맞춤). 자막 테스트 6 통과, 사진 tests/_shot_radio_focus.gd. 바탕화면 바로가기 "골든타임 게임 실행"(OneDrive\Desktop) 만듦
+- 2026-12-22 · 무전 장면 왼쪽으로 비켜 서기 (사용자 결정 ③) — card_ui(_step_dock·_place_panel·dock_wait·focus_spot 가운데), world(_move_to_radio_crew 를 비켜 설 때까지 미룸), view_params radio_dock_delay_s·radio_dock_s·radio_dock_margin_px. 테스트 tests/test_radio_dock.gd 2개, 관련 27 통과. 사진: 다른 층·같은 층 모두 분대가 화면 가운데(0~9px)

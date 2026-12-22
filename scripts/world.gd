@@ -221,6 +221,9 @@ func _ready() -> void:
 	hud.card_ui.focus_changed.connect(_on_radio_focus)
 	hud.card_ui.focus_point = _crew_screen_point
 	hud.card_ui.blocked = hud.panel_rects
+	hud.card_ui.dock_delay_s = iso_view.params.radio_dock_delay_s
+	hud.card_ui.dock_s = iso_view.params.radio_dock_s
+	hud.card_ui.dock_margin_px = iso_view.params.radio_dock_margin_px
 	# 알림 칩: 누르면 그 자리로, 뜰 때 지도에 표시 (2026-11-27 사용자 결정)
 	hud.notice_feed.jump.connect(_jump_to_spot)
 	hud.notice_feed.placed.connect(selection.notice_ping)
@@ -1073,6 +1076,21 @@ func _on_radio_focus(crew_id: int) -> void:
 		_radio_saved = {"pos": camera.position, "zoom": camera.zoom, "level": view_level, "exterior": exterior_view}
 	_stop_glide()
 	_following = false
+	# 장면이 가운데에서 먼저 읽힌 뒤, 장면이 왼쪽으로 비켜 서는 것과 같이 옮겨 간다 (2026-12-22 사용자 결정 ③)
+	var wait := hud.card_ui.dock_wait()
+	if wait > 0.0:
+		_radio_tween = create_tween()
+		_radio_tween.tween_interval(wait)
+		_radio_tween.tween_callback(_move_to_radio_crew.bind(crew_id))
+		return
+	_move_to_radio_crew(crew_id)
+
+
+## 무전한 분대 쪽으로 화면을 옮긴다 (층이 다르면 층부터)
+func _move_to_radio_crew(crew_id: int) -> void:
+	var c := sim.units.get_crew(crew_id)
+	if c == null or FloorLayer.radio_crew != crew_id:
+		return
 	var lv := _radio_level(c)
 	var outdoors := c.leader.aboard or _outdoors(lv, c.leader.pos)
 	var other_floor := lv != view_level or outdoors != exterior_view

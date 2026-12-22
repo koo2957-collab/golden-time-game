@@ -237,7 +237,10 @@ func _ready() -> void:
 		selection.begin_mode(SelectionController.Mode.POST))
 	EventBus.command_mode_changed.connect(_on_command_mode_changed)
 	camera.setup(_view_bounds(), START_ZOOM[view_mode])
-	camera.panned.connect(func() -> void: _following = false)
+	camera.panned.connect(func() -> void:
+		_following = false
+		_arrival_settle = 0)
+	camera.zoomed.connect(func(_p: Vector2) -> void: _arrival_settle = 0)
 	# 건물과 앞 차도 사이(앞마당)를 화면 가운데에 두고 시작한다 — 건물·대원·차량이 한 화면에 (지도 A안 2026-12-07: 앞마당 6m)
 	var house := Rect2(sim.building.footprint(sim.building.levels()[0]))
 	var look := house.get_center() + Vector2(0, 4)
@@ -323,6 +326,8 @@ func _process(delta: float) -> void:
 	_step_glide()
 	_step_follow(delta)
 	_step_radio_follow(delta)
+	if sim != null:
+		_step_arrival_settle()
 	var t0 := Time.get_ticks_usec()
 	_process_sim(delta)
 	# 시뮬레이션 시간은 늘 잰다 (성능 점검 ui_cutaway 가 읽는다 — 표시를 끈 채로 재면 0이었다, 2026-12-08)
@@ -902,7 +907,10 @@ func _arrival_zoom() -> void:
 		return
 	_arrival_pending = false
 	var from := camera.zoom.x
-	var to := _arrival_zoom_to.x
+	# 2단계 도착 (2026-12-22 사용자 결정): 원경 → 먼저 현장이 가장 넓게 보이는 배율(arrival_wide_zoom)에서 차량이 들어오는 모습을 보고,
+	# 선착 펌프차가 서고 대원이 내리기 시작하면 기본 배율로 다가간다 (_step_arrival_settle). 사용자가 화면을 움직이면 2단계는 하지 않는다
+	var to := minf(_arrival_zoom_to.x, city.plan.num("arrival_wide_zoom", 0.5))
+	_arrival_settle = 1 if to < _arrival_zoom_to.x - 0.01 else 0
 	var pos_from := camera.position
 	var pos_to := _arrival_pos_to
 	var tw := create_tween()
@@ -915,6 +923,32 @@ func _arrival_zoom() -> void:
 		var slide := (1.0 / from - 1.0 / z) / (1.0 / from - 1.0 / to) if not is_equal_approx(from, to) else k
 		camera.position = pos_from.lerp(pos_to, slide), 0.0, 1.0, city.plan.num("arrival_zoom_s", 1.6))
 	tw.tween_callback(func() -> void: camera.locked = false)
+
+
+## 도착 2단계: 0 = 없음, 1 = 선착대가 내리기를 기다림, 2 = 끝남 (사용자가 화면을 움직이면 0)
+var _arrival_settle := 0
+
+
+func _step_arrival_settle() -> void:
+	if _arrival_settle != 1 or _arrival_tween != null and _arrival_tween.is_running():
+		return
+	var first := sim.command.resources.first_pump()
+	if first == null or first.away or first.is_moving():
+		return
+	# 대원이 내리기 시작했는가 (선착대 누군가 차에서 내렸다)
+	var out := sim.units.crews.any(func(c: Crew) -> bool: return c.squad_id == first.squad_id and not c.leader.aboard)
+	if not out and not sim.command.commander.aboard:
+		out = true
+	if not out:
+		return
+	_arrival_settle = 2
+	var z := _arrival_zoom_to.x
+	var target: Vector2 = projections[ViewMode.ISO].to_screen(first.pos)
+	var t := city.plan.num("arrival_settle_s", 1.2)
+	var tw := create_tween().set_parallel(true)
+	_arrival_tween = tw
+	tw.tween_property(camera, "zoom", Vector2(z, z), t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(camera, "position", target, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## 도착 확대가 진행 중이면 멈춘다 (2026-11-15): 확대가 끝나기 전에 내부 화면으로 바꾸면 확대 연출이 화면 맞춤을 덮어썼다

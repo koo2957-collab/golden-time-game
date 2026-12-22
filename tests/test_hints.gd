@@ -19,6 +19,15 @@ func test_hint_data_valid() -> void:
 	assert_true(ids.size() >= 12, "힌트 %d종" % ids.size())
 
 
+## 짧은 개조식 (2026-12-22 사용자 결정 — 안내 글 줄이기 2차): 이유·할 일은 50자 이하, SOP 원문(text)은 85자 이하
+func test_hint_text_short() -> void:
+	var data: Dictionary = JsonData.load_file(HintUi.HINTS_PATH)
+	for h: Dictionary in data.hints:
+		for key: String in ["why", "advice"]:
+			assert_true(str(h.get(key, "")).length() <= 50, "%s: %s 50자 이하 (%d자)" % [h.id, key, str(h.get(key, "")).length()])
+		assert_true(str(h.text).length() <= 85, "%s: SOP 원문 85자 이하 (%d자)" % [h.id, str(h.text).length()])
+
+
 func test_triggers_once_and_queue() -> void:
 	var sim := SimWorld.from_scenario(DEV_SCENARIO_PATH)
 	sim.command.resources.clear_schedule()

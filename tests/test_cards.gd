@@ -175,3 +175,11 @@ func test_crew_judgment_scene_and_auto() -> void:
 	if not done.is_empty():
 		assert_true(bool(done[0].get("auto", false)), "자동 판단 표시")
 		assert_eq([str(auto.cards.log[-1].result), str(auto.cards.log[-1].grade)], ["crew_auto", "최선"], "SOP대로(최선)")
+
+
+## 카드 해설은 짧은 문장 (2026-12-22 사용자 결정 — 안내 글 줄이기 2차): 150자 이하. 문장마다 한 줄로 보인다 (TextLines.split)
+func test_card_debrief_short() -> void:
+	var data: Dictionary = JsonData.load_file("res://data/cards/cards.json")
+	for c: Dictionary in data.cards:
+		var d := str(c.get("debrief", ""))
+		assert_true(d != "" and d.length() <= 150, "%s: 해설 150자 이하 (%d자)" % [c.id, d.length()])

@@ -4496,6 +4496,9 @@ func _driver_step(steps: Array, elapsed: float, art: SpriteArt.SpriteSet, a: Vec
 		t0 = float(steps[steps.size() - 2][0]) if steps.size() >= 2 else 0.0
 	var anim := str(step[1])
 	var where := str(step[2])
+	# 바로 앞 단계의 자리 (걷다 멈출 때·걷기 시작할 때만 몸을 천천히 돌린다)
+	var si := steps.find(step)
+	var prev_where := str(steps[si - 1][2]) if si > 0 else ""
 	if anim == "" or art.frames(anim) <= 0:
 		return {}
 	var span := maxf(0.001, float(step[0]) - t0)
@@ -4504,20 +4507,34 @@ func _driver_step(steps: Array, elapsed: float, art: SpriteArt.SpriteSet, a: Vec
 	var pos := a
 	var k := 0
 	var frame := -1
+	# 단계가 바뀌어도 순간 이동하지 않게 (2026-12-22 사용자: 운전원이 호스를 깔 때 움직임이 튄다): 결합 자리(A)·상대 쪽 결합 자리(B)를
+	# 먼저 정하고, 굴리기는 A 에서, 걷기는 A → B(되돌아올 때 B → A)로 호스 옆의 매끈한 길을 따라 간다
+	var sa := _driver_stand(a, a - a_body, "cpl_mid", art, cell)
+	var b_away := (a - b) if kind == "hydrant" else (b - b_body)
+	var b_anim := "cpl_low" if kind == "hydrant" else "cpl_mid"
+	var sb := _driver_stand(b, b_away, b_anim, art, cell)
 	match where:
 		"walk_fwd", "walk_back":
-			# 깔린 호스 옆(오른쪽 반 걸음)을 따라 걷는다. 발은 걸은 거리로
-			var route := fwd if where == "walk_fwd" else _reversed(fwd)
-			var d := f * VentSystem.route_length(route)
-			var dir := VentSystem.route_dir(route, d)
-			pos = VentSystem.route_at(route, d) + dir.orthogonal() * (-float(SpriteArt.config().get("driver_timing", {}).get("walk_beside_m", 0.45)) / maxf(0.01, cell))
-			k = SpriteArt.dir8(dir)
+			# 깔린 호스 옆을 따라 걷되, 굽이마다 좌우로 튀지 않게 걸음 방향을 1.5m 범위로 고른 길 (A·B 자리에서 시작·끝)
+			var path := _driver_walk_path(fwd, sa[0], sb[0], cell)
+			if where == "walk_back":
+				path = _reversed(path)
+			var d := f * VentSystem.route_length(path)
+			pos = VentSystem.route_at(path, d)
+			var look := 1.0 / maxf(0.01, cell)
+			var ahead := VentSystem.route_at(path, minf(VentSystem.route_length(path), d + look)) - VentSystem.route_at(path, maxf(0.0, d - look * 0.3))
+			k = SpriteArt.dir8(ahead) if ahead.length_squared() > 0.0001 else int(sa[1])
+			# 서 있던 방향에서 걷는 쪽으로 천천히
+			var was := int(sa[1]) if prev_where in ["at_a", "roll"] else int(sb[1])
+			if prev_where == "roll":
+				was = SpriteArt.dir8(VentSystem.route_dir(fwd, minf(VentSystem.route_length(fwd), 1.0 / maxf(0.01, cell))) if fwd.size() >= 2 else b - a)
+			k = _turn_k(was, k, elapsed - t0)
 			frame = SpriteArt.frame_by_distance(anim, art.frames(anim), d * cell, seed * 0.37)
 		"roll":
-			# 차 결합 자리에서 반 걸음 나와 상대 쪽으로 한 번 굴린다 (던지는 동작은 throw_s 안에 끝나고 그 뒤엔 굴러가는 호스를 본다)
-			var to := VentSystem.route_dir(fwd, 0.0) if fwd.size() >= 2 else (b - a).normalized()
-			pos = a + to * (0.6 / maxf(0.01, cell))
-			k = SpriteArt.dir8(to)
+			# 결합하던 자리 그대로에서 상대 쪽으로 한 번 굴린다 (몸은 0.3초에 걸쳐 돌린다). 던지는 동작은 throw_s 안에 끝나고 그 뒤엔 굴러가는 호스를 본다
+			var to := VentSystem.route_dir(fwd, minf(VentSystem.route_length(fwd), 1.0 / maxf(0.01, cell))) if fwd.size() >= 2 else (b - a).normalized()
+			pos = sa[0]
+			k = _turn_k(int(sa[1]), SpriteArt.dir8(to), elapsed - t0)
 			var throw_s := float(SpriteArt.config().get("driver_timing", {}).get("throw_s", 1.2))
 			var tf := clampf((elapsed - t0) / maxf(0.1, minf(throw_s, span)), 0.0, 1.0)
 			if tf >= 1.0 and art.frames("idle") > 0:
@@ -4525,20 +4542,63 @@ func _driver_step(steps: Array, elapsed: float, art: SpriteArt.SpriteSet, a: Vec
 			else:
 				frame = clampi(int(tf * art.frames(anim)), 0, art.frames(anim) - 1)
 		"at_a", "at_b":
-			var spot := a if where == "at_a" else b
-			var away := spot - (a_body if where == "at_a" else b_body)
-			if where == "at_b" and kind == "hydrant":
-				away = a - b  # 소화전에서는 차 쪽에 선다
-			if away.length_squared() < 0.0001:
-				away = Vector2.DOWN
-			# 서기(idle)는 결합하던 자리 그대로
-			var st := art.stand(anim if anim != "idle" else "cpl_mid")
-			var phi := away.angle() - atan2(float(st.get("right_m", 0.0)), float(st.get("fwd_m", 0.0)))
-			k = posmod(roundi(phi / (PI / 4.0)), 8)
-			pos = stand_spot(spot, Vector2.RIGHT.rotated(k * PI / 4.0), st, cell)
+			var sp: Array = sa if where == "at_a" else sb
+			pos = sp[0]
+			k = int(sp[1])
+			# 걸어와서 결합 자세로 돌 때도 0.3초에 걸쳐
+			if prev_where in ["walk_fwd", "walk_back"]:
+				# 걸어온 마지막 걸음 방향에서 돌기 시작한다
+				var wp := _driver_walk_path(fwd, sa[0], sb[0], cell)
+				if where == "at_a":
+					wp = _reversed(wp)
+				var last_step := wp[wp.size() - 1] - wp[maxi(0, wp.size() - 3)]
+				var arrive := SpriteArt.dir8(last_step) if last_step.length_squared() > 0.0001 else k
+				k = _turn_k(arrive, k, elapsed - t0)
 	if frame < 0:
 		frame = SpriteArt.frame_at(anim, art.frames(anim), seed * 0.37)
 	return {"anim": anim, "k": k, "frame": frame, "pos": pos, "depth": pos.x + pos.y}
+
+
+## 결합하는 사람이 설 자리·방향 [칸 좌표, 8방향]: spot 결합 자리, away = 차·소화전에서 나오는 쪽 (구울 때 적은 자리 stand 로)
+func _driver_stand(spot: Vector2, away: Vector2, anim: String, art: SpriteArt.SpriteSet, cell: float) -> Array:
+	if away.length_squared() < 0.0001:
+		away = Vector2.DOWN
+	var st := art.stand(anim)
+	var phi := away.angle() - atan2(float(st.get("right_m", 0.0)), float(st.get("fwd_m", 0.0)))
+	var k := posmod(roundi(phi / (PI / 4.0)), 8)
+	return [stand_spot(spot, Vector2.RIGHT.rotated(k * PI / 4.0), st, cell), k]
+
+
+## 몸 돌리기: from → to 를 driver_turn_s(0.3초) 동안 한 칸씩 (가까운 쪽으로)
+static func _turn_k(from: int, to: int, t: float) -> int:
+	var turn_s := float(SpriteArt.config().get("driver_timing", {}).get("turn_s", 0.3))
+	var diff := posmod(to - from + 4, 8) - 4
+	if diff == 0 or t >= turn_s:
+		return posmod(to, 8)
+	var steps := roundi(float(diff) * clampf(t / maxf(0.01, turn_s), 0.0, 1.0))
+	return posmod(from + steps, 8)
+
+
+## 운전원이 걷는 길: 호스 길 fwd 옆 walk_beside_m 를 1.5m 범위의 평균 방향으로 비켜 선 점들 (굽이마다 좌우로 튀지 않게),
+## 앞뒤는 결합 자리 start·end 에서 시작·끝
+func _driver_walk_path(fwd: PackedVector2Array, start: Vector2, end: Vector2, cell: float) -> PackedVector2Array:
+	var out := PackedVector2Array([start])
+	var total := VentSystem.route_length(fwd)
+	if fwd.size() < 2 or total < 0.01:
+		out.append(end)
+		return out
+	var beside := float(SpriteArt.config().get("driver_timing", {}).get("walk_beside_m", 0.45)) / maxf(0.01, cell)
+	var win := 0.75 / maxf(0.01, cell)
+	var stepc := 0.5 / maxf(0.01, cell)
+	# 끝 쪽 1m 는 결합 자리로 곧장 (거기까지 비켜 선 길을 따라가면 마지막에 꺾인다)
+	var d := minf(total * 0.5, 1.0 / maxf(0.01, cell))
+	while d < total - 1.0 / maxf(0.01, cell):
+		var dir := VentSystem.route_at(fwd, minf(total, d + win)) - VentSystem.route_at(fwd, maxf(0.0, d - win))
+		if dir.length_squared() > 0.0001:
+			out.append(VentSystem.route_at(fwd, d) - dir.normalized().orthogonal() * beside)
+		d += stepc
+	out.append(end)
+	return out
 
 
 static func _steps_end(steps: Array) -> float:

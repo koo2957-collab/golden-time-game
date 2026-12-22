@@ -1128,13 +1128,11 @@ func _issue_vehicle_click(world_pos: Vector2) -> void:
 			sim.issue(EquipmentCommand.make("hydrant", [], vid, hydrant))
 		elif target_vehicle >= 0 and target_vehicle != vid and _supply_pair(v, sim.units.get_vehicle(target_vehicle)) != "":
 			# 다른 차 우클릭 = 급수 연결 — 차는 그 자리에 두고 운전원이 수관을 깐다 (2026-12-22 사용자 결정, 이동은 땅 우클릭).
-			# 물은 고른 차 → 누른 차, 물탱크차와 펌프차 사이는 늘 물탱크차 → 펌프차
+			# 물은 늘 고른 차 → 누른 차 (2026-12-22 사용자 결정)
 			var t := sim.units.get_vehicle(target_vehicle)
 			match _supply_pair(v, t):
 				"supply":
 					sim.issue(EquipmentCommand.make("supply", [], vid, target_vehicle))
-				"supply_back":
-					sim.issue(EquipmentCommand.make("supply", [], target_vehicle, vid))
 				"relay":
 					sim.issue(EquipmentCommand.make("relay", [], vid, target_vehicle))
 		elif _confirm_move(vid, cell):
@@ -1144,14 +1142,12 @@ func _issue_vehicle_click(world_pos: Vector2) -> void:
 
 
 ## 고른 차 v 가 차 t 를 우클릭했을 때의 급수 연결 ("" = 연결할 수 없는 짝 — 그 차 쪽으로 이동):
-## supply = v(물탱크차) → t(펌프차), supply_back = t(물탱크차) → v(펌프차), relay = v(펌프차) → t(펌프차·물탱크차)
+## 물은 늘 고른 차 v → 누른 차 t (2026-12-22 사용자 결정). supply = v(물탱크차) → t(펌프차·물탱크차), relay = v(펌프차) → t(펌프차·물탱크차)
 static func _supply_pair(v: Vehicle, t: Vehicle) -> String:
-	if v == null or t == null:
+	if v == null or t == null or not (t.is_pump() or t.tank_capacity > 0.0):
 		return ""
-	if v.transfer_lpm > 0.0 and t.is_pump():
+	if v.transfer_lpm > 0.0:
 		return "supply"
-	if v.is_pump() and t.transfer_lpm > 0.0:
-		return "supply_back"
 	if v.is_pump() and v.relay_lpm > 0.0 and (t.is_pump() or t.tank_capacity > 0.0):
 		return "relay"
 	return ""

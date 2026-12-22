@@ -402,7 +402,8 @@ func connect_hydrant(vehicle_id: int, hydrant: int, tick: int) -> bool:
 func connect_supply(tanker_id: int, pump_id: int, tick: int) -> bool:
 	var t := units.get_vehicle(tanker_id)
 	var p := units.get_vehicle(pump_id)
-	if t == null or p == null or t == p or t.transfer_lpm <= 0.0 or not p.is_pump():
+	# 받는 차: 펌프차 또는 물탱크차 (2026-12-22 사용자 결정 — 물은 고른 차 → 누른 차)
+	if t == null or p == null or t == p or t.transfer_lpm <= 0.0 or not (p.is_pump() or p.tank_capacity > 0.0):
 		return false
 	var d := t.pos.distance_to(p.pos)
 	if d > _supply_range and d > t.hose_max_cells:

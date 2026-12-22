@@ -1,7 +1,7 @@
 extends TestSuite
 ## 차끼리 급수 연결·소화전 수관 수 (2026-12-22 사용자: "펌프차와 탱크차에서 급수 연결을 하면 차량 이동을 따로 고르지 않으면 운전원이 호스를
 ## 전개해 차량 간 급수 연결, 후착 펌프차도 앞의 펌프차나 탱크차에 급수 연결, 소화전 하나에 연결할 수 있는 수관은 2개").
-## 우클릭: 고른 차 → 누른 차 (물탱크차·펌프차 사이는 늘 물탱크차 → 펌프차). 차는 그 자리에 두고 운전원이 수관을 깐다.
+## 우클릭: 물은 늘 고른 차 → 누른 차 (2026-12-22 사용자 결정). 차는 그 자리에 두고 운전원이 수관을 깐다.
 
 
 func _sim() -> SimWorld:
@@ -29,7 +29,7 @@ func test_right_click_pairs() -> void:
 	if pump == null or tanker == null:
 		return
 	assert_eq(SelectionController._supply_pair(tanker, pump), "supply", "물탱크차 고르고 펌프차 = 물탱크차 → 펌프차")
-	assert_eq(SelectionController._supply_pair(pump, tanker), "supply_back", "펌프차 고르고 물탱크차 = 그래도 물탱크차 → 펌프차")
+	assert_eq(SelectionController._supply_pair(pump, tanker), "relay", "펌프차 고르고 물탱크차 = 펌프차 → 물탱크차 (고른 차 → 누른 차)")
 	var other := Vehicle.new()
 	other.nozzle_lpm = pump.nozzle_lpm
 	other.relay_lpm = pump.relay_lpm

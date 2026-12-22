@@ -1037,7 +1037,7 @@ func _on_radio_scene(open: bool) -> void:
 
 ## 무전한 분대 보여 주기 (2026-12-22 사용자 결정 ②, 같은 날 고침: 말꼬리 선 대신 머리 위 무전기 + 노란 테두리 깜빡임, 확대는 줄임):
 ## 무전 장면이 뜨면 원래 화면(층·안팎·위치·배율)을 기억하고, 그 분대를 먹물 장면 오른쪽 빈 곳(CardUi.focus_spot)에 오게 확대해 옮긴다. 다음 카드가 다른 분대면 그리로, 장면이 닫히면 원래 화면으로.
-## 배율·시간은 data/ui/view_params.json radio_focus_zoom·radio_focus_s
+## 배율은 그대로, 가까우면 미끄러지고 멀면 날아간다 (_fly_camera, view_params radio_pan_s·radio_fly_s·radio_far_screens)
 var _radio_saved: Dictionary = {}
 var _radio_tween: Tween
 
@@ -1045,7 +1045,6 @@ var _radio_tween: Tween
 func _on_radio_focus(crew_id: int) -> void:
 	if sim == null or view_mode != ViewMode.ISO:
 		return
-	var t := iso_view.params.radio_focus_s
 	if _radio_tween != null:
 		_radio_tween.kill()
 		_radio_tween = null
@@ -1056,9 +1055,11 @@ func _on_radio_focus(crew_id: int) -> void:
 			return
 		var back := _radio_saved
 		_radio_saved = {}
-		if int(back.level) != view_level or bool(back.exterior) != exterior_view:
+		var other_floor := int(back.level) != view_level or bool(back.exterior) != exterior_view
+		if other_floor:
 			set_view_level(int(back.level), bool(back.exterior))
-		_glide_camera(back.pos, back.zoom, t)
+			_stop_glide()
+		_fly_camera(back.pos, back.zoom, other_floor)
 		return
 	var c := sim.units.get_crew(crew_id)
 	if c == null:
@@ -1074,17 +1075,19 @@ func _on_radio_focus(crew_id: int) -> void:
 	_following = false
 	var lv := _radio_level(c)
 	var outdoors := c.leader.aboard or _outdoors(lv, c.leader.pos)
-	if lv != view_level or outdoors != exterior_view:
+	var other_floor := lv != view_level or outdoors != exterior_view
+	if other_floor:
 		set_view_level(lv, outdoors)
 	# 층을 바꾸면 층 전환이 따로 화면을 미끄러뜨린다 — 그것을 멈추고 분대 쪽으로만 (2026-12-22: 덮어써져 엉뚱한 곳에 섰다)
 	_stop_glide()
 	_stop_arrival_zoom()
-	var z := maxf(camera.zoom.x, iso_view.params.radio_focus_zoom)
+	# 배율은 지금 보던 그대로 (2026-12-22 사용자: 확대까지 한꺼번에 바뀌어 무엇이 무엇인지 헷갈린다)
+	var z := camera.zoom.x
 	var world_pt := _radio_world_point(c)
 	# 그 점이 화면의 spot 에 오게: 카메라 가운데 = 점 - (spot - 화면 가운데) / 배율
 	var spot := hud.card_ui.focus_spot()
 	var target := world_pt - (spot - get_viewport_rect().size * 0.5) / z
-	_glide_camera(target, Vector2(z, z), t)
+	_fly_camera(target, camera.zoom, other_floor)
 
 
 
@@ -1097,6 +1100,28 @@ func _step_radio_follow(delta: float) -> void:
 		return
 	var target := _radio_world_point(c) - (hud.card_ui.focus_spot() - get_viewport_rect().size * 0.5) / camera.zoom.x
 	camera.position = camera.position.lerp(target, 1.0 - exp(-delta * 5.0))
+
+## 무전한 분대로 옮겨 가기 (2026-12-22 사용자 결정): 가까우면(화면 너비 radio_far_screens 안) 배율 그대로 radio_pan_s 동안 미끄러지고,
+## 멀거나 층이 바뀌면 radio_fly_s 동안 넓게 물러났다가(가장 작은 배율까지) 옮겨 가서 원래 배율로 다가간다 (지도 앱·전략 게임의 날아가기)
+func _fly_camera(pos: Vector2, zoom: Vector2, other_floor: bool) -> void:
+	var p := iso_view.params
+	var z := zoom.x
+	var far := other_floor or (pos - camera.position).length() * camera.zoom.x > get_viewport_rect().size.x * p.radio_far_screens
+	if not far:
+		_glide_camera(pos, zoom, p.radio_pan_s)
+		return
+	var from_pos := camera.position
+	var from_z := camera.zoom.x
+	var wide := maxf(camera.zoom_min, minf(from_z, z) * 0.35)
+	_radio_tween = create_tween()
+	_radio_tween.tween_method(func(k: float) -> void:
+		var e := k * k * (3.0 - 2.0 * k)
+		# 배율: 가운데에서 가장 넓게 (로그로 섞어 물러나고 다가오는 빠르기가 같게)
+		var base := lerpf(log(from_z), log(z), e)
+		var zz := exp(lerpf(base, log(wide), sin(PI * k)))
+		camera.zoom = Vector2(zz, zz)
+		camera.position = from_pos.lerp(pos, e), 0.0, 1.0, p.radio_fly_s)
+
 
 func _glide_camera(pos: Vector2, zoom: Vector2, t: float) -> void:
 	if t <= 0.0:

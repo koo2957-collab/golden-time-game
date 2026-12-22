@@ -29,10 +29,12 @@ var neighbor_redraw_ms := 200
 ## 지금 층 색 겹의 연기 판을 다시 그리는 간격 (실제 ms, 2026-12-22 성능)
 var smoke_redraw_ms := 100
 ## 무전한 분대 보여 주기: 가장 작은 배율·옮겨 가는 시간(초)
-var radio_focus_zoom := 1.15
+## 무전한 분대로 옮겨 가기: 가까우면 미끄러지는 시간, 멀면(화면 너비 radio_far_screens 넘게·다른 층) 물러났다 다가가는 시간 (초)
+var radio_pan_s := 0.7
+var radio_fly_s := 1.4
+var radio_far_screens := 1.0
 var radio_blink_hz := 1.5
 var radio_body_alpha := 0.7
-var radio_focus_s := 0.4
 ## 흑백 바탕을 다른 바탕·틱과 겹치지 않게 미룰 수 있는 가장 긴 시간 (실제 ms)
 var base_spread_max_ms := 200
 ## 외부 화면 화면 밖 건너뛰기 여유 (m, 2026-12-20 성능): 좌우 / 아래쪽(위로 솟은 물체 높이)
@@ -187,8 +189,9 @@ func apply(data: Dictionary) -> void:
 	base_redraw_ms = int(_value(data, "base_redraw_ms", base_redraw_ms))
 	neighbor_redraw_ms = int(_value(data, "neighbor_redraw_ms", neighbor_redraw_ms))
 	smoke_redraw_ms = int(_value(data, "smoke_redraw_ms", smoke_redraw_ms))
-	radio_focus_zoom = float(_value(data, "radio_focus_zoom", radio_focus_zoom))
-	radio_focus_s = float(_value(data, "radio_focus_s", radio_focus_s))
+	radio_pan_s = float(_value(data, "radio_pan_s", radio_pan_s))
+	radio_fly_s = float(_value(data, "radio_fly_s", radio_fly_s))
+	radio_far_screens = float(_value(data, "radio_far_screens", radio_far_screens))
 	radio_blink_hz = float(_value(data, "radio_blink_hz", radio_blink_hz))
 	radio_body_alpha = float(_value(data, "radio_body_alpha", radio_body_alpha))
 	base_spread_max_ms = int(_value(data, "base_spread_max_ms", base_spread_max_ms))

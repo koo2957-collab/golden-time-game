@@ -101,6 +101,21 @@ func test_monitor_window() -> void:
 	assert_eq(sim.monitors.streams.size(), 0, "중지")
 
 
+## 2026-12-22 사용자: 차량 물이 떨어져도 방수포 물이 계속 나갔다 — 물이 없으면 그림도 멈추고 운전원이 무전
+func test_monitor_stops_when_tank_empty() -> void:
+	var sim := _sim()
+	sim.step_ticks(300)
+	var v := sim.units.get_vehicle(0)
+	assert_true(sim.monitors.start(0, Vector3i(10, 20, 1), sim.clock.tick), "방수포")
+	sim.step_ticks(5)
+	var st: MonitorSystem.Stream = sim.monitors.streams[0]
+	assert_true(st.delivering and st.fed_tick >= 0, "물이 나간다 (펌프차가 관창과 함께 나눠 준다)")
+	v.tank_l = 0.0
+	sim.step_ticks(3)
+	assert_true(not st.delivering, "탱크가 비면 방수포 물이 끊긴다 (화면도 그리지 않는다)")
+	assert_eq(sim.events.of_type("monitor_dry").size(), 1, "운전원이 '방수포 물이 떨어졌습니다' 한 번")
+
+
 func test_monitor_range() -> void:
 	var sim := _sim()
 	var v := sim.units.get_vehicle(0)

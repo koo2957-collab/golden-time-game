@@ -169,6 +169,12 @@ static func describe_text(e: Dictionary) -> String:
 			text = "수관 길이 한계 — %s" % e.crew
 		"tank_empty":
 			text = "탱크 물 소진 — %s" % e.vehicle
+		"nozzle_weak":
+			text = "수압이 약합니다 — 물이 %d%%만 나옵니다 (%s)" % [e.percent, e.crew]
+		"nozzle_dry":
+			text = "관창 물이 안 나옵니다 — 급수 확인 바랍니다 (%s)" % e.crew
+		"monitor_dry":
+			text = "방수포 물이 떨어졌습니다 — %s (%s)" % [e.vehicle, e.crew]
 		"vehicle_locked":
 			text = "방수 중인 수관이 연결되어 차를 옮길 수 없음 — 수관을 먼저 거둬야 함 — %s%s" % [e.vehicle, _driver(e)]
 		"ff_located":

@@ -145,6 +145,8 @@ func _run() -> Dictionary:
 		"pause_count": sim.pause_count,
 		# 진화 기록 (기획안 5-9 디브리핑): 총 사용 수량·수손·초진·완진·재발화
 		"water_total_l": roundi(_sum_comps("water_applied_l")),
+		# 수관을 채우는 데 든 물 — 방수량(water_total_l)에는 넣지 않는다 (2026-12-22 사용자 결정)
+		"hose_fill_l": roundi(sim.water.hose_fill_total_l) if sim.water != null else 0,
 		"water_damage_l": roundi(_sum_comps("water_damage_l")),
 		"knockdown_s": sim.phases.knockdown_tick * SimClock.TICK_DT if sim.phases.knockdown_tick >= 0 else -1.0,
 		"all_clear_s": int(sim.phases.all_clear.get("tick", -1)) * SimClock.TICK_DT if not sim.phases.all_clear.is_empty() else -1.0,

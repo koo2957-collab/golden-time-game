@@ -262,6 +262,7 @@ static func create(building_path: String, roster_path: String, unit_stats_path :
 	sim.command.conditions = sim.conditions
 	sim.tactical.exposure_heat = sim.exposure.heat_near
 	sim.monitors =MonitorSystem.new(sim.fire, sim.units, fire_config, sim.events)
+	sim.water.monitors = sim.monitors
 	sim.aerial = AerialSystem.new(sim.fire, sim.units, sim.rescue, sim.falls, sim.events)
 	sim.aerial.zones = sim.zones
 	sim.monitors.aerial = sim.aerial

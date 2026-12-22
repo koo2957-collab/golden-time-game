@@ -47,6 +47,9 @@ var fans := 0
 ## 연결된 소화전 / 급수 중인 펌프차 (-1: 없음)
 var hydrant := -1
 var supply_to := -1
+## 지난 틱에 급수로 실제로 보낸·받은 물 (L/분, 화면의 급수 수관 물결 — 2026-12-22)
+var supply_out_lpm := 0.0
+var hydrant_in_lpm := 0.0
 ## 이동이 끝나면 연결할 대상
 var pending_hydrant := -1
 var pending_supply := -1

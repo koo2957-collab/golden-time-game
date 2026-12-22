@@ -141,11 +141,38 @@ func test_tank_runs_dry_without_supply() -> void:
 	# 수관 준비·결합(기획안 6-1)과 충수가 끝난 뒤부터 물이 나간다
 	_wait_water(sim, [0])
 	sim.step_ticks(600)
-	assert_true(absf(pump.tank_l - (2800.0 - 275.0)) < 2.0, "40mm 1선은 1분에 275L 사용 (결과 %.0fL)" % pump.tank_l)
+	# 수관을 채운 물은 탱크에서 빠지지만 방수량은 아니다 (2026-12-22 사용자 결정)
+	var fill := sim.water.hose_fill_total_l
+	assert_true(fill > 10.0, "수관 채움 %.0fL 가 탱크에서 빠짐" % fill)
+	assert_true(absf(pump.tank_l - (2800.0 - fill - 275.0)) < 2.0, "40mm 1선은 1분에 275L 사용 (결과 %.0fL, 수관 %.0fL)" % [pump.tank_l, fill])
 	sim.step_ticks(600 * 9 + 120)
 	assert_true(pump.tank_l < 1.0, "급수 없이 약 10분 11초면 탱크 소진 (기획안 5-4)")
 	assert_true(not sim.events.of_type("tank_empty").is_empty(), "탱크 소진 사건 기록")
 	assert_true(sim.water.hose_of_crew(0).flow_fraction < 0.01, "물이 없으면 방수 중단")
+	assert_true(not sim.events.of_type("nozzle_dry").is_empty(), "관창수가 '물이 안 나옵니다' 무전")
+
+
+## 2026-12-22 사용자 결정: 탱크가 비면 수관 안에 든 물만큼 몇 초 더 나오다 끊긴다 — 수관 물은 방수량에 넣지 않는다
+func test_hose_water_runs_out_after_tank() -> void:
+	var sim := _sim()
+	_attack(sim, 0, Vector2(17.5, 13.5))
+	var pump := sim.units.vehicles[PUMP]
+	_wait_water(sim, [0])
+	sim.step_ticks(50)
+	var h := sim.water.hose_of_crew(0)
+	var in_hose := h.fill_l
+	assert_true(in_hose > 10.0, "수관 안에 물 %.0fL" % in_hose)
+	pump.tank_l = 0.0
+	sim.step_ticks(10)
+	assert_true(h.flow_fraction > 0.9 and h.fill_l < in_hose, "탱크가 비어도 수관 안 물이 먼저 나간다 (%.2f, %.0fL)" % [h.flow_fraction, h.fill_l])
+	# 40mm 275L/분이면 수관 안 물(약 %.0fL)은 몇 초면 다 나간다
+	sim.step_ticks(ceili(in_hose / 275.0 * 60.0 / SimClock.TICK_DT) + 20)
+	assert_true(h.flow_fraction < 0.01 and h.fill_l < 0.5, "수관 물도 다 나가면 끊긴다 (%.2f)" % h.flow_fraction)
+	assert_true(not sim.events.of_type("nozzle_dry").is_empty(), "물이 안 나온다 무전")
+	var applied := 0.0
+	for c in sim.fire.comps:
+		applied += c.water_applied_l
+	assert_true(sim.water.hose_fill_total_l > 0.0 and applied > 0.0, "수관 채움과 방수량은 따로 센다")
 
 
 func test_tanker_supply_and_hydrant_keep_water() -> void:

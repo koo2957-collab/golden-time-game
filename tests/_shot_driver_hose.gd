@@ -84,4 +84,14 @@ func _run() -> void:
 	if not tanker.work.is_empty():
 		tanker.work.remain = float(tanker.work.total) * 0.5
 		await _snap(out, "driver_7_return")
+	# 급수 물결 (2026-12-22): 소화전에 붙은 차 탱크를 비워 물이 흐르게
+	tanker.work.remain = 0.0
+	sim.step_ticks(30)
+	tanker.tank_l = tanker.tank_capacity * 0.3
+	sim.step_ticks(2)
+	print("급수 ", tanker.hydrant, " ", tanker.hydrant_in_lpm)
+	var hp := Vector2(sim.building.hydrants[tanker.hydrant]) + Vector2(0.5, 0.5)
+	world.camera.position = world.iso_view.layers[0].proj.to_screen(hp.lerp(tanker.pos, 0.5), 0.0) if world.iso_view.layers.size() > 0 else world.camera.position
+	world.camera.zoom = Vector2(1.4, 1.4)
+	await _snap(out, "driver_8_flow")
 	quit()

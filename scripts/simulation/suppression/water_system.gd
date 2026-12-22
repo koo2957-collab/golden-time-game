@@ -7,6 +7,13 @@ extends RefCounted
 ## - 불이 없는 곳에 뿌린 물은 수손으로 누적된다 (SOP 205-3.1)
 
 const EMPTY_TANK_L := 0.5
+## 방수포 (같은 차의 관창과 물을 나눈다 — SimWorld 가 넣는다)
+var monitors: MonitorSystem
+## 수관을 채우는 데 쓴 물 모두 (L) — 방수량에 넣지 않는다 (디브리핑 '수관 채움', 2026-12-22)
+var hose_fill_total_l := 0.0
+var _hose_l_per_m := 1.26
+var _hose_fill_lpm := 200.0
+var _weak_ratio := 0.3
 ## 관창수가 물줄기를 옮기는 속도 (셀/초)
 const SWEEP_CELLS_PER_S := 6.0
 ## 다가가서 쏠 때 사거리의 이 비율 안까지 들어간다 (끝자락에서 쏘지 않도록)
@@ -229,6 +236,9 @@ func _init(p_building: BuildingData, p_units: UnitSystem, p_pathfinder: Pathfind
 	_t_amb = config.value("ambient_temp_c")
 	# 물머리 속도 (칸/초) = 송수량 ÷ 호스 1m의 부피 (D3). 40mm면 1m에 약 1.26L, 1본 15m에 약 19L
 	var liters_per_m := PI * pow(config.value("hose_diameter_mm") / 2000.0, 2.0) * 1000.0
+	_hose_l_per_m = liters_per_m
+	_hose_fill_lpm = config.value("hose_charge_lpm")
+	_weak_ratio = config.value("nozzle_weak_ratio") if config.params.has("nozzle_weak_ratio") else 0.3
 	_charge_cells_per_s = config.value("hose_charge_lpm") / 60.0 / liters_per_m / _cell_m
 	_precharge_gap_cells = config.value("precharge_gap_m") / _cell_m
 
@@ -1126,6 +1136,12 @@ func _update_charge(dt: float, tick: int) -> void:
 		var length := h.length_cells()
 		if h.charged:
 			h.water_head = length
+			# 늘린 만큼·흘러 나간 만큼 다시 채운다 (예비 송수 빠르기로, 탱크에서)
+			var cap_l := length * _cell_m * _hose_l_per_m
+			if h.fill_l < cap_l - 0.01:
+				var got := _take_source(h, minf(cap_l - h.fill_l, _hose_fill_lpm / 60.0 * dt))
+				h.fill_l += got
+				hose_fill_total_l += got
 			continue
 		h.water_head = minf(h.water_head, length)
 		if tick < h.ready_tick or not _source_has_water(h):
@@ -1135,7 +1151,13 @@ func _update_charge(dt: float, tick: int) -> void:
 		var c0 := units.get_crew(h.crew_id)
 		var laying := c0 != null and c0.leader.is_moving()
 		var cap := length if not laying else maxf(0.0, length - _precharge_gap_cells)
-		h.water_head = maxf(h.water_head, minf(cap, h.water_head + _charge_cells_per_s * dt)) if h.water_head < cap else h.water_head
+		if h.water_head < cap:
+			# 물머리가 나아간 만큼 호스 안 부피를 탱크에서 뺀다 (2026-12-22 사용자: 수관 안의 물은 늘 수관 안에 있다). 탱크가 모자라면 그만큼만
+			var want := minf(cap, h.water_head + _charge_cells_per_s * dt) - h.water_head
+			var got := _take_source(h, want * _cell_m * _hose_l_per_m)
+			h.fill_l += got
+			hose_fill_total_l += got
+			h.water_head += got / maxf(0.0001, _cell_m * _hose_l_per_m)
 		if not laying and h.water_head >= length - SimClock.EPSILON:
 			h.charged = true
 			# 조가 없는 수관(운전원이 깐 수관 등)은 물이 차도 '방수 준비' 보고를 하지 않는다 (2026-12-11 ui_smoke 오류)
@@ -1143,6 +1165,22 @@ func _update_charge(dt: float, tick: int) -> void:
 			if c != null:
 				events.add(tick, "hose_charged", {"crew": _crew_name(c), "crew_id": c.id,
 					"lengths": ceili(length / maxf(0.01, hose_length_cells()) - 0.01), "meters": roundi(length * _cell_m)})
+
+
+## 수관을 채울 물을 그 수관의 물 주는 곳(펌프차 탱크·옥내소화전 수조)에서 liters 만큼 꺼낸다 (실제 부피 — 물탱크 소모 배율은 쓰지 않는다). 꺼낸 양
+func _take_source(h: HoseLine, liters: float) -> float:
+	if liters <= 0.0:
+		return 0.0
+	if h.vehicle_id == INDOOR:
+		var got := minf(liters, maxf(0.0, indoor_tank_l))
+		indoor_tank_l -= got
+		return got
+	var v := units.get_vehicle(h.vehicle_id)
+	if v == null:
+		return 0.0
+	var take := minf(liters, maxf(0.0, v.tank_l))
+	v.tank_l -= take
+	return take
 
 
 ## 그 수관에 물을 줄 곳에 물이 있는가 (펌프차 탱크 또는 옥내소화전 수조)
@@ -1736,10 +1774,16 @@ func _update_supply(dt: float, tick: int) -> void:
 		var amount := minf(rate * tank_minutes, minf(t.tank_l, p.tank_capacity - p.tank_l))
 		t.tank_l -= amount
 		p.tank_l += amount
+		t.supply_out_lpm = amount / maxf(0.000001, tank_minutes)
 	# 소화전 → 차량 (탱크를 채운다)
 	for v in units.vehicles:
+		if v.supply_to < 0:
+			v.supply_out_lpm = 0.0
+		v.hydrant_in_lpm = 0.0
 		if v.hydrant >= 0:
+			var before := v.tank_l
 			v.tank_l = minf(v.tank_capacity, v.tank_l + _hydrant_lpm * tank_minutes)
+			v.hydrant_in_lpm = (v.tank_l - before) / maxf(0.000001, tank_minutes)
 	# 펌프차 → 관창
 	for v in units.vehicles:
 		if not v.is_pump():
@@ -1750,16 +1794,35 @@ func _update_supply(dt: float, tick: int) -> void:
 			if h.flowing and not h.approaching and h.charged and tick >= h.resupply_until \
 					and (h.exterior or units.get_crew(h.crew_id).leader.level == h.target.z):
 				flowing.append(h)
-		if flowing.is_empty():
+		# 이 차에서 물을 받는 방수포 (굴절차 포함) — 관창과 쓰려는 양에 비례해 함께 나눈다 (2026-12-22)
+		var mons: Array = []
+		if monitors != null:
+			for st in monitors.streams:
+				if monitors.source_of(st, tick) == v:
+					mons.append(st)
+		if flowing.is_empty() and mons.is_empty():
 			continue
 		var demand := 0.0
 		for h in flowing:
 			demand += hose_lpm(h, v) * tank_minutes * float(_flow.get(h.pattern, 1.0))
+		if not mons.is_empty():
+			demand += monitors.lpm() * tank_minutes * mons.size()
 		var used := minf(demand, v.tank_l)
 		v.tank_l -= used
-		var fraction := used / demand
+		var fraction := used / demand if demand > 0.0 else 0.0
+		for st in mons:
+			st.flow_fraction = fraction
+			st.fed_tick = tick
+			_warn_monitor(st, v, fraction, tick)
 		for h in flowing:
 			h.flow_fraction = fraction
+			# 탱크가 모자라면 수관 안에 든 물이 먼저 나간다 (탱크가 빈 뒤 몇 초 더 나오다 끊긴다 — 실제 부피, 실제 시간)
+			if fraction < 1.0 and h.fill_l > 0.0:
+				var full := hose_lpm(h, v) * minutes * float(_flow.get(h.pattern, 1.0))
+				var take := minf(full * (1.0 - fraction), h.fill_l)
+				h.fill_l -= take
+				h.flow_fraction = minf(1.0, fraction + take / maxf(0.0001, full))
+			_warn_flow(h, tick)
 		if v.tank_l <= v.tank_capacity * LOW_TANK_RATIO and not _low_warned.has(v.id):
 			_low_warned[v.id] = true
 			events.add(tick, "tank_low", {"vehicle": _name(v), "crew": "%s 운전원" % _name(v), "percent": roundi(v.tank_l / v.tank_capacity * 100.0)})
@@ -1771,6 +1834,31 @@ func _update_supply(dt: float, tick: int) -> void:
 		elif v.tank_l > EMPTY_TANK_L * 100.0:
 			v.tank_empty_logged = false
 	_update_indoor(tank_minutes, tick)
+
+
+## 관창 물이 약해지거나 끊기면 관창수가 한 번 무전 (2026-12-22 사용자: 물이 떨어지면 방수가 끊겨야 한다 — 지휘관이 듣고 급수를 늘린다)
+func _warn_flow(h: HoseLine, tick: int) -> void:
+	var c := units.get_crew(h.crew_id)
+	if c == null:
+		return
+	if h.flow_fraction >= 0.9:
+		h.flow_warned = 0
+	elif h.flow_fraction <= 0.0 and h.flow_warned < 2:
+		h.flow_warned = 2
+		events.add(tick, "nozzle_dry", {"crew": _crew_name(c), "crew_id": c.id})
+	elif h.flow_fraction < _weak_ratio and h.flow_warned < 1:
+		h.flow_warned = 1
+		events.add(tick, "nozzle_weak", {"crew": _crew_name(c), "crew_id": c.id, "percent": roundi(h.flow_fraction * 100.0)})
+
+
+## 방수포 물이 끊기면 그 차 운전원이 한 번 무전
+func _warn_monitor(st: MonitorSystem.Stream, v: Vehicle, fraction: float, tick: int) -> void:
+	if fraction <= 0.0 and not st.dry_warned:
+		st.dry_warned = true
+		var m := units.get_vehicle(st.vehicle_id)
+		events.add(tick, "monitor_dry", {"vehicle": _name(m if m != null else v), "crew": "%s 운전원" % _name(v)})
+	elif fraction > 0.5:
+		st.dry_warned = false
 
 
 ## 경계 관창의 방수 (2026-11-24): 바깥 지상에서 겨눈 창·외벽(위층일 수 있다)에 물이 맞는다.

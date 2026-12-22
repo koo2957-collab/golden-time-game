@@ -75,6 +75,12 @@ static func draw(ci: CanvasItem, pts: PackedVector2Array, kind: String, px_per_m
 		return
 	var p := pattern(kind)
 	var t := Time.get_ticks_msec() / 1000.0 + seed * 0.37
+	# 나가는 물의 비율 (2026-12-22 사용자 결정 — 급수보다 쓰는 물이 많으면 줄기가 짧고 가늘고 끊겼다 이어진다): murk.flow 0~1
+	var flow := clampf(float(murk.get("flow", 1.0)), 0.0, 1.0)
+	if flow <= 0.0:
+		return
+	if flow < 0.999:
+		pts = weak_path(pts, flow)
 	var lens := _lengths(pts)
 	var total: float = lens[lens.size() - 1]
 	if total < 4.0:
@@ -94,13 +100,17 @@ static func draw(ci: CanvasItem, pts: PackedVector2Array, kind: String, px_per_m
 	var alpha := float(p.get("alpha", 0.9))
 	var op := clampf(float(murk.get("op", 0.0)), 0.0, 1.0)
 	var col := murk_color(Color(modulate, modulate.a * alpha), op, murk.get("color", Color(0.16, 0.16, 0.17)))
+	if flow < 0.999:
+		# 약하면 옅고, 반 아래면 끊겼다 이어진다
+		var sputter := 1.0 if flow >= 0.5 else 0.55 + 0.45 * sin(t * 9.0 + sin(t * 3.7) * 2.0)
+		col.a *= lerpf(0.45, 1.0, flow) * sputter
 	var tints := _tints(col, lens, total, px_per_m, murk)
 	if bool(p.get("cone", false)):
 		_cone(ci, pts, lens, total, p, px_per_m, spread_px, t, tints, f0, f1, mist)
 	else:
 		_ribbon(ci, pts, lens, total, p, px_per_m, t, tints, f0, f1, op)
 	# 물 입자 (2026-12-22 사용자 결정 ③): 관창에서 실제 속도·중력으로 날아가는 물방울 — 직사는 끝에서 부서지고, 분무는 원뿔로 퍼지는 물안개
-	_particles(ci, pts, p, px_per_m, spread_px, t, seed, tints, f0, f1, mist, op)
+	_particles(ci, pts, p, px_per_m, spread_px, t, seed, tints, f0, f1, mist, op, flow)
 	if f1 >= 0.999:
 		var end_col: Color = tints[tints.size() - 1]
 		var hot := bool(murk.get("hot", false))
@@ -127,8 +137,8 @@ static func flight(pts: PackedVector2Array, total_px: float, ppm: float, speed_m
 ## 물 입자: 직사·방수포 = 가는 물방울 줄(속도 방향으로 짧은 선 — 움직이는 물로 보인다), 퍼짐 p_spread_deg 이 멀수록 벌어져 끝에서 부서진다.
 ## 분무류 = 원뿔 안으로 퍼지며 느려지고 커지는 물안개. 끊어 쏘기(f0·f1)는 그 구간만
 static func _particles(ci: CanvasItem, pts: PackedVector2Array, p: Dictionary, ppm: float, spread_px: float, t: float, seed: int,
-		tints: PackedColorArray, f0: float, f1: float, mist: Texture2D, op: float) -> void:
-	var n := int(p.get("particles", 0))
+		tints: PackedColorArray, f0: float, f1: float, mist: Texture2D, op: float, flow := 1.0) -> void:
+	var n := int(int(p.get("particles", 0)) * maxf(0.2, flow))
 	if n <= 0:
 		return
 	var total := 0.0
@@ -222,6 +232,19 @@ static func _splash_particles(ci: CanvasItem, pts: PackedVector2Array, p: Dictio
 		var pos := at + v * tau + Vector2(0.0, 0.5 * g * tau * tau)
 		var vel := v + Vector2(0.0, g * tau)
 		ci.draw_line(pos - vel * 0.025, pos, Color(col, col.a * 0.75 * (1.0 - ph)), w)
+
+
+## 물이 약할 때의 줄기 길: 관창에서 weak_reach(flow) 만큼만 가고, 끝이 아래로 처진다 (압력이 없어 멀리 못 간다)
+static func weak_path(pts: PackedVector2Array, flow: float) -> PackedVector2Array:
+	var lens := _lengths(pts)
+	var total: float = lens[lens.size() - 1]
+	var reach := total * lerpf(float(cfg().get("weak_reach_min", {}).get("value", 0.3)), 1.0, flow)
+	var drop := (1.0 - flow) * total * 0.18
+	var out := PackedVector2Array()
+	for i in 13:
+		var f := float(i) / 12.0
+		out.append(_at(pts, lens, total, f * reach / total) + Vector2(0.0, drop * f * f))
+	return out
 
 
 ## 연기 속 값 (data/ui/water_stream.json murk)

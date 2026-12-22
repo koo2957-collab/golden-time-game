@@ -17,6 +17,12 @@ class Stream:
 	## 굴절차: 전개가 끝나 물이 나오기 시작하는 틱
 	var ready_tick := 0
 	var feed_warned := false
+	## 같은 차의 관창과 나눈 물의 비율 (WaterSystem 이 이 틱에 정한다 — fed_tick, 2026-12-22). 정하지 않았으면 탱크에서 바로 쓴다
+	var flow_fraction := 0.0
+	var fed_tick := -1
+	## 이번 틱에 물이 실제로 나갔나 (화면은 이것만 그린다)
+	var delivering := false
+	var dry_warned := false
 
 
 var fire: FireSim
@@ -116,9 +122,25 @@ func stop(vehicle_id: int, tick: int, report := true) -> void:
 		events.add(tick, "monitor_stop", {"vehicle": _name(units.get_vehicle(vehicle_id))})
 
 
+## 방수포 물을 주는 차 (굴절차는 물을 받는 펌프차). 아직 물이 나올 때가 아니거나 움직이면 null
+func source_of(s: Stream, tick: int) -> Vehicle:
+	var v := units.get_vehicle(s.vehicle_id)
+	if v == null or v.away or v.is_moving() or tick < s.ready_tick:
+		return null
+	if v.is_aerial():
+		return aerial.feed_pump(v) if aerial else null
+	return v
+
+
+## 방수포 1문 방수량 (L/분)
+func lpm() -> float:
+	return _lpm
+
+
 func step(dt: float, tick: int) -> void:
 	var grid := fire.grid
 	for s in streams.duplicate():
+		s.delivering = false
 		var v := units.get_vehicle(s.vehicle_id)
 		if v == null or v.away or v.is_moving():
 			streams.erase(s)
@@ -134,8 +156,14 @@ func step(dt: float, tick: int) -> void:
 					s.feed_warned = true
 					events.add(tick, "aerial_no_feed", {"vehicle": _name(v)})
 				continue
-		var liters := minf(_lpm / 60.0 * dt, src.tank_l / _water_scale)
-		src.tank_l -= liters * _water_scale
+		var liters: float
+		if s.fed_tick == tick:
+			# 같은 차의 관창과 쓰려는 양에 비례해 나눈 물 (탱크에서는 WaterSystem 이 뺐다)
+			liters = _lpm / 60.0 * dt * s.flow_fraction
+		else:
+			liters = minf(_lpm / 60.0 * dt, src.tank_l / _water_scale)
+			src.tank_l -= liters * _water_scale
+		s.delivering = liters > 0.0
 		if liters <= 0.0:
 			continue
 		var o: Opening = fire.openings[s.opening]

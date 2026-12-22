@@ -351,6 +351,22 @@ static func supply_lines(p_sim: SimWorld) -> Array[PackedVector2Array]:
 	return lines
 
 
+## 급수 수관과 그 물 흐름 [{line 셀 점들, forward 줄 앞(0)이 물을 보내는 쪽인가, lpm 지난 틱에 흐른 물}] (supply_lines 와 같은 줄)
+static func supply_flows(p_sim: SimWorld) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var cell_m := p_sim.building.cell_size_m
+	for v in p_sim.units.vehicles:
+		if v.hydrant >= 0:
+			var h := Vector2(p_sim.building.hydrants[v.hydrant]) + Vector2(0.5, 0.5)
+			var line := HoseDraw.supply_wavy(HoseDraw.supply_route(v, h, cell_m), cell_m, v.id)
+			out.append({"line": line, "forward": line[0].distance_to(h) < line[line.size() - 1].distance_to(h), "lpm": v.hydrant_in_lpm})
+		if v.supply_to >= 0:
+			var p := p_sim.units.get_vehicle(v.supply_to)
+			var line2 := HoseDraw.supply_wavy(HoseDraw.supply_between(v, p, cell_m), cell_m, v.id)
+			out.append({"line": line2, "forward": line2[0].distance_to(v.pos) < line2[line2.size() - 1].distance_to(v.pos), "lpm": v.supply_out_lpm})
+	return out
+
+
 ## 직전 틱과 현재 틱 사이를 보간한 화면 위치. 층이 바뀐 직후에는 보간하지 않는다.
 static func display_pos(ff: Firefighter, alpha: float) -> Vector2:
 	if ff.prev_level != ff.level:

@@ -53,3 +53,17 @@ func test_particles_land_on_target() -> void:
 	assert_true(absf(mid.y - pts[8].y) < 1.0, "줄기와 같은 높이로 솟는다 (%.1f / %.1f)" % [mid.y, pts[8].y])
 	for kind: String in ["straight", "fog", "monitor"]:
 		assert_true(int(WaterStream.pattern(kind).get("particles", 0)) > 0, "%s 입자 수" % kind)
+
+
+## 급수가 모자라 물이 일부만 나가면 줄기가 짧아지고 끝이 처진다 (2026-12-22 사용자 결정)
+func test_weak_flow_shortens_stream() -> void:
+	var pts := PackedVector2Array()
+	for k in 17:
+		pts.append(Vector2(k * 20.0, 0.0))
+	var full := pts[pts.size() - 1].x - pts[0].x
+	var weak := WaterStream.weak_path(pts, 0.0)
+	var half := WaterStream.weak_path(pts, 0.5)
+	assert_true(weak[weak.size() - 1].x - weak[0].x < full * 0.35, "물이 거의 없으면 30% 남짓만")
+	assert_true(half[half.size() - 1].x > weak[weak.size() - 1].x, "반이면 그보다 멀리")
+	assert_true(weak[weak.size() - 1].y > 0.0, "끝이 아래로 처진다")
+	assert_true(weak[0].is_equal_approx(pts[0]), "관창 입은 그대로")

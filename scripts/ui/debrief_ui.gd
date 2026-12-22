@@ -258,6 +258,7 @@ func _tiles() -> Control:
 		["초진", _clock(kd) if kd >= 0.0 else "없음", col("text") if kd >= 0.0 else col("dim")],
 		["완진 선언", _clock(ac) if ac >= 0.0 else "없음", col("text") if ac >= 0.0 else col("dim")],
 		["사용 수량", "%sL" % _thousands(int(r.get("water_total_l", 0))), col("text")],
+		["수관 채움", "%sL" % _thousands(int(r.get("hose_fill_l", 0))), col("dim")],
 		["수손", "%sL" % _thousands(int(r.get("water_damage_l", 0))), col("text")],
 		["재발화", "%d건" % rek, col("bad") if rek > 0 else col("good")],
 		["소실 정도", "%s %d%%" % [r.get("loss_class", ""), roundi(float(r.get("loss_ratio", 0.0)) * 100.0)], col("text")],

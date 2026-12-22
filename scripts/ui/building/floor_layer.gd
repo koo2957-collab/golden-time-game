@@ -6148,7 +6148,7 @@ func _draw_sprays(alpha: float) -> void:
 		if not thermal and FxArt.load_all():
 			var pts := WaterStream.path(proj, lp, NOZZLE_M, end_cell, end_h, kind, sim.building.cell_size_m, from, extra_m, 16, to_override)
 			WaterStream.draw(_ci, pts, kind, IsoProjection.PX_PER_M, spread, h.crew_id, Color(0.88, 0.95, 1.0, 0.95), on_wall,
-				FxArt.water_splash if straight else FxArt.water_fog_splash, FxArt.water_fog, _spray_murk(lp, end_cell))
+				FxArt.water_splash if straight else FxArt.water_fog_splash, FxArt.water_fog, _spray_murk(lp, end_cell, h.flow_fraction))
 			continue
 		var to := proj.to_screen(end_cell, end_h) if not h.exterior else to_override
 		if straight:
@@ -6173,7 +6173,7 @@ func _draw_sprays(alpha: float) -> void:
 
 ## 연기 속 물줄기 (2026-12-22 사용자: 농연 속 물줄기가 너무 밝아 빛줄기처럼 보인다): 관창이 선 방·맞는 방의 화면 연기 진하기(_smoke_op),
 ## 그 방 가시거리, 맞는 곳이 불·뜨거운 연기층인가 (수증기·불빛). WaterStream.draw 의 murk
-func _spray_murk(a: Vector2, b: Vector2) -> Dictionary:
+func _spray_murk(a: Vector2, b: Vector2, flow := 1.0) -> Dictionary:
 	var ca := sim.fire.compartment_at(level, floori(a.x), floori(a.y))
 	var cb := sim.fire.compartment_at(level, floori(b.x), floori(b.y))
 	var op := 0.0
@@ -6182,7 +6182,7 @@ func _spray_murk(a: Vector2, b: Vector2) -> Dictionary:
 	if cb != null:
 		op = maxf(op, float(_smoke_op.get(cb.index, 0.0)))
 	var room := ca if ca != null else cb
-	var out := {"op": op, "cell_m": sim.building.cell_size_m}
+	var out := {"op": op, "cell_m": sim.building.cell_size_m, "flow": flow}
 	if room != null:
 		out.color = _smoke_look(room).get("color", FireView.SMOKE_COLOR)
 		out.vis_m = sim.fire.visibility_m(room)
@@ -7677,8 +7677,11 @@ func _draw_route_lines(alpha: float) -> void:
 	_draw_hoses(alpha)
 	if level == _first_level:
 		# 연결이 끝난 급수 호스 = 물이 찬 부푼 관
-		for line in UnitsView.supply_lines(sim):
-			_draw_supply_hose(line, true)
+		for fl: Dictionary in UnitsView.supply_flows(sim):
+			_draw_supply_hose(fl.line, true)
+			# 물이 흐르는 동안 급수 수관에 물결이 보내는 차·소화전 → 받는 차 쪽으로 (2026-12-22 사용자 결정)
+			if float(fl.lpm) > 1.0 and not thermal:
+				_draw_supply_flow(fl.line, bool(fl.forward))
 		# 운전원이 연결하는 중인 호스 = 굴려 편 납작한 띠: 첫 결합한 곳에서 운전원(또는 연장이 끝났으면 다음 결합 자리)까지
 		for v in sim.units.vehicles:
 			var dl := _driver_layout(v)
@@ -7702,6 +7705,32 @@ func _draw_supply_hose(line: PackedVector2Array, charged := true) -> void:
 	var to_screen := func(p: Vector2) -> Vector2: return proj.to_screen(p, 0.03)
 	var up := proj.to_screen(Vector2.ZERO, 1.0) - proj.to_screen(Vector2.ZERO, 0.0)
 	HoseDraw.draw_path(_ci, line, to_screen, IsoProjection.PX_PER_M, charged, up, float(HoseDraw.style().get("supply_width_scale", 1.4)))
+
+
+## 급수 수관 물결: 수관 위로 밝은 물 조각들이 물 가는 쪽으로 흘러간다 (forward = 줄의 앞에서 뒤로). 값은 hose_style.json supply_flow
+func _draw_supply_flow(line: PackedVector2Array, forward: bool) -> void:
+	if line.size() < 2:
+		return
+	var st: Dictionary = HoseDraw.style().get("supply_flow", {}).get("value", {})
+	var cell := sim.building.cell_size_m
+	var gap := float(st.get("gap_m", 1.2)) / cell
+	var dash := float(st.get("dash_m", 0.4)) / cell
+	var speed := float(st.get("speed_mps", 1.6)) / cell
+	var lift := float(st.get("height_m", 0.09))
+	var col := Color(str(st.get("color", "#bfe8ff")))
+	col.a = float(st.get("alpha", 0.75))
+	var w := float(st.get("width_m", 0.05)) * IsoProjection.PX_PER_M
+	var pts := line if forward else line.duplicate()
+	if not forward:
+		pts.reverse()
+	var total := VentSystem.route_length(pts)
+	var t := Time.get_ticks_msec() / 1000.0
+	var d := fposmod(t * speed, gap)
+	while d < total:
+		var a := VentSystem.route_at(pts, d)
+		var b := VentSystem.route_at(pts, minf(total, d + dash))
+		_ci.draw_line(proj.to_screen(a, lift), proj.to_screen(b, lift), col, w)
+		d += gap
 
 
 ## 굴러가는 호스 뭉치 (2026-12-10 사용자 결정): 세워진 원반이 호스 길을 따라 구르며 작아진다 (풀린 만큼).
@@ -8296,14 +8325,16 @@ func _draw_monitors_and_fans() -> void:
 	for st in sim.monitors.streams:
 		var v := sim.units.get_vehicle(st.vehicle_id)
 		var o: Opening = sim.fire.openings[st.opening]
-		if v == null or o.level != level:
+		# 물이 실제로 나간 틱만 (2026-12-22 사용자: 차량 물이 떨어져도 방수포 물이 계속 나갔다)
+		if v == null or o.level != level or not st.delivering:
 			continue
 		# 차량 방수포 물줄기 (2026-12-22 사용자: 아직 파란 선이었다): 관창과 같은 물줄기 그림, 굵고 높은 포물선 (WaterStream monitor)
 		var wc := Vector2(o.cells[0]) + Vector2(0.5, 0.5)
 		var pts := WaterStream.path(proj, v.pos, v.height_m + 0.6, wc, 1.2, "monitor", sim.building.cell_size_m)
 		var b := pts[pts.size() - 1]
 		if not thermal and FxArt.load_all():
-			WaterStream.draw(_ci, pts, "monitor", IsoProjection.PX_PER_M, 0.0, st.vehicle_id + 500, Color(0.88, 0.95, 1.0, 0.95), true, FxArt.water_splash, FxArt.water_fog)
+			WaterStream.draw(_ci, pts, "monitor", IsoProjection.PX_PER_M, 0.0, st.vehicle_id + 500, Color(0.88, 0.95, 1.0, 0.95), true, FxArt.water_splash, FxArt.water_fog,
+				{"flow": st.flow_fraction if st.fed_tick >= 0 else 1.0})
 		else:
 			_ci.draw_polyline(pts, Color(0.55, 0.8, 1.0, 0.85), 5.0, true)
 		_ci.draw_string(PlanStyle.font(), b + Vector2(-40, -18), "방수포", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color("bae6fd"))

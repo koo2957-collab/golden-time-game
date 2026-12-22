@@ -8,6 +8,7 @@ extends RefCounted
 const PATH := "res://data/ui/water_stream.json"
 static var _cfg: Dictionary = {}
 static var _streak: ImageTexture
+static var _puff: ImageTexture
 
 
 static func cfg() -> Dictionary:
@@ -98,14 +99,129 @@ static func draw(ci: CanvasItem, pts: PackedVector2Array, kind: String, px_per_m
 		_cone(ci, pts, lens, total, p, px_per_m, spread_px, t, tints, f0, f1, mist)
 	else:
 		_ribbon(ci, pts, lens, total, p, px_per_m, t, tints, f0, f1, op)
-		_droplets(ci, pts, lens, total, p, px_per_m, t, seed, tints, f0, f1)
+	# 물 입자 (2026-12-22 사용자 결정 ③): 관창에서 실제 속도·중력으로 날아가는 물방울 — 직사는 끝에서 부서지고, 분무는 원뿔로 퍼지는 물안개
+	_particles(ci, pts, p, px_per_m, spread_px, t, seed, tints, f0, f1, mist, op)
 	if f1 >= 0.999:
 		var end_col: Color = tints[tints.size() - 1]
 		var hot := bool(murk.get("hot", false))
 		# 뜨거운 곳을 때리면 물보라는 줄고 수증기가 피어오른다
 		_splash(ci, pts[pts.size() - 1], p, px_per_m, spread_px, t, Color(end_col, end_col.a * (murk_num("steam_splash_keep", 0.5) if hot else 1.0)), on_wall, splash)
+		_splash_particles(ci, pts, p, px_per_m, t, seed, end_col, on_wall)
 		if hot:
 			_steam(ci, pts[pts.size() - 1], px_per_m, t, seed, op, murk.get("color", Color(0.16, 0.16, 0.17)), mist)
+
+
+## 입자 비행: 관창(pts[0])에서 맞는 곳(pts 끝)까지 flight 초에 닿는 포물선 — 줄기 길(pts)의 가운데 솟음으로 화면 중력을 맞춘다.
+## [처음 속도(px/초), 중력(px/초²), 날아가는 시간(초)]
+static func flight(pts: PackedVector2Array, total_px: float, ppm: float, speed_mps: float) -> Array:
+	var a := pts[0]
+	var b := pts[pts.size() - 1]
+	var tt := maxf(0.08, total_px / maxf(1.0, speed_mps * ppm))
+	# 줄 가운데가 두 끝을 이은 선보다 얼마나 솟았나 (화면 px, 위가 +)
+	var rise := maxf(0.0, (a.lerp(b, 0.5) - pts[pts.size() / 2]).y)
+	var g := 8.0 * rise / (tt * tt)
+	var v0 := (b - a) / tt - Vector2(0.0, 0.5 * g * tt)
+	return [v0, g, tt]
+
+
+## 물 입자: 직사·방수포 = 가는 물방울 줄(속도 방향으로 짧은 선 — 움직이는 물로 보인다), 퍼짐 p_spread_deg 이 멀수록 벌어져 끝에서 부서진다.
+## 분무류 = 원뿔 안으로 퍼지며 느려지고 커지는 물안개. 끊어 쏘기(f0·f1)는 그 구간만
+static func _particles(ci: CanvasItem, pts: PackedVector2Array, p: Dictionary, ppm: float, spread_px: float, t: float, seed: int,
+		tints: PackedColorArray, f0: float, f1: float, mist: Texture2D, op: float) -> void:
+	var n := int(p.get("particles", 0))
+	if n <= 0:
+		return
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += pts[i].distance_to(pts[i - 1])
+	var fl := flight(pts, total, ppm, float(p.get("p_speed_mps", p.get("flow_mps", 8.0))))
+	var v0: Vector2 = fl[0]
+	var g: float = fl[1]
+	var tt: float = fl[2]
+	var cone := bool(p.get("cone", false))
+	var a := pts[0]
+	var spread := deg_to_rad(float(p.get("p_spread_deg", 1.5)))
+	if cone:
+		var dist := maxf(1.0, a.distance_to(pts[pts.size() - 1]))
+		var half := spread_px if spread_px > 1.0 else dist * tan(deg_to_rad(float(p.get("cone_deg", 60.0)) * 0.5))
+		spread = atan2(half, dist)
+	var w := maxf(1.0, float(p.get("p_width_m", 0.035)) * ppm)
+	var streak := float(p.get("p_streak_s", 0.03))
+	var base_a := float(p.get("p_alpha", 0.8))
+	var last: Color = tints[tints.size() - 1]
+	var first: Color = tints[0]
+	for k in n:
+		var h1 := _rand(seed * 977 + k * 31)
+		var h2 := _rand(seed * 613 + k * 57 + 11)
+		var h3 := _rand(seed * 389 + k * 13 + 7)
+		var life := tt * (0.88 + 0.24 * h3)
+		var ph := fposmod(t / life + float(k) / n + h1 * 0.5, 1.0)
+		var f := ph * life / tt
+		if f < f0 or f > f1 or f > 1.0:
+			continue
+		var tau := ph * life
+		# 처음 속도를 퍼짐 각도·빠르기만큼 흔든다 (가운데로 몰리게 제곱)
+		var jitter := (h2 - 0.5) * 2.0
+		jitter = signf(jitter) * jitter * jitter
+		var v := v0.rotated(jitter * spread) * (0.93 + 0.12 * h1)
+		var pos: Vector2
+		var vel: Vector2
+		if cone:
+			# 분무: 공기 저항으로 느려진다 — 그래도 맞는 곳 가까이까지 간다
+			var k_drag := float(p.get("p_drag", 1.2)) / maxf(0.05, tt)
+			var e := exp(-k_drag * tau)
+			pos = a + v * (1.0 - e) / k_drag / ((1.0 - exp(-k_drag * tt)) / (k_drag * tt)) + Vector2(0.0, 0.5 * g * tau * tau)
+			vel = v * e
+		else:
+			pos = a + v * tau + Vector2(0.0, 0.5 * g * tau * tau)
+			vel = v + Vector2(0.0, g * tau)
+		# 끝 쪽에서 옆으로 흩어지고 떨어진다 (줄기가 부서진다)
+		var h4 := _rand(seed * 271 + k * 19 + 5)
+		var brk := smoothstep(1.0 - float(p.get("breakup", 0.25)) * 1.4, 1.0, f)
+		if not cone and brk > 0.0:
+			pos += v.normalized().orthogonal() * (h4 - 0.5) * 2.0 * brk * float(p.get("end_m", 0.3)) * ppm + Vector2(0.0, brk * brk * h3 * 0.25 * ppm)
+		var col := first.lerp(last, clampf(f, 0.0, 1.0))
+		var fade := 1.0 - smoothstep(0.82, 1.0, f)
+		if cone and k % 2 == 1:
+			# 분무의 잔 물방울 (반은 물방울, 반은 안개 — 퍼지며 날아가는 것이 보이게)
+			ci.draw_line(pos - vel * streak * 0.6, pos, Color(col, col.a * 0.7 * fade), w * 0.7)
+		elif cone:
+			var size := lerpf(0.12, 0.55, sqrt(f)) * maxf(12.0, spread_px if spread_px > 1.0 else 30.0) + 3.0
+			var ma := col.a * float(p.get("p_alpha", 0.35)) * sin(clampf(f, 0.0, 1.0) * PI) * (1.0 - 0.3 * op)
+			ci.draw_texture_rect(puff(), Rect2(pos - Vector2(size, size) * 0.5, Vector2(size, size)), false, Color(col, ma))
+		else:
+			# 꼬리(옅고 길게) + 머리(진하고 짧게) — 길이·굵기를 물방울마다 다르게 (점선처럼 보이지 않게)
+			var tail := vel * streak * (0.5 + h4)
+			var ww := w * (0.6 + 0.8 * h3) * (1.0 + 0.5 * brk)
+			var ca := col.a * base_a * fade * (0.6 + 0.4 * h1)
+			ci.draw_line(pos - tail, pos - tail * 0.35, Color(col, ca * 0.3), ww * 0.7)
+			ci.draw_line(pos - tail * 0.4, pos, Color(col, ca), ww)
+
+
+## 맞는 곳에서 튀는 물: splash_particles 개가 위·옆으로 튀어 중력으로 떨어진다 (벽이면 벽을 따라 흘러내린다)
+static func _splash_particles(ci: CanvasItem, pts: PackedVector2Array, p: Dictionary, ppm: float, t: float, seed: int, col: Color, on_wall: bool) -> void:
+	var n := int(p.get("splash_particles", 0))
+	if n <= 0:
+		return
+	var at := pts[pts.size() - 1]
+	var dir := (at - pts[maxi(0, pts.size() - 3)]).normalized()
+	var period := 0.5
+	var g := 9.8 * ppm * 0.6
+	var w := maxf(1.0, float(p.get("p_width_m", 0.035)) * ppm * 0.9)
+	for k in n:
+		var h1 := _rand(seed * 211 + k * 41 + 3)
+		var h2 := _rand(seed * 157 + k * 23 + 9)
+		var ph := fposmod(t / period + float(k) / n + h1 * 0.4, 1.0)
+		var tau := ph * period
+		var v: Vector2
+		if on_wall:
+			v = Vector2((h1 - 0.5) * 2.2, -0.4 - 0.6 * h2) * ppm
+		else:
+			# 거꾸로 튀어 오르고 옆으로 퍼진다 (들어온 방향 반대쪽으로 조금)
+			v = (Vector2((h1 - 0.5) * 3.0, -1.2 - 1.6 * h2) - dir * 0.8) * ppm
+		var pos := at + v * tau + Vector2(0.0, 0.5 * g * tau * tau)
+		var vel := v + Vector2(0.0, g * tau)
+		ci.draw_line(pos - vel * 0.025, pos, Color(col, col.a * 0.75 * (1.0 - ph)), w)
 
 
 ## 연기 속 값 (data/ui/water_stream.json murk)
@@ -173,10 +289,7 @@ static func _steam(ci: CanvasItem, at: Vector2, ppm: float, t: float, seed: int,
 		var pos := at + Vector2((h - 0.5) * size_m * 0.9 + sin(t * 0.7 + k) * size_m * 0.08, -rise * ph)
 		var sz := lerpf(0.35, 1.3, ph) * size_m
 		var a := a0 * sin(ph * PI)
-		if tex != null:
-			ci.draw_texture_rect(tex, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, Color(base, a))
-		else:
-			ci.draw_circle(pos, sz * 0.3, Color(base, a * 0.6))
+		ci.draw_texture_rect(puff(), Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, Color(base, a))
 
 
 ## 흐르는 물 무늬 띠 (속 + 겉): 굵기는 관창 입(core_m)에서 맞는 곳(end_m)으로 조금씩, 끝 breakup 구간에서 흩어지며 옅어진다
@@ -221,26 +334,6 @@ static func _ribbon(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32
 			ci.draw_primitive(PackedVector2Array([top[i], top[i + 1], bot[i + 1], bot[i]]),
 				PackedColorArray([ct[i], ct[i + 1], cb[i + 1], cb[i]]),
 				PackedVector2Array([ut[i], ut[i + 1], ub[i + 1], ub[i]]), tex)
-
-
-## 물방울: 줄기를 따라 날아가고, 끝 흩어지는 구간에서는 옆으로 퍼지며 떨어진다
-static func _droplets(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Array, total: float, p: Dictionary, ppm: float, t: float,
-		seed: int, tints: PackedColorArray, f0: float, f1: float) -> void:
-	var n := int(p.get("droplets", 10))
-	var breakup := float(p.get("breakup", 0.25))
-	var speed := float(p.get("flow_mps", 8.0)) * ppm / total
-	var r := maxf(1.2, float(p.get("core_m", 0.07)) * ppm * 0.35)
-	for k in n:
-		var h := _rand(seed * 131 + k * 17)
-		var f := fposmod(t * speed * (0.85 + 0.3 * h) + float(k) / n, 1.0)
-		if f < f0 or f > f1:
-			continue
-		var at := _at(pts, lens, total, f)
-		var dir := (_at(pts, lens, total, minf(1.0, f + 0.02)) - at).normalized()
-		var spread := clampf((f - (1.0 - breakup)) / maxf(0.01, breakup), 0.0, 1.0)
-		var off := dir.orthogonal() * (h - 0.5) * 2.0 * (2.0 + spread * float(p.get("end_m", 0.3)) * ppm) + Vector2(0, spread * spread * 6.0)
-		var col := _tint_at(tints, lens, total, f)
-		ci.draw_circle(at + off, r * (1.0 - 0.3 * spread), Color(col, col.a * (0.9 - 0.5 * spread)))
 
 
 ## 원뿔 (분무·엄호·펄싱·페인팅): 관창 입에서 맞는 곳의 퍼짐 반지름까지 벌어지고, 흐르는 무늬가 입혀지며 끝으로 옅어진다 + 물안개
@@ -288,10 +381,7 @@ static func _cone(ci: CanvasItem, pts: PackedVector2Array, lens: PackedFloat32Ar
 		var size := lerpf(0.15, 0.9, f) * end_half + 4.0
 		var col := _tint_at(tints, lens, total, f)
 		var a := col.a * 0.4 * sin(f * PI)
-		if mist != null:
-			ci.draw_texture_rect(mist, Rect2(at + off - Vector2(size, size) * 0.5, Vector2(size, size)), false, Color(col, a))
-		else:
-			ci.draw_circle(at + off, size * 0.3, Color(col, a * 0.6))
+		ci.draw_texture_rect(puff(), Rect2(at + off - Vector2(size, size) * 0.5, Vector2(size, size)), false, Color(col, a))
 
 
 ## 맞은 곳 물보라: 크기만 출렁인다 (뒤집지 않는다)
@@ -305,6 +395,25 @@ static func _splash(ci: CanvasItem, at: Vector2, p: Dictionary, ppm: float, spre
 	ci.draw_set_transform(at, 0.04 * sin(t * 3.0), Vector2(1.0, 1.0 if on_wall else 0.62))
 	ci.draw_texture_rect(tex, Rect2(-size * 0.5, -size * 0.5, size, size), false, Color(col, col.a * (0.7 if cone else 0.9)))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## 부드러운 안개 덩어리 (코드로 한 번 만든다): 가운데가 진하고 가장자리로 0, 결을 조금 흔들어 둥근 판처럼 보이지 않게 — 수증기·분무 입자
+static func puff() -> ImageTexture:
+	if _puff != null:
+		return _puff
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5) / (n * 0.5)
+			var ang := atan2(d.y, d.x)
+			var wob := 1.0 + 0.12 * sin(ang * 3.0 + 1.3) + 0.08 * sin(ang * 5.0 + 0.4)
+			var r := d.length() * wob
+			var a := clampf(1.0 - r, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)
+			img.set_pixel(x, y, Color(1, 1, 1, a * (0.85 + 0.15 * _rand(x * 131 + y * 17))))
+	_puff = ImageTexture.create_from_image(img)
+	return _puff
 
 
 ## 흐르는 물 무늬 (가로로 이어지는 결 — 코드로 한 번 만든다): 밝은 결·어두운 결이 섞인 흰 띠, 가장자리는 투명

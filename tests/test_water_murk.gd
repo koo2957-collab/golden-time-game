@@ -30,3 +30,26 @@ func test_far_part_fades_into_smoke() -> void:
 func test_params_have_source() -> void:
 	var m: Dictionary = WaterStream.cfg().get("murk", {})
 	assert_true(m.has("source") and m.has("note") and m.get("value") is Dictionary, "murk 값에 근거·설명")
+
+
+## 입자 물 (2026-12-22 사용자 결정 ③): 관창에서 쏜 물방울이 줄기와 같은 포물선으로 맞는 곳에 정확히 떨어진다
+func test_particles_land_on_target() -> void:
+	var a := Vector2(100, 300)
+	var b := Vector2(500, 340)
+	var pts := PackedVector2Array()
+	for k in 17:
+		var f := k / 16.0
+		pts.append(a.lerp(b, f) + Vector2(0, -60.0 * 4.0 * f * (1.0 - f)))
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += pts[i].distance_to(pts[i - 1])
+	var fl := WaterStream.flight(pts, total, 51.0, 9.0)
+	var v0: Vector2 = fl[0]
+	var g: float = fl[1]
+	var tt: float = fl[2]
+	var land := a + v0 * tt + Vector2(0, 0.5 * g * tt * tt)
+	assert_true(land.distance_to(b) < 0.5, "맞는 곳에 떨어진다 (%.2fpx)" % land.distance_to(b))
+	var mid := a + v0 * tt * 0.5 + Vector2(0, 0.5 * g * tt * tt * 0.25)
+	assert_true(absf(mid.y - pts[8].y) < 1.0, "줄기와 같은 높이로 솟는다 (%.1f / %.1f)" % [mid.y, pts[8].y])
+	for kind: String in ["straight", "fog", "monitor"]:
+		assert_true(int(WaterStream.pattern(kind).get("particles", 0)) > 0, "%s 입자 수" % kind)

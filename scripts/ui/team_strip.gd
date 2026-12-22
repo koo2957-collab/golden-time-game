@@ -1,7 +1,7 @@
 class_name TeamStrip
 extends Control
 ## 팀 초상 줄 (기획안 9-2, P10-1): 하단 콘솔 가운데에 현장의 조마다 헬멧 카드 + 공기 3칸 막대 + 질문 대기 "?".
-## 누르면 선택, 두 번 누르면 그 조로 화면 이동. 숫자키 1~9는 이 순서의 조를 고른다 (질문 카드가 떠 있으면 1~4는 카드 답).
+## 누르면 선택 + 그 조로 화면 이동 (2026-12-22). 숫자키 1~9는 이 순서의 조를 고른다 (질문 카드가 떠 있으면 1~4는 카드 답).
 ## 전술상황판을 닫아도 공기와 질문 상태는 늘 보인다.
 
 signal picked(crew_id: int)
@@ -107,10 +107,11 @@ func _gui_input(event: InputEvent) -> void:
 		var i := index_at(event.position)
 		if i >= 0:
 			var id: int = crews()[i]
-			if event.double_click:
+			# 한 번 누르면 고르고 그 조로 화면 이동 (2026-12-22 사용자: 도착해 깜빡이는 카드를 누르면 그 분대로 카메라가 가고 선택도 되게 —
+			# 전에는 한 번 = 고르기, 두 번 = 이동이라 깜빡이는 카드를 눌러도 화면이 그대로였다)
+			picked.emit(id)
+			if not event.double_click:
 				jump.emit(id)
-			else:
-				picked.emit(id)
 			accept_event()
 
 

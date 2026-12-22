@@ -4932,6 +4932,17 @@ func _hose_carry_layout(crew: Crew, art: SpriteArt.SpriteSet, alpha := 0.0) -> D
 		if d < first + 0.5:
 			break  # 호스가 아직 거기까지 깔리지 않았다 — 이 사람(과 뒤 사람)은 그냥 걷는다
 		var spot := HoseDraw.point_at(trail, d)
+		# 앞사람들과 겹치지 않게 (2026-12-22 사용자: 4명이 내리면 3명으로 보인다 — 차 뒤에서 호스를 꺼내 바로 돌아 나가면 깔린 호스가
+		# U자로 꺾여, 호스 길이로는 떨어져도 실제 자리가 겹쳤다): 앞사람과 carry_min_sep_m 넘게 떨어질 때까지 호스 길을 따라 더 물러난다
+		var sep := float(st.get("carry_min_sep_m", 0.7)) / cell_m
+		var taken: Array = [trail.pts[trail.pts.size() - 1]]
+		for q: Vector2 in out.spots.values():
+			taken.append(q)
+		while d > first + 0.5 and taken.any(func(q: Vector2) -> bool: return q.distance_to(spot) < sep):
+			d -= 0.25
+			spot = HoseDraw.point_at(trail, d)
+		if taken.any(func(q: Vector2) -> bool: return q.distance_to(spot) < sep):
+			break  # 물러설 호스가 모자란다 — 이 사람(과 뒤 사람)은 그냥 걷는다 (제 자리에 그린다)
 		var kk := _hyst_k(CARRY_K_KEY - ff.id, spot - HoseDraw.point_at(trail, maxf(first, d - look)), k)
 		var facing := Vector2.RIGHT.rotated(kk * PI / 4.0)
 		out.anims[ff.id] = anim

@@ -158,6 +158,8 @@ var team_order: Callable
 ## 숫자키 두 번 누름 판정: 지난번 고른 조와 그 실제 시각(초)
 var _last_group_id := -1
 var _last_group_at := -1.0e9
+## 고른 분대에게 지시를 내린 뒤라 진입구 안내(노란 문틀)를 감추는 중인가 — 다시 고르면 풀린다 (2026-12-22)
+var _entry_guides_off := false
 ## 노란 진입구 우클릭 허용 거리 (칸)
 const ENTRY_PICK_CELLS := 3.0
 ## 급수가 연결된 차 옮기기: 같은 곳(이 칸 안)을 이 시간(실제 ms) 안에 다시 우클릭하면 옮긴다 — 화면 설정값
@@ -874,24 +876,37 @@ func _draw_targets(z: float, gold: Color) -> void:
 
 
 ## 문·창 강조: 보이는 벽면에 붙은 얇은 틀 + 옅은 면. 창은 창턱~창 위 높이에 가운데 문살, 문은 바닥~문 위 높이에 손잡이 점
+## 문·창 테두리 (2026-12-22 사용자: 문과 모양이 다른 납작한 사각형이고, 안을 칠해 문 여는 대원이 가려진다):
+## 문틀 크기 그대로 벽 두께가 있는 입체 상자의 외곽선 (화면에서 육각형). 안쪽은 fill_a 만큼만 — 0이면 선만.
+## 벽 두께: 바깥과 닿은 문·창은 한 칸(바깥벽), 실내 문은 1/3 칸 (FloorLayer 실내 벽 두께)
 func _draw_opening_frame(o: Opening, off: Vector2, col: Color, fill_a: float, line_a: float, width: float) -> void:
 	var ab := FloorLayer.opening_span(sim.building, o)
 	var is_window := o.kind == Opening.Kind.WINDOW
 	var lo := FloorLayer.WINDOW_SILL_M if is_window else 0.0
 	var hi := FloorLayer.WINDOW_TOP_M if is_window else FloorLayer.DOOR_TOP_M
-	var a0 := projection.to_screen(ab[0], lo) + off
-	var b0 := projection.to_screen(ab[1], lo) + off
-	var b1 := projection.to_screen(ab[1], hi) + off
-	var a1 := projection.to_screen(ab[0], hi) + off
-	draw_colored_polygon(PackedVector2Array([a0, b0, b1, a1]), Color(col, fill_a))
-	draw_polyline(PackedVector2Array([a0, b0, b1, a1, a0]), Color(col, line_a), width, true)
-	if is_window:
-		# 가운데 세로 문살 + 가로 문살 (창으로 읽히게)
-		draw_line(a0.lerp(b0, 0.5), a1.lerp(b1, 0.5), Color(col, line_a), width * 0.8, true)
-		draw_line(a0.lerp(a1, 0.5), b0.lerp(b1, 0.5), Color(col, line_a * 0.6), width * 0.6, true)
-	else:
-		# 손잡이
-		draw_circle(a0.lerp(b0, 0.82).lerp(a1.lerp(b1, 0.82), 0.48), width * 1.3, Color(col, line_a))
+	var along: Vector2 = (ab[1] - ab[0])
+	if along.length_squared() < 0.0001:
+		return
+	var outer := o.room_a == Opening.OUTSIDE or o.room_b == Opening.OUTSIDE
+	var half := (0.5 if outer else 1.0 / 6.0)
+	var n := along.normalized().orthogonal() * half
+	var pts := PackedVector2Array()
+	for base: Vector2 in [ab[0] + n, ab[1] + n, ab[1] - n, ab[0] - n]:
+		pts.append(projection.to_screen(base, lo) + off)
+		pts.append(projection.to_screen(base, hi) + off)
+	var hull := Geometry2D.convex_hull(pts)
+	if hull.size() < 4:
+		return
+	if fill_a > 0.005:
+		draw_colored_polygon(hull.slice(0, hull.size() - 1), Color(col, fill_a))
+	# 그림자 선 + 노란 선 (어두운 바탕·밝은 벽 어디서나 보이게)
+	draw_polyline(hull, Color(0.05, 0.05, 0.03, line_a * 0.55), width + 2.0, true)
+	draw_polyline(hull, Color(col, line_a), width, true)
+	# 앞면 문틀 세로 선 (안쪽 모서리) — 상자로 읽히게
+	var front := n if (projection.to_screen(ab[0] + n, 0.0).y > projection.to_screen(ab[0] - n, 0.0).y) else -n
+	for base: Vector2 in [ab[0] + front, ab[1] + front]:
+		draw_line(projection.to_screen(base, lo) + off, projection.to_screen(base, hi) + off, Color(col, line_a * 0.7), width * 0.8, true)
+
 
 
 func _draw_hull(pts: PackedVector2Array, fill: Color, line: Color, width: float) -> void:
@@ -918,7 +933,7 @@ func _draw_hover_obj(z: float, font: Font, gold: Color) -> void:
 		"door", "window":
 			# 문·창은 상자가 아니라 보이는 벽면에 얇은 틀로 (2026-12-08 사용자: 칸 전체 상자라 창이 두껍고 창 같지 않았다)
 			if _g_obj.get("opening") is Opening:
-				_draw_opening_frame(_g_obj.opening, off, gold, 0.4 * pulse, 1.0, 2.2 / z)
+				_draw_opening_frame(_g_obj.opening, off, gold, 0.0 if sim.doors.task_of(_g_obj.opening) != null else 0.12 * pulse, 1.0, 2.2 / z)
 		"vehicle":
 			var v := sim.units.get_vehicle(int(_g_obj.vid))
 			fill = 0.18
@@ -1088,6 +1103,9 @@ func _issue_right_click(world_pos: Vector2, screen_pos := Vector2(-1, -1)) -> vo
 	if not commander_selected and not selected.is_empty():
 		if not _issue_crew_right_click(world_pos, screen_pos):
 			notice.emit("시킬 일 없음 — 층·노란 진입구·바깥 땅 우클릭")
+		else:
+			# 지시를 내렸으면 고를 수 있는 진입구 안내는 감춘다 (2026-12-22 사용자 결정 — 다시 고르면 다시 보인다)
+			_entry_guides_off = true
 		return
 	# 아무것도 안 골랐으면 우클릭은 아무 일도 하지 않는다 — 고른 것만 움직인다 (2026-11-16 사용자 결정: 헷갈리지 않게)
 	if not commander_selected:
@@ -1959,6 +1977,7 @@ static func _toggle(ids: Array, id: int) -> void:
 
 
 func _set_selection(ids: Array[int], vehicle_ids: Array[int] = [], with_commander := false) -> void:
+	_entry_guides_off = false
 	if commander_selected != with_commander:
 		commander_selected = with_commander
 		EventBus.commander_selection_changed.emit(with_commander)
@@ -2345,9 +2364,13 @@ func _draw_guide() -> void:
 			# 진입구 = 문 모양의 노란 틀 (2026-12-08 사용자 결정: 동그라미 대신 문 전체). 마우스를 댄 문은 _draw_hover_obj 가 진하게 칠한다.
 			# 문 앞 칸에서 가까이 왔을 때(_g_obj 없이 진입구만 잡힌 경우)도 진하게
 			var near_hot := hot and _g_obj.is_empty()
-			# 노란 틀은 마우스를 댄 진입구에만 (2026-12-22 사용자: 노란 테두리가 늘 남아 있는 것이 이상하다) — 다른 진입구는 이름만
-			if hot:
-				_draw_opening_frame(e.opening, Vector2.ZERO, gold, (0.4 if near_hot else 0.12) * pulse, 0.95, 2.2 / z)
+			# 고르는 동안만 (2026-12-22 사용자 결정): 분대를 고르면 진입구마다 얇은 노란 문틀, 마우스를 댄 문은 진하게(아주 옅게 채움),
+			# 우클릭으로 지시하면 감춘다(다시 고르면 다시). 대원이 확인·개방·파괴 중인 문은 그리지 않는다 (문 여는 모습이 가려졌다)
+			if sim.doors.task_of(e.opening) != null:
+				continue
+			if not hot and _entry_guides_off:
+				continue
+			_draw_opening_frame(e.opening, Vector2.ZERO, gold, (0.12 * pulse) if near_hot else 0.0, 0.95 if hot else 0.5 + 0.3 * pulse, (2.2 if hot else 1.4) / z)
 			var p := projection.to_screen(Vector2(e.door) + Vector2(0.5, 0.5), FloorLayer.DOOR_TOP_M + 0.4)
 			if hot or z >= 0.8:
 				draw_string(font, p + Vector2(-110, -6) / z, e.name, HORIZONTAL_ALIGNMENT_CENTER, 220.0 / z, maxi(8, roundi(14.0 / z)), Color.WHITE)

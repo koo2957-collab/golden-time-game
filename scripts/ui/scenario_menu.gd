@@ -1,7 +1,7 @@
 class_name ScenarioMenu
 extends Control
 ## 시작 화면 (2026-12-11 첫 화면 — 프로스트펑크·도어 키커스 방식):
-##   제목 화면: 큰 메뉴(훈련 시작·캠페인·내 기록·설정, 종료), 오른쪽 위 교육생 프로필
+##   제목 화면: 큰 메뉴(훈련 시작·캠페인·내 기록·설정, 종료)
 ##   훈련 시작 → 훈련 고르기(ScenarioPicker: 건물 종류 탭·카드), 설정 → 화면·소리·교관 설정·편집기·프로필·자료 출처
 ## 문제가 있는 시나리오는 시작할 수 없다. 개발용 시나리오는 교관 설정에서 켤 때만 보인다.
 
@@ -25,10 +25,6 @@ var picker: ScenarioPicker
 var _title_page: Control
 var _settings_page: Control
 var _shade: ColorRect
-var _profile_label: Label
-var _profile_panel: PanelContainer
-var _profile_name: LineEdit
-var _profile_unit: LineEdit
 var _built := false
 
 
@@ -78,7 +74,6 @@ func build() -> void:
 		["화면·소리", open_display, false],
 		["교관 설정", open_instructor, false],
 		["시나리오 편집기", open_editor, false],
-		["교육생 프로필", open_profile, false],
 		["자료 출처", open_credits, false],
 		["←  뒤로", show_title, false],
 	])
@@ -89,26 +84,6 @@ func build() -> void:
 	picker.back_requested.connect(show_title)
 	picker.blocked = _covered
 	add_child(picker)
-	# 오른쪽 위: 교육생 프로필 (기획안 8-4 화면 흐름: 타이틀 → 프로필 → 스테이지 선택). 결과 파일·CSV에만 쓴다
-	var prow := HBoxContainer.new()
-	prow.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	prow.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	prow.offset_top = 28
-	prow.offset_right = -40
-	prow.add_theme_constant_override("separation", 10)
-	_profile_label = Label.new()
-	_profile_label.add_theme_font_size_override("font_size", 16)
-	_profile_label.add_theme_color_override("font_color", Color("cbd5e1"))
-	prow.add_child(_profile_label)
-	var pb := Button.new()
-	pb.text = "바꾸기"
-	pb.flat = true
-	pb.focus_mode = Control.FOCUS_NONE
-	pb.add_theme_color_override("font_color", Color("fde68a"))
-	pb.pressed.connect(open_profile)
-	prow.add_child(pb)
-	_title_page.add_child(prow)
-	_refresh_profile()
 	reload()
 	show_title()
 
@@ -213,58 +188,6 @@ func open_credits() -> void:
 	dlg.popup_centered()
 
 
-func _refresh_profile() -> void:
-	var p := Profile.load_profile()
-	_profile_label.text = "교육생: %s" % (Profile.text(p) if not p.is_empty() and Profile.text(p) != "" else "이름을 넣어 주세요")
-
-
-## 프로필 입력 창 (처음 실행하면 자동으로 뜬다)
-func open_profile() -> void:
-	if _profile_panel == null:
-		_profile_panel = PanelContainer.new()
-		_profile_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		_profile_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		_profile_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-		_profile_panel.custom_minimum_size = Vector2(460, 0)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 10)
-		_profile_panel.add_child(v)
-		var t := Label.new()
-		t.text = "교육생 프로필"
-		t.add_theme_font_size_override("font_size", 24)
-		v.add_child(t)
-		var n := Label.new()
-		n.text = "이름·소속은 결과 파일·CSV(교관 제출용)에만\n순위 없음"
-		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		n.custom_minimum_size = Vector2(420, 0)
-		v.add_child(n)
-		_profile_name = LineEdit.new()
-		_profile_name.placeholder_text = "이름"
-		v.add_child(_profile_name)
-		_profile_unit = LineEdit.new()
-		_profile_unit.placeholder_text = "소속 (예: ○○119안전센터)"
-		v.add_child(_profile_unit)
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_END
-		var cancel := Button.new()
-		cancel.text = "나중에"
-		cancel.pressed.connect(func() -> void: _profile_panel.visible = false)
-		row.add_child(cancel)
-		var ok := Button.new()
-		ok.text = "저장"
-		ok.pressed.connect(func() -> void:
-			Profile.save_profile(_profile_name.text, _profile_unit.text)
-			_profile_panel.visible = false
-			_refresh_profile())
-		row.add_child(ok)
-		v.add_child(row)
-		add_child(_profile_panel)
-	var p := Profile.load_profile()
-	_profile_name.text = str(p.get("name", ""))
-	_profile_unit.text = str(p.get("unit", ""))
-	_profile_panel.visible = true
-
-
 ## 시나리오 목록을 다시 읽어 훈련 고르기 카드를 만든다 (편집기·교관 설정 저장 뒤에도)
 func reload() -> void:
 	scenarios = ScenarioLoader.list()
@@ -310,9 +233,9 @@ func _open(ui: Control) -> void:
 	add_child(ui)
 
 
-## 위에 덮개 화면이나 프로필 창이 떠 있는가
+## 위에 덮개 화면이 떠 있는가
 func _covered() -> bool:
-	return (is_instance_valid(overlay) and not overlay.is_queued_for_deletion()) or (is_instance_valid(_profile_panel) and _profile_panel.visible)
+	return (is_instance_valid(overlay) and not overlay.is_queued_for_deletion())
 
 
 ## 제목 화면: Enter = 훈련 시작, 설정 화면: Esc = 뒤로 (훈련 고르기의 키는 ScenarioPicker 가 받는다)

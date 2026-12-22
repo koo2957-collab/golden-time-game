@@ -106,7 +106,7 @@ func _run() -> void:
 		_check("시작 화면 게임 종료 → 확인 창", main.quit_menu.confirm_id(), "quit")
 		main.quit_menu.cancel_confirm()
 		_check("취소하면 시작 화면으로", [main.quit_menu.is_open(), paused], [false, false])
-		_check("프로필 줄", menu._profile_label.text.begins_with("교육생"), true)
+		_check("교육생 프로필 없음 (2026-12-22 사용자 결정)", menu.get("_profile_label") == null, true)
 
 	print("결과: %s (실패 %d)" % ["통과" if _failed == 0 else "실패", _failed])
 	quit(1 if _failed > 0 else 0)
